@@ -47,7 +47,8 @@ enum class KeySlideMode(val title: String, val summary: String) {
     HANDWRITING("键盘手写", "中文 26 键上直接手写认字，点按照常打字母，角标改为长按");
 
     companion object {
-        val selectableEntries: List<KeySlideMode> = listOf(CORNER_SYMBOL, FLICK, GLIDE, STROKE_ASSIST, HANDWRITING)
+        // 手写已移除：不再提供「键盘手写」这一项。
+        val selectableEntries: List<KeySlideMode> = listOf(CORNER_SYMBOL, FLICK, GLIDE, STROKE_ASSIST)
 
         fun fromName(name: String?): KeySlideMode? = entries.firstOrNull { it.name == name }
 
@@ -60,14 +61,13 @@ enum class KeySlideMode(val title: String, val summary: String) {
                     FLICK -> FLICK
                     GLIDE -> if (settings.glideTyping || settings.chineseGlideTyping || settings.t9GlideTyping) GLIDE else NONE
                     STROKE_ASSIST -> if (settings.strokeAssistSlide) STROKE_ASSIST else NONE
-                    HANDWRITING -> if (settings.keyboardHandwriting) HANDWRITING else NONE
+                    HANDWRITING -> NONE
                     NONE -> NONE
                 }
             }
             return when {
                 settings.strokeAssistSlide -> STROKE_ASSIST
                 settings.glideTyping || settings.chineseGlideTyping || settings.t9GlideTyping -> GLIDE
-                settings.keyboardHandwriting -> HANDWRITING
                 settings.t9FlickLetters && settings.symbolInputMode != SymbolInputMode.LONG_PRESS -> FLICK
                 settings.cornerSymbolInput -> CORNER_SYMBOL
                 else -> NONE

@@ -488,7 +488,6 @@ private fun ModelsMarketTab(
     val categories = listOf(
         null to "全部",
         ModelCategory.CANDIDATE to "候选增强",
-        ModelCategory.HANDWRITING to "手写",
         ModelCategory.ASR to "语音",
         ModelCategory.SPEAKER to "声纹",
         ModelCategory.OTHER to "其他",

@@ -370,13 +370,6 @@ fun SettingsMainContent(
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
-                    SettingsItem(
-                        icon = Icons.TwoTone.Draw,
-                        title = stringResource(R.string.item_handwriting_title), searchKey = "手写",
-                        subtitle = stringResource(R.string.item_handwriting_summary),
-                        onClick = { onNavigateToRoute(SettingsRoutes.Handwriting) },
-                        showArrow = true
-                    )
                     HorizontalDivider(
                         modifier = Modifier.padding(start = 56.dp),
                         thickness = 0.5.dp,

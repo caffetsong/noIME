@@ -62,7 +62,16 @@ data class ModelManagementUiState(
     /** 商店里按分类过滤后的模型列表；已全部退役的条目不再提供下载（已下载的仍在模型管理里可删）。 */
     val filteredModels: List<ModelItemState>
         get() = models.filter { it.model.downloadableVersions.isNotEmpty() &&
+            it.model.id !in RETIRED_MODEL_IDS &&
             (selectedCategory == null || it.model.category == selectedCategory) }
+
+    companion object {
+        /** 手写已移除：手写相关模型不再出现在商店里（本机已下载的仍可在模型管理里删）。 */
+        private val RETIRED_MODEL_IDS = setOf(
+            "ochwpro", "handwriting-formula",
+            "handwriting-rare", "japanese-handwriting",
+        )
+    }
 }
 
 /** 获取 [modelId] 前要替换的认不出版本的文件 [files]；[version] 为空时装默认版本。 */
