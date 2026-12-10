@@ -191,7 +191,12 @@ fun SettingsScreen(
                         navController.popBackStack()
                     else navController.navigate(SettingsRoutes.Plugins)
                 },
+                onNavigateToPluginSources = { navController.navigate(SettingsRoutes.PluginSources) },
             )
+        }
+        // 插件源页只做订阅列表的增删改；返回即回插件市场那一页。
+        composable(SettingsRoutes.PluginSources) {
+            PluginSourcesContent(onBack = { navController.popBackStack() })
         }
         composable(SettingsRoutes.ModelLocal) {
             ModelLocalContent(

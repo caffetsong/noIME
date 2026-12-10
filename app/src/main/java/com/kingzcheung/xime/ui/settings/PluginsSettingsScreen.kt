@@ -258,7 +258,9 @@ internal fun InstalledPluginsList(
                             else -> false
                         },
                         onActivate = when (extension.category) {
-                            // 语音页已改为内置在线接口，不再挑语音插件。
+                            // 单选类（语音、剪贴板同步）：激活在各自的功能页里完成，插件管理页只把人送过去。
+                            // 语音以前落进 else，装了也没地方选。
+                            PluginCategory.ASR -> onNavigateToSpeechToText
                             PluginCategory.CLIPBOARD_SYNC -> onNavigateToClipboardSync
                             else -> null
                         }

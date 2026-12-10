@@ -117,6 +117,8 @@ fun MarketHubContent(
     onNavigateToModelDetail: (String) -> Unit = {},
     onNavigateToPluginDetail: (String) -> Unit = {},
     onNavigateToPlugins: () -> Unit = {},
+    /** 插件源页：插件市场里「管理」的去处。 */
+    onNavigateToPluginSources: () -> Unit = {},
     onNavigateToLocal: () -> Unit = {},
     onNavigateToModelLocal: () -> Unit = {},
     /** 内置方案（全拼、双拼、九键、14 键）在「语言与方案」里选。 */
@@ -188,7 +190,10 @@ fun MarketHubContent(
                     1 -> ModelsMarketTab(
                         onNavigateToDetail = onNavigateToModelDetail,
                     )
-                    else -> PluginsMarketTab(onNavigateToPluginDetail)
+                    else -> PluginsMarketTab(
+                        onInstalledDetail = onNavigateToPluginDetail,
+                        onManageSources = onNavigateToPluginSources,
+                    )
                 }
             }
         }
@@ -690,6 +695,8 @@ internal fun MarketStoreCard(
     selectedVersion: String,
     onSelectVersion: (String) -> Unit,
     onCardClick: () -> Unit,
+    /** 出版方徽标、作者这类补充信息，放在分类与版本那一行之上；不传就是空的一段，不占位。 */
+    chips: @Composable () -> Unit = {},
     trailing: @Composable () -> Unit,
 ) {
     Card(
@@ -747,6 +754,8 @@ internal fun MarketStoreCard(
                 Spacer(Modifier.width(10.dp))
                 trailing()
             }
+
+            chips()
 
             if (metaLine.isNotEmpty() || versions.isNotEmpty()) {
                 Row(

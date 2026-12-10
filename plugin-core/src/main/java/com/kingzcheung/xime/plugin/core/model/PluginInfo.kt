@@ -24,6 +24,10 @@ data class PluginInfo(
     val enabled: Boolean = true,
     val installTime: Long = System.currentTimeMillis(),
     val source: PluginSource = PluginSource.SYSTEM,
+    /** 出版方：与 [source] 分工不同——source 是通过什么通道装进来（内置/导入/商店），
+     *  publisher 是出版方是谁。信任标记看 publisher：第三方源上架的插件也是从商店装的，
+     *  但它不该显示成官方。老注册表没有这一栏时按 source 推导（见 [Publisher.fromSource]）。 */
+    val publisher: Publisher = Publisher.OFFICIAL,
     val minHostVersion: String? = null,
     val maxHostVersion: String? = null,
     val trustLevel: TrustLevel = TrustLevel.UNKNOWN,

@@ -8,6 +8,7 @@ import com.charleskorn.kaml.YamlConfiguration
 import com.kingzcheung.xime.plugin.core.model.PluginInfo
 import com.kingzcheung.xime.plugin.core.model.PluginSource
 import com.kingzcheung.xime.plugin.core.model.PluginToolbarButton
+import com.kingzcheung.xime.plugin.core.model.Publisher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -214,6 +215,14 @@ class InstallerManager(
     private val xmlManager: XmlManager
 ) {
     companion object {
+        /**
+         * 安装后的出版方：调用方显式传了就用它（第三方源上架时 source 仍是 REMOTE，只有这一栏能说明出版方），
+         * 传 null 时按安装通道推导。推导结果与引入 publisher 之前的信任判定逐条等价，
+         * 所以现有调用点不传这个参数，行为与今天完全一致。
+         */
+        internal fun resolvePublisher(source: PluginSource, publisher: Publisher?): Publisher =
+            publisher ?: Publisher.fromSource(source)
+
         private const val PLUGINS_DIR = "plugins"
         private const val MANIFEST_YAML = "manifest.yaml"
 
@@ -331,6 +340,7 @@ class InstallerManager(
         source: PluginSource = PluginSource.FILE,
         expectedId: String? = null,
         expectedVersion: String? = null,
+        publisher: Publisher? = null,
     ): InstallResult = withContext(Dispatchers.IO) {
         if (!pluginFile.exists()) {
             return@withContext InstallResult.Failure("插件文件不存在")
@@ -380,13 +390,13 @@ class InstallerManager(
         }
 
         installationLock.withLock {
-            installValidated(pluginFile, pluginConfig, pluginDir, entryScript, forceOverwrite, source)
+            installValidated(pluginFile, pluginConfig, pluginDir, entryScript, forceOverwrite, source, publisher)
         }
     }
 
     private fun installValidated(
         pluginFile: File, pluginConfig: PluginConfig, pluginDir: File, entryScript: String,
-        forceOverwrite: Boolean, source: PluginSource,
+        forceOverwrite: Boolean, source: PluginSource, publisher: Publisher?,
     ): InstallResult {
         val pluginId = pluginConfig.id
         val existingPlugin = xmlManager.getPluginById(pluginId)
@@ -416,6 +426,7 @@ class InstallerManager(
                 throw IllegalStateException("无法写入插件目录")
             }
 
+            val effectivePublisher = resolvePublisher(source, publisher)
             val pluginInfo = PluginInfo(
                 id = pluginConfig.id,
                 name = pluginConfig.name,
@@ -428,9 +439,10 @@ class InstallerManager(
                 enabled = existingPlugin?.enabled ?: (source != PluginSource.REMOTE),
                 installTime = existingPlugin?.installTime ?: System.currentTimeMillis(),
                 source = source,
+                publisher = effectivePublisher,
                 minHostVersion = pluginConfig.minHostVersion,
                 maxHostVersion = pluginConfig.maxHostVersion,
-                trustLevel = com.kingzcheung.xime.plugin.core.util.PluginSignatureUtil.classifyLuaPlugin(source),
+                trustLevel = com.kingzcheung.xime.plugin.core.util.PluginSignatureUtil.classifyByPublisher(effectivePublisher),
                 entryScript = entryScript,
                 declaredHosts = pluginConfig.declaredHosts,
                 allowCustomHosts = pluginConfig.allowCustomHosts,

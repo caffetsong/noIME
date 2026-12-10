@@ -25,6 +25,8 @@ object SettingsRoutes {
     const val TypoReport = "typo_report"
     const val CellDictionaries = "cell_dictionaries"
     const val Plugins = "plugins"
+    /** 插件源订阅列表（插件市场里「管理」的去处）。 */
+    const val PluginSources = "plugin_sources"
     const val PluginSettings = "plugin_settings"
     const val SmartPrediction = "smart_prediction"
     const val SpeechToText = "speech_to_text"
