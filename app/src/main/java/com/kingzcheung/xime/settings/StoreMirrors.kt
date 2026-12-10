@@ -54,6 +54,22 @@ internal object StoreMirrors {
         fileCandidates(url, sha256, KeysConfigHelper.loadXimeIndexConfig(context).baseUrls,
             DownloadMirrors.prefersDomestic(context))
 
+    /**
+     * 第三方源插件包的线路：原地址 + 由它换写出来的 jsDelivr，不拼魔搭转存。
+     *
+     * 魔搭的 `store/mirror/<主机>/<路径>` 只转存本仓库目录里引用过的文件，第三方源的包不在那里，
+     * 走那条线路只会白等一次超时（国内线路又排在前面，等于每次先超时再回落到原地址）。
+     * 换线路仍然必须能校验内容，所以没有 sha256 时只走原地址。
+     */
+    fun thirdPartyFileCandidates(url: String, sha256: String?, preferDomestic: Boolean): List<String> {
+        if (url.isBlank()) return emptyList()
+        if (sha256.isNullOrBlank() || !sha256.trim().matches(Regex("[a-fA-F0-9]{64}"))) return listOf(url)
+        return DownloadMirrors.candidates(url, listOfNotNull(jsdelivrOf(url)), preferDomestic)
+    }
+
+    fun thirdPartyFileCandidates(context: Context, url: String, sha256: String?): List<String> =
+        thirdPartyFileCandidates(url, sha256, DownloadMirrors.prefersDomestic(context))
+
     /** 第三方文件在魔搭里的转存路径：主机名 + 原路径（同步脚本用同一条规则）。 */
     internal fun mirrorPath(url: String): String? {
         val rest = url.substringAfter("https://", "").takeIf { it.isNotBlank() } ?: return null
