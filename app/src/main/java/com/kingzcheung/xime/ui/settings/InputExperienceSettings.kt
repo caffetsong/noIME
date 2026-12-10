@@ -494,61 +494,6 @@ internal fun InputExperienceSettings(
                     onValueChangeFinished = { settings.save(context) }, valueRange = 0.1f..2f, steps = 18)
             }
             }
-            if (InputExperiencePart.HANDWRITING in parts) {
-            divider()
-            Column(Modifier.settingsSearchAnchor("手写停顿识别", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("手写停顿识别：${"%.1f".format(settings.handwritingPauseSeconds)} 秒")
-                Text("停笔这么久后开始识别", style = MaterialTheme.typography.bodySmall)
-                Slider(value = settings.handwritingPauseSeconds, modifier = Modifier.testTag("handwriting-pause-slider"),
-                    onValueChange = { settings = settings.copy(handwritingPauseSeconds = normalizeHandwritingPause(it)) },
-                    onValueChangeFinished = { settings.save(context) }, valueRange = 0.1f..2.5f, steps = 23)
-            }
-            Row(Modifier.settingsSearchAnchor("手写边写边识别", bleed = 16.dp, bleedVertical = 6.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("手写边写边识别", style = MaterialTheme.typography.titleSmall)
-                    Text("每写一笔就识别，不用等停顿",
-                        style = MaterialTheme.typography.bodySmall)
-                    PerformanceCostNote(com.kingzcheung.xime.settings.PerformanceCosts.Item.HANDWRITING_LIVE)
-                }
-                Switch(checked = settings.handwritingRecognizeWhileWriting, colors = settingsSwitchColors(),
-                    modifier = Modifier.testTag("handwriting-recognize-while-writing"), onCheckedChange = {
-                        settings = settings.copy(handwritingRecognizeWhileWriting = it); settings.save(context)
-                    })
-            }
-            Row(Modifier.settingsSearchAnchor("谷歌手写插件", bleed = 16.dp, bleedVertical = 6.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                // 插件另装（不在本安装包里）；没装时照常显示、开关不能开，并写明（不做「功能与描述不符」的开关）
-                val pluginInstalled = remember { com.kingzcheung.xime.handwriting.ExternalHandwriting.find(context) != null }
-                Column(Modifier.weight(1f)) {
-                    Text("用谷歌手写识别（插件）", style = MaterialTheme.typography.titleSmall)
-                    Text("中文、日语、英文手写改用谷歌的识别，连写几个字也能一起认。识别在本机；第一次用每种语言要连谷歌服务器下载约 20 MB 模型，连不上时自动用内置识别。",
-                        style = MaterialTheme.typography.bodySmall)
-                    if (!pluginInstalled) Text("没装「谷歌手写插件」，装好后才能打开。",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Switch(checked = settings.handwritingExternalEngine && pluginInstalled, enabled = pluginInstalled, colors = settingsSwitchColors(),
-                    modifier = Modifier.testTag("handwriting-external-engine"), onCheckedChange = {
-                        settings = settings.copy(handwritingExternalEngine = it); settings.save(context)
-                    })
-            }
-            Column(Modifier.settingsSearchAnchor("手写公式两边的标记", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("手写公式两边的标记", style = MaterialTheme.typography.titleSmall)
-                Text("公式上屏时两边加的标记", style = MaterialTheme.typography.bodySmall)
-                // 没装公式手写模型时手写板没有公式模式，这一项暂时不起作用：照常显示并写明。
-                val formulaReady = remember { com.kingzcheung.xime.handwriting.FormulaRecognizer.isAvailable(context) }
-                if (!formulaReady) SettingsJumpText("下载公式手写模型后可用，见「手写 › 已安装的手写模型」。",
-                    jumps = listOf("手写 › 已安装的手写模型"),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FormulaDelimiter.entries.forEach { option ->
-                    Row(Modifier.fillMaxWidth().clickable { settings = settings.copy(formulaDelimiter = option); settings.save(context) }
-                        .padding(vertical = 4.dp).testTag("formula-delimiter:${option.name}"),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = settings.formulaDelimiter == option,
-                            onClick = { settings = settings.copy(formulaDelimiter = option); settings.save(context) })
-                        Text(option.label)
-                    }
-                }
-            }
-            }
             if (InputExperiencePart.KEY_TEXT in parts) {
             divider()
             Column(Modifier.settingsSearchAnchor("按键字号", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -674,11 +619,5 @@ internal fun KeySlideModeToggles(
             checked = current == com.kingzcheung.xime.ui.keyboard.KeySlideMode.STROKE_ASSIST,
             lockMessage = lockMsg(com.kingzcheung.xime.ui.keyboard.KeySlideMode.STROKE_ASSIST),
             onCheckedChange = { flip(com.kingzcheung.xime.ui.keyboard.KeySlideMode.STROKE_ASSIST, it) })
-        HorizontalDivider()
-        SettingsToggleItem(Icons.TwoTone.Draw, "键盘手写",
-            "中文 26 键上直接手写认字，点按照常打字母，角标改为长按",
-            checked = current == com.kingzcheung.xime.ui.keyboard.KeySlideMode.HANDWRITING,
-            lockMessage = lockMsg(com.kingzcheung.xime.ui.keyboard.KeySlideMode.HANDWRITING),
-            onCheckedChange = { flip(com.kingzcheung.xime.ui.keyboard.KeySlideMode.HANDWRITING, it) })
     }
 }

@@ -1,7 +1,6 @@
 package com.kingzcheung.xime.report
 
 import androidx.annotation.WorkerThread
-import com.kingzcheung.xime.handwriting.training.HandwritingContribution
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -12,11 +11,12 @@ import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPOutputStream
 
 /**
- * 「打错的句子」「问题反馈」共用的上传：和贡献手写、词库、滑行同一个魔搭接收端，靠 `X-CyIME-Format` 区分。
+ * 「打错的句子」「问题反馈」共用的上传：和词库、滑行同一个魔搭接收端，靠 `X-CyIME-Format` 区分。
  * App 里不放任何密钥；接收端回 `{"ok":true}` 才算传上了，否则抛异常（页面提示改用分享）。
  */
 object ContribUpload {
-    const val URL = HandwritingContribution.UPLOAD_URL
+    /** 贡献接收端（魔搭）。手写贡献已移除，错词与问题反馈仍用同一个接收端。 */
+    const val URL = "https://cyletix-cyime-contribute.ms.show/upload"
     const val MAX_BYTES = 2L * 1024 * 1024
 
     /**

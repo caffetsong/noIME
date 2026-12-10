@@ -58,10 +58,8 @@ object JapanesePack {
 
     fun dictionaryReady(context: Context): Boolean = dictionaryBundled(context) || dictionaryUnpacked(context)
 
-    /** 日语手写模板（1.16 起轻量版也不带，[com.kingzcheung.xime.handwriting.HandwritingAssets]）。 */
-    private fun handwritingReady(context: Context): Boolean =
-        com.kingzcheung.xime.handwriting.HandwritingAssets.bundled(context, "kana_default_och.bin") ||
-            ModelManager.isModelDownloaded(context, BuiltinModelCatalog.JAPANESE_HANDWRITING)
+    /** 日语手写已移除：随包模板不再带，恒为 false。 */
+    private fun handwritingReady(context: Context): Boolean = false
 
     /** 日语能转换、能手写了（或这台手机本来就只能显示罗马字）。 */
     fun ready(context: Context): Boolean = engineReady(context) && dictionaryReady(context) && handwritingReady(context)

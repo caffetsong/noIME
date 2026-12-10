@@ -23,8 +23,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kingzcheung.xime.glide.GlideSampleRecorder
-import com.kingzcheung.xime.handwriting.training.ContributePromptDeck
-import com.kingzcheung.xime.handwriting.training.HandwritingContribution
+import com.kingzcheung.xime.training.ContributePromptDeck
+import com.kingzcheung.xime.training.HandwritingContribution
 import com.kingzcheung.xime.ui.common.CompactDropdownMenu
 import com.kingzcheung.xime.ui.common.CompactMenuRow
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences

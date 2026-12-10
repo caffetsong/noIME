@@ -1,4 +1,4 @@
-package com.kingzcheung.xime.handwriting.training
+package com.kingzcheung.xime.training
 
 import android.content.Context
 import okhttp3.MediaType.Companion.toMediaType
@@ -241,7 +241,7 @@ object HandwritingContribution {
         val request = Request.Builder().url(endpoint)
             .header("User-Agent", "CyIME/$appVersion")
             .header("X-CyIME-Writer", writerId(context))
-            .header("X-CyIME-Format", "${TrainingSampleCodec.FORMAT}/${TrainingSampleCodec.VERSION}")
+            .header("X-CyIME-Format", "cyime-handwriting-training/1")
             .post(body.toRequestBody("application/gzip".toMediaType()))
             .build()
         val response = try {

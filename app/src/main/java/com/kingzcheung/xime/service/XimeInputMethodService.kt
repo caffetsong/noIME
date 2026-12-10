@@ -4383,7 +4383,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         }
         if (keyCode == KeyEvent.KEYCODE_BACK && uiState.value.handwritingExpanded) {
             if (event?.isCanceled != true) {
-                com.kingzcheung.xime.ui.keyboard.HandwritingFullscreenMemory.write(this, false)
                 uiState.value = uiState.value.copy(handwritingExpanded = false, handwritingRestored = false)
             }
             return true
@@ -4798,11 +4797,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // 收起后很快又弹出（游戏里一句一句发）：手写模型不卸载；已经卸载了而手写板开着，就趁弹出先在后台加载，
         // 不等第一个字写完才加载。没开手写不加载。
         mainHandler.removeCallbacks(releaseHandwritingWhileHidden)
-        if (keyboardViewModel.hasTemporaryHandwriting || keyboardViewModel.page.value ==
-                com.kingzcheung.xime.keyboard.KeyboardPage.Main(com.kingzcheung.xime.keyboard.MainType.HANDWRITING)) {
-            val app = applicationContext
-            serviceScope.launch(Dispatchers.IO) { com.kingzcheung.xime.handwriting.HandwritingEngine.warmUp(app) }
-        }
         // 要弹出了：先恢复界面，这次输入框的状态变化马上重组，弹出的第一帧就是新的。
         // 窗口没跟着显示（少见）就过一会儿再静下来。
         wakeHiddenKeyboard()
@@ -4843,20 +4837,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     }
 
     /** 手写上次是全屏就直接全屏打开（11-05）；首次和上次半屏都照旧半屏。 */
+    /** 手写已移除：不再恢复全屏手写状态。 */
     private fun restoreHandwritingFullscreen() {
-        val state = uiState.value
-        val handwritingPage = (keyboardViewModel.page.value.underlyingPage() as? KeyboardPage.Main)?.type ==
-            com.kingzcheung.xime.keyboard.MainType.HANDWRITING
-        if (!com.kingzcheung.xime.ui.keyboard.HandwritingFullscreenMemory.shouldRestore(
-                remembered = com.kingzcheung.xime.ui.keyboard.HandwritingFullscreenMemory.read(this),
-                handwritingPage = handwritingPage,
-                alreadyExpanded = state.handwritingExpanded,
-                compact = state.isCompact,
-                voiceCollapsed = state.voiceCollapsed,
-                resizing = state.showKeyboardResize,
-                settingsPreview = settingsPreviewEditor,
-            )) return
-        uiState.value = state.copy(handwritingExpanded = true, handwritingRestored = true)
     }
 
     private fun requestHardwareCursorUpdates() {
@@ -5269,7 +5251,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     private fun showPlainScreenKeyboardFromHardware() {
         if (hardwareHandwritingOpened) {
             hardwareHandwritingOpened = false
-            if (keyboardViewModel.exitTemporaryHandwriting()) com.kingzcheung.xime.handwriting.HandwritingEngine.release()
+            keyboardViewModel.exitTemporaryHandwriting()
         }
         showScreenKeyboardFromHardware()
     }
@@ -5476,10 +5458,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         com.kingzcheung.xime.settings.CellWordAutoUpdate.onKeyboardHidden(this)
     }
 
-    /** 键盘收起一段时间仍没弹出：卸载手写模型；见 [onFinishInputView]。 */
-    private val releaseHandwritingWhileHidden = Runnable {
-        com.kingzcheung.xime.handwriting.HandwritingEngine.release()
-    }
+    /** 键盘收起一段时间仍没弹出：原来在这里卸载手写模型；手写已移除，留着空实现给既有调用点。 */
+    private val releaseHandwritingWhileHidden = Runnable { }
 
     /** 键盘收起后真正拆掉玻璃模糊窗口；见 [onWindowHidden]。 */
     private val hideGlassBlurWindows = Runnable {
@@ -6245,7 +6225,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // made the next keyboard open reload every dictionary behind "正在加载词库".
         AssociationManager.release()
         voiceRecognitionHandler.release()
-        com.kingzcheung.xime.handwriting.HandwritingEngine.release()
         ExtensionManager.release()
         com.kingzcheung.xime.association.NativeOnnxEngine.releaseSharedEnv()
         keyProcessingDispatcher.close()

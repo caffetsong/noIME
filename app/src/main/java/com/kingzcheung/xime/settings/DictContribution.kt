@@ -2,7 +2,6 @@ package com.kingzcheung.xime.settings
 
 import android.content.Context
 import androidx.annotation.WorkerThread
-import com.kingzcheung.xime.handwriting.training.HandwritingContribution
 import com.kingzcheung.xime.rime.RimeConfigHelper
 import com.kingzcheung.xime.rime.RimeEngine
 import okhttp3.MediaType.Companion.toMediaType
@@ -27,11 +26,11 @@ import java.util.zip.GZIPOutputStream
  * - 用户词库原件只在读的时候导出到缓存，挑完马上删掉。
  * - 文件带一个本机随机生成的 `contributor`（不含账号或设备标识），作者合并时用它数「有几个人用这个词」：
  *   至少几个人都用的词才进词库，只有一个人用的名字不会进去。
- * - 上传和手写样本用同一个接收端（[HandwritingContribution.UPLOAD_URL]），靠 `X-CyIME-Format` 区分；
+ * - 上传和手写样本用同一个接收端（training.HandwritingContribution.UPLOAD_URL），靠 `X-CyIME-Format` 区分；
  *   接收端没建好时地址为空，页面上只有「分享」。
  */
 object DictContribution {
-    const val UPLOAD_URL = HandwritingContribution.UPLOAD_URL
+    const val UPLOAD_URL = "https://cyletix-cyime-contribute.ms.show/upload"
     const val MAX_UPLOAD_BYTES = 1L * 1024 * 1024
 
     const val CONSENT_TEXT = "这些词只用于改进 CyIME 词库，整理出的词库会随 CyIME 公开发布。" +

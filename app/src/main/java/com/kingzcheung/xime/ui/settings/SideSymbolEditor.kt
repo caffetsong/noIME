@@ -60,7 +60,6 @@ import com.kingzcheung.xime.ui.keyboard.LocalTextModeLabel
 import com.kingzcheung.xime.ui.keyboard.NineGridFrame
 import com.kingzcheung.xime.ui.keyboard.QwertyBottomRowWeights
 import com.kingzcheung.xime.ui.keyboard.SideSymbolTarget
-import com.kingzcheung.xime.ui.keyboard.handwritingKeyLabel
 import com.kingzcheung.xime.ui.keyboard.numberPadRows
 import com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.strokeMainLabels
@@ -358,6 +357,7 @@ private fun HandwritingBottomRow(expanded: Boolean, height: Dp) {
     }
 }
 
+
 /** 手写键盘：画板右边一列是删除 + 三格，底下一排；比例同 [HandwritingFrame]。 */
 @Composable
 private fun HandwritingSketch(cell: @Composable (Int, Modifier) -> Unit) {
@@ -462,4 +462,12 @@ private fun RowScope.MoveButton(enabled: Boolean, vertical: Boolean, earlier: Bo
             else -> Icons.AutoMirrored.Filled.KeyboardArrowRight
         }, if (vertical) (if (earlier) "上移" else "下移") else (if (earlier) "左移" else "右移"))
     }
+}
+
+/** 手写键盘按键的示意标签（原定义随手写键盘移除，这里只给「按键符号」页的示意图用）。 */
+@Composable
+private fun handwritingKeyLabel(action: String): String = when (action) {
+    "delete" -> "删除"; "enter" -> "回车"; "space" -> "空格"
+    "symbol" -> "!@#"; "number" -> "123"; "ime_switch" -> "语言切换"
+    "expand" -> "全屏手写"; "collapse" -> "收起全屏手写"; else -> com.kingzcheung.xime.ui.keyboard.punctuationKeyLabel(action)
 }

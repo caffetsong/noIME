@@ -1,4 +1,4 @@
-package com.kingzcheung.xime.handwriting
+package com.kingzcheung.xime.util
 
 import android.content.Context
 import androidx.compose.runtime.mutableIntStateOf
@@ -13,7 +13,7 @@ import kotlin.concurrent.thread
  */
 object HanziPinyin {
     private const val TAG = "HanziPinyin"
-    private const val ASSET = "handwriting/hanzi_pinyin.tsv"
+    private const val ASSET = "pinyin/hanzi_pinyin.tsv"
 
     /** 按码位排好的字和对应读音（同一读音共用一个字符串），二分查找。 */
     internal class Table(val codePoints: IntArray, val readings: Array<String>) {

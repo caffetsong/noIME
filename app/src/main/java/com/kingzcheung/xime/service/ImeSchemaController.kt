@@ -54,16 +54,11 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
     private fun currentLanguage(): InputLanguage = if (service.rimeEngine.isAsciiMode()) InputLanguage.ENGLISH
         else InputModes.languageOf(service.rimeEngine.getCurrentSchema(), service.uiState.value.schemas)
 
-    /** 手写面板（临时手写或手写方案页）此刻是否开着。 */
-    private fun handwritingOpen(): Boolean = service.keyboardViewModel.let {
-        it.hasTemporaryHandwriting || it.page.value == com.kingzcheung.xime.keyboard.KeyboardPage.Main(com.kingzcheung.xime.keyboard.MainType.HANDWRITING)
-    }
+    /** 手写面板是否开着。手写已移除：恒为 false（保留调用点，免得每次切方案都改一遍结构）。 */
+    private fun handwritingOpen(): Boolean = false
 
-    /** 手写打开时切换了语言：新语言也能手写就重新打开手写（换成新语言的识别），否则留在该语言的键盘。 */
+    /** 手写已移除：切换语言后不需要重开手写。 */
     private fun reopenHandwriting(wasOpen: Boolean, language: InputLanguage) {
-        if (wasOpen && com.kingzcheung.xime.handwriting.HandwritingLanguages.keepsHandwritingOnSwitch(language,
-                com.kingzcheung.xime.handwriting.HandwritingEngine.hasModel(service, InputLanguage.CHINESE)))
-            service.keyboardViewModel.enterTemporaryHandwriting()
     }
 
     /** 进英文之前的语言：在英文单词方案上按语言键回到这里（[com.kingzcheung.xime.settings.EnglishSchemes.nativeLanguage]）。 */
@@ -197,7 +192,6 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
                 schemaName = switchedName ?: service.uiState.value.schemaName)
             val keepHandwriting = changesSchema && handwritingOpen()
             if (changesSchema) {
-                com.kingzcheung.xime.handwriting.HandwritingEngine.release()
                 val model = service.keyboardViewModel
                 model.discardTemporaryHandwriting()
                 model.asciiStateMachine.reset()
@@ -720,34 +714,8 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
         }
     }
 
+    /** 手写已移除：菜单里的手写入口已删，这里保留空实现给旧调用点。 */
     internal fun toggleHandwriting() {
-        if (service.editorInputPolicy.locksNativeInput) return
-        val model = service.keyboardViewModel
-        if (model.exitTemporaryHandwriting()) {
-            com.kingzcheung.xime.handwriting.HandwritingEngine.release()
-            return
-        }
-        if (model.page.value == com.kingzcheung.xime.keyboard.KeyboardPage.Main(com.kingzcheung.xime.keyboard.MainType.HANDWRITING)) {
-            switchSchema(service.previousSchemaId.ifEmpty { service.rimeEngine.getCurrentSchema() }.ifEmpty { "pinyin_simp" })
-            return
-        }
-        val language = service.uiState.value.inputProfile.language
-        // 中文、英文、日语都由内置汉字手写模型服务（英文取其中字母，假名拿它的输出比对模板），不需要公式模型
-        val templateHandwriting = com.kingzcheung.xime.handwriting.HandwritingTemplates.Script.forLanguage(language)
-            ?.available(service) == true
-        val recognitionLanguage = com.kingzcheung.xime.handwriting.HandwritingLanguages.recognitionLanguageForKeyboard(language)
-        if (recognitionLanguage == null && !templateHandwriting) {
-            Toast.makeText(service, com.kingzcheung.xime.handwriting.HandwritingLanguages.unavailableMessage(language), Toast.LENGTH_SHORT).show()
-            return
-        }
-        if (!templateHandwriting && !com.kingzcheung.xime.handwriting.HandwritingEngine.hasModel(service, recognitionLanguage!!)) {
-            Toast.makeText(service, "请先下载手写模型", Toast.LENGTH_SHORT).show()
-            // 直接打开手写模型的下载页；「模型管理」只列已安装的，没装时那里没有下载入口。
-            service.startActivity(settingsActivityIntent(service, HANDWRITING_MODEL_DOWNLOAD_ROUTE))
-            return
-        }
-        service.editorInputPolicy.choose(false)
-        model.enterTemporaryHandwriting()
     }
 
     /**
@@ -771,8 +739,7 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
                 service.sessionController.persistSchemaOption("ascii_mode", true)
                 withContext(Dispatchers.Main) {
                     val keepHandwriting = stayInHandwriting && handwritingOpen()
-                    com.kingzcheung.xime.handwriting.HandwritingEngine.release()
-                    service.keyboardViewModel.discardTemporaryHandwriting()
+                        service.keyboardViewModel.discardTemporaryHandwriting()
                     service.keyboardViewModel.asciiStateMachine.reset()
                     service.keyboardViewModel.switchMain(com.kingzcheung.xime.keyboard.MainType.FULL)
                     service.keyboardViewModel.dispatch(com.kingzcheung.xime.ui.keyboard.KeyboardDispatchAction.AsciiModeChanged(true, engineSchema))
@@ -787,28 +754,6 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
         }
         if (com.kingzcheung.xime.settings.InputModes.languageOf(schemaId, service.uiState.value.schemas) !in
             com.kingzcheung.xime.settings.LanguagePreferences.enabled(service)) return
-        if (isHandwritingSchema(schemaId)) {
-            // 检查手写模型文件是否已下载
-            if (!com.kingzcheung.xime.handwriting.HandwritingEngine.hasModel(service)) {
-                FileLogger.w(XimeInputMethodService.TAG, "Handwriting model not found, redirecting to download")
-                android.widget.Toast.makeText(
-                    service, "请先下载手写模型", android.widget.Toast.LENGTH_LONG
-                ).show()
-                service.startActivity(settingsActivityIntent(service, HANDWRITING_MODEL_DOWNLOAD_ROUTE))
-                return
-            }
-            service.keyboardViewModel.discardTemporaryHandwriting()
-            service.previousSchemaId = service.rimeEngine.getCurrentSchema()
-            if (!service.editorInputPolicy.scoped) SettingsPreferences.setCurrentSchema(service, schemaId,
-                        com.kingzcheung.xime.settings.InputModes.languageOf(schemaId, service.uiState.value.schemas))
-            service.editorInputPolicy.choose(false, schemaId)
-            service.keyboardViewModel.switchMain(com.kingzcheung.xime.keyboard.MainType.HANDWRITING)
-            // 手写模型按"用键盘时加载"管理：切到手写方案即展示手写键盘，
-            // 由 HandwritingKeyboardLayout 创建时（LaunchedEffect）负责加载，
-            // 此处不重复加载（避免与布局初始化并发双 bind/load）
-            service.sessionController.updateSchemaName()
-            return
-        }
         // 部署还在跑：切换会卡在引擎锁上，等部署完才动，中间什么都不显示（11-23 平板实测点了 18 秒才换、没转圈）。
         // 先转圈等着，部署完自动换上。
         if (com.kingzcheung.xime.rime.SchemaChangeApplier.applying.value || service.rimeEngine.isMaintaining()) {
@@ -852,8 +797,7 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
                     // 换上了（等着的那个，或者用户改点了别的能用的方案）：去掉「正在准备」。
                     clearPending()
                     val keepHandwriting = stayInHandwriting && handwritingOpen()
-                    com.kingzcheung.xime.handwriting.HandwritingEngine.release()
-                    val model = service.keyboardViewModel
+                        val model = service.keyboardViewModel
                     model.discardTemporaryHandwriting()
                     model.asciiStateMachine.reset()
                     if (!service.editorInputPolicy.scoped) SettingsPreferences.setCurrentSchema(service, schemaId,

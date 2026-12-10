@@ -488,11 +488,7 @@ fun KeyboardLayout(
     val chineseGlide = chineseGlideEncoding != null
     val glideEnabled = (isAsciiMode && glidePrefs.englishGlideActive && callbacks.onGlideWord != null || chineseGlide && callbacks.onGlideCode != null) &&
         !(isVoiceMode && !isVoiceSticky)
-    // 键盘上手写（12-04，和角标上下滑、滑行三选一）：只在中文全拼、双拼 26 键；KeyboardView 开着时才提供。
-    // 滑行开着时不提供（KeyboardView 已按 keyboardHandwritingActive 判过），这里再挡一下 14 键、注音和英文。
-    val keyboardInk = LocalKeyboardInk.current?.takeIf {
-        !isAsciiMode && !glideEnabled && !fourteenKey && !zhuyinNeighbors && letterLayout?.honeycomb != true
-    }
+    // 键盘上手写已移除：不再提供键上笔迹，带动效和滑行不再互斥。
     val glideTrail = remember { GlideTrail() }
     val glideScope = rememberCoroutineScope()
     val glideContext = LocalContext.current.applicationContext
@@ -689,9 +685,8 @@ fun KeyboardLayout(
         LocalCustomAccent provides KeyboardThemes.getPrimaryColor(uiState.themeId, uiState.isDarkTheme),
         LocalShiftSlideTargets provides shiftSlideTargets,
         LocalLongPressMenuKeyboard provides longPressMenuKeyboard,
-        LocalLetterGlide provides (glideEnabled || keyboardInk != null),
-        LocalLetterDragClaimKeys provides (if (keyboardInk != null) KEYBOARD_HANDWRITING_CLAIM_KEYS
-            else com.kingzcheung.xime.glide.GlideTracker.MIN_SPAN_KEYS),
+        LocalLetterGlide provides glideEnabled,
+        LocalLetterDragClaimKeys provides com.kingzcheung.xime.glide.GlideTracker.MIN_SPAN_KEYS,
         LocalKeyCornerRadius provides kbKey.cornerRadius.dp,
         LocalEnterKeyColors provides KeyboardKeyColors(KeyboardThemes.getEnterKeyColor(uiState.themeId, uiState.isDarkTheme), specialKeyTextColor),
         LocalFunctionKeyColors provides KeyboardKeyColors(specialKeyBackgroundColor, specialKeyTextColor),
@@ -710,7 +705,6 @@ fun KeyboardLayout(
             // 轨迹原点与键位同用键盘卡片坐标（未旋转时与 boundsInRoot 相同），旋转的悬浮键盘滑行落在手指下的键。
             .glideTyping(glideEnabled, geometry, { shiftSlideTargets.keyboardBounds.topLeft }, glideTrail, onGlideTrace, onGlideProgress,
                 onEnd = { glidePreview.stop(); callbacks.onGlidePreviewEnd?.invoke() })
-            .keyboardHandwriting(keyboardInk, geometry, { shiftSlideTargets.keyboardBounds.topLeft })
 
     ) {
         // 最先画 = 在所有键帽底下，只从键缝里露出来。
@@ -719,8 +713,6 @@ fun KeyboardLayout(
         if (glideEnabled) GlideTrailOverlay(glideTrail,
             KeyboardThemes.getAccentColor(uiState.themeId, uiState.isDarkTheme),
             Modifier.matchParentSize().zIndex(1f))
-        // 笔迹画在键帽上面（zIndex 高于按键那一列），不接触摸。
-        if (keyboardInk != null) KeyboardInkOverlay(keyboardInk, Modifier.matchParentSize().zIndex(2f))
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

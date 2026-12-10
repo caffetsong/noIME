@@ -2,7 +2,7 @@ package com.kingzcheung.xime.rime
 
 import android.content.Context
 import androidx.compose.runtime.mutableIntStateOf
-import com.kingzcheung.xime.handwriting.HanziPinyin
+import com.kingzcheung.xime.util.HanziPinyin
 import com.kingzcheung.xime.util.FileLogger
 import java.text.Normalizer
 import java.util.concurrent.atomic.AtomicBoolean

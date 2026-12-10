@@ -1,4 +1,4 @@
-package com.kingzcheung.xime.handwriting.training
+package com.kingzcheung.xime.training
 
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
@@ -100,7 +100,8 @@ object BuiltinTrainingPrompts {
         TrainingPromptType.Kana -> (HIRAGANA + KATAKANA).map { TrainingPrompt("kana:$it", type, it.toString()) }
         TrainingPromptType.Latin -> LATIN.map { TrainingPrompt("latin:$it", type, it.toString()) }
         TrainingPromptType.Symbol -> SYMBOLS.map { (ch, tex) -> TrainingPrompt("symbol:$ch", type, ch, tex) }
-        TrainingPromptType.Formula -> FormulaGenerator.prompts()
+        // 公式手写模型已移除：公式题库不再生成（真实公式题仍可来自外置文件）。
+        TrainingPromptType.Formula -> emptyList()
         // 句子类和真实公式题库来自外置文件，见 PromptBankFile
         TrainingPromptType.Japanese, TrainingPromptType.English, TrainingPromptType.Chinese,
         TrainingPromptType.Custom -> emptyList()

@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.os.DeadObjectException
 import android.os.IBinder
-import com.kingzcheung.xime.handwriting.HandwritingCandidate
 import com.kingzcheung.xime.util.FileLogger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -20,7 +19,6 @@ class InferenceClient(context: Context) {
 
     companion object {
         private const val TAG = "InferenceClient"
-        const val MODEL_HANDWRITING = "handwriting"
     }
 
     @Volatile private var service: IInferenceService? = null
@@ -120,48 +118,6 @@ class InferenceClient(context: Context) {
             requireService().isModelLoaded(modelId)
         } catch (_: Exception) {
             false
-        }
-    }
-
-    /** 手写识别：客户端传原始笔画，服务端完成预处理与汉字映射，直接返回候选字。 */
-    suspend fun recognizeHandwriting(points: FloatArray, strokePointCounts: IntArray, topK: Int): List<HandwritingCandidate> = withContext(Dispatchers.IO) {
-        try {
-            val result = requireService().recognizeHandwriting(MODEL_HANDWRITING, points, strokePointCounts, topK)
-            val candidates = mutableListOf<HandwritingCandidate>()
-            for (i in result.indices step 2) {
-                val ch = result.getOrNull(i) ?: continue
-                val score = result.getOrNull(i + 1)?.toFloatOrNull() ?: continue
-                candidates.add(HandwritingCandidate(ch, score))
-            }
-            candidates
-        } catch (e: DeadObjectException) {
-            // 服务进程被回收：重置绑定状态，让上层（HandwritingEngine）感知失联并自愈
-            invalidateBinding()
-            FileLogger.e(TAG, "recognizeHandwriting failed: service died", e)
-            emptyList()
-        } catch (e: Exception) {
-            FileLogger.e(TAG, "recognizeHandwriting failed", e)
-            emptyList()
-        }
-    }
-
-    /** 手写模型原始输出（不按汉字过滤）：字、类序号、概率。 */
-    suspend fun recognizeHandwritingRaw(points: FloatArray, strokePointCounts: IntArray, n: Int): List<com.kingzcheung.xime.handwriting.HandwritingRawCandidate> = withContext(Dispatchers.IO) {
-        try {
-            val result = requireService().recognizeHandwritingRaw(MODEL_HANDWRITING, points, strokePointCounts, n)
-            (0 until result.size / 3).mapNotNull { i ->
-                val ch = result[i * 3]
-                val idx = result[i * 3 + 1].toIntOrNull() ?: return@mapNotNull null
-                val score = result[i * 3 + 2].toFloatOrNull() ?: return@mapNotNull null
-                com.kingzcheung.xime.handwriting.HandwritingRawCandidate(ch, idx, score)
-            }
-        } catch (e: DeadObjectException) {
-            invalidateBinding()
-            FileLogger.e(TAG, "recognizeHandwritingRaw failed: service died", e)
-            emptyList()
-        } catch (e: Exception) {
-            FileLogger.e(TAG, "recognizeHandwritingRaw failed", e)
-            emptyList()
         }
     }
 

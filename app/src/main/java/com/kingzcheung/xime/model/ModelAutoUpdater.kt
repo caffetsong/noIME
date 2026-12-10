@@ -189,10 +189,7 @@ object ModelAutoUpdater {
         }
     }
 
-    /** 换好后让下次加载用新模型；自己写的手写模板保留。 */
+    /** 换好后让下次加载用新模型。手写已移除，这里不再有需要保留的自写模板。 */
     private fun onReplaced(context: Context, model: ModelInfo) {
-        if (model.id == "ochwpro" && !com.kingzcheung.xime.handwriting.HandwritingEngine.personalModelFile(context).isFile) {
-            com.kingzcheung.xime.handwriting.HandwritingTemplates.onBaseModelUpdated()
-        }
     }
 }

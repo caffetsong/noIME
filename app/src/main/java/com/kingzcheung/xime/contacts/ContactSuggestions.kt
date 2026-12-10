@@ -8,7 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.ContactsContract
 import androidx.core.content.ContextCompat
-import com.kingzcheung.xime.handwriting.HanziPinyin
+import com.kingzcheung.xime.util.HanziPinyin
 import com.kingzcheung.xime.plugin.core.runtime.PluginManager
 import com.kingzcheung.xime.settings.CustomKeyboardLayout
 import com.kingzcheung.xime.settings.CustomKeyboardLayouts

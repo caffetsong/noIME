@@ -7,16 +7,12 @@ import android.os.HandlerThread
 import android.os.IBinder
 import android.util.Log
 import com.kingzcheung.xime.association.NativeOnnxEngine
-import com.kingzcheung.xime.handwriting.HandwritingInference
-import com.kingzcheung.xime.handwriting.HandwritingNativeEngine
-import com.kingzcheung.xime.handwriting.HanziRareTemplates
 import java.io.File
 
 class InferenceService : Service() {
 
     companion object {
         private const val TAG = "InferenceService"
-        private const val MODEL_HANDWRITING = "handwriting"
     }
 
     private var onnxLibsLoaded = false
@@ -25,13 +21,8 @@ class InferenceService : Service() {
 
         override fun loadModel(modelId: String, modelPath: String, extraPath: String): Boolean {
             return try {
-                when (modelId) {
-                    MODEL_HANDWRITING -> loadHandwritingModel(modelPath, extraPath)
-                    else -> {
-                        Log.e(TAG, "Unknown modelId: $modelId")
-                        false
-                    }
-                }
+                Log.e(TAG, "Unknown modelId: $modelId")
+                false
             } catch (e: Exception) {
                 Log.e(TAG, "loadModel($modelId) failed", e)
                 false
@@ -39,58 +30,14 @@ class InferenceService : Service() {
         }
 
         override fun unloadModel(modelId: String) {
-            try {
-                when (modelId) {
-                    MODEL_HANDWRITING -> {
-                        HandwritingNativeEngine.release()
-                        HandwritingInference.clearChars()
-                    }
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "unloadModel($modelId) failed", e)
-            }
+            // 手写已移除：本进程不再持有需要卸载的模型（联想 11-02 起也改走内置 n-gram 表）。
+            Log.i(TAG, "unloadModel($modelId): nothing to unload")
         }
 
-        override fun isModelLoaded(modelId: String): Boolean {
-            return try {
-                when (modelId) {
-                    MODEL_HANDWRITING -> HandwritingNativeEngine.isInitialized()
-                    else -> false
-                }
-            } catch (e: Exception) {
-                false
-            }
-        }
+        override fun isModelLoaded(modelId: String): Boolean = false
 
         // 智能联想 11-02 起只用内置 n-gram 联想表，不再在本进程跑联想模型。
         override fun predict(modelId: String, text: String, topK: Int): MutableList<String> = mutableListOf()
-
-        override fun recognizeHandwriting(modelId: String, points: FloatArray, strokePointCounts: IntArray, topK: Int): MutableList<String> {
-            if (modelId != MODEL_HANDWRITING) return mutableListOf()
-            // 模型未加载时（如进程重启后客户端状态未同步）直接返回空，
-            // 避免在未初始化的 native 引擎上推理导致进程崩溃
-            if (!HandwritingNativeEngine.isInitialized()) {
-                Log.w(TAG, "recognizeHandwriting called before model loaded, returning empty")
-                return mutableListOf()
-            }
-            val strokes = HandwritingInference.decodeStrokes(points, strokePointCounts)
-            val candidates = HandwritingInference.recognize(strokes, topK)
-            val result = mutableListOf<String>()
-            for (c in candidates) {
-                result.add(c.char)
-                result.add(c.score.toString())
-            }
-            return result
-        }
-
-        override fun recognizeHandwritingRaw(modelId: String, points: FloatArray, strokePointCounts: IntArray, n: Int): MutableList<String> {
-            if (modelId != MODEL_HANDWRITING || !HandwritingNativeEngine.isInitialized()) return mutableListOf()
-            val result = mutableListOf<String>()
-            for ((ch, idx, score) in HandwritingInference.recognizeRaw(HandwritingInference.decodeStrokes(points, strokePointCounts), n)) {
-                result.add(ch); result.add(idx.toString()); result.add(score.toString())
-            }
-            return result
-        }
 
         override fun processAudioBytes(input: ByteArray, sampleRate: Int): ByteArray {
             var maxSample = 0
@@ -139,41 +86,6 @@ class InferenceService : Service() {
         val success = NativeOnnxEngine.loadNativeLibrary(this)
         onnxLibsLoaded = success
         return success
-    }
-
-    private fun loadHandwritingModel(modelPath: String, charIndexPath: String): Boolean {
-        if (!loadOnnxLibs()) return false
-        // 先释放旧 session：重复加载时避免 ORT 双 session 并存推高内存
-        if (HandwritingNativeEngine.isInitialized()) {
-            HandwritingNativeEngine.release()
-            HandwritingInference.clearChars()
-        }
-        if (!HandwritingNativeEngine.initialize(this, modelPath)) {
-            Log.e(TAG, "HandwritingNativeEngine.initialize failed")
-            return false
-        }
-        // idx→汉字词表在本进程加载，客户端只收最终候选字
-        if (!HandwritingInference.loadCharIndex(charIndexPath)) {
-            HandwritingNativeEngine.release()
-            return false
-        }
-        // 常用度表缺失或损坏只是不调整候选顺序，不影响识别
-        runCatching {
-            assets.open("handwriting/hanzi_frequency.tsv").bufferedReader(Charsets.UTF_8).useLines(HandwritingInference::loadFrequency)
-        }.onFailure { Log.w(TAG, "hanzi frequency table unreadable", it) }
-        // 字表外生僻字模板：特征按内置模型算的，换了别的模型就不用；个人模型是在内置模型上微调的，照用
-        // 轻量版的生僻字模板是跟手写模型一起下载的（HandwritingAssets），没下好时没有，不出生僻字。
-        // 下载的和安装包里的都有时先试下载的：手写模型从网上换了新版后只有它对得上。
-        val personal = File(modelPath).name == "ochwpro-personal.onnx"
-        val modelSha = runCatching { if (personal) null else sha256(File(modelPath)) }.getOrNull()
-        HandwritingInference.loadRareTemplates(
-            com.kingzcheung.xime.handwriting.HandwritingRarePack.copies(this).firstNotNullOfOrNull { read ->
-                runCatching {
-                    HanziRareTemplates.decode(String(read(com.kingzcheung.xime.handwriting.HandwritingRarePack.META), Charsets.UTF_8),
-                        read(com.kingzcheung.xime.handwriting.HandwritingRarePack.BIN), modelSha)
-                }.onFailure { Log.w(TAG, "rare hanzi templates unreadable", it) }.getOrNull()
-            })
-        return true
     }
 
     private fun sha256(file: File): String {

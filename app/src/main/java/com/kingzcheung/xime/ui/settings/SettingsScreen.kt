@@ -119,7 +119,6 @@ fun SettingsScreen(
                     onNavigateToDictionary = { navController.navigate(SettingsRoutes.Dictionary) },
                     onNavigateToPlugins = { navController.navigate(SettingsRoutes.Plugins) },
                     onNavigateToModelLocal = { navController.navigate(SettingsRoutes.ModelLocal) },
-                    onNavigateToHandwritingTraining = { navController.navigate(SettingsRoutes.HandwritingTraining) },
                     onNavigateToSmartPrediction = { navController.navigate(SettingsRoutes.SmartPrediction) },
                     onNavigateToSpeechToText = { navController.navigate(SettingsRoutes.SpeechToText) },
                     onNavigateToAbout = { navController.navigate(SettingsRoutes.About) },
@@ -391,28 +390,7 @@ fun SettingsScreen(
                 onBack = { navController.popBackStack() }
             )
         }
-        composable(SettingsRoutes.Handwriting) {
-            HandwritingSettingsContent(onBack = { navController.popBackStack() },
-                onOpenModels = { navController.navigate(SettingsRoutes.ModelLocal) },
-                onOpenTraining = { navController.navigate(SettingsRoutes.HandwritingTraining) },
-                onOpenContribute = { navController.navigate(SettingsRoutes.HandwritingContribute) })
-        }
-        composable(SettingsRoutes.HandwritingContribute) {
-            HandwritingTrainingScreen(
-                onBack = { navController.popBackStack() },
-                contribute = true,
-            )
-        }
-        composable(SettingsRoutes.HandwritingTraining) {
-            val context = androidx.compose.ui.platform.LocalContext.current
-            HandwritingTrainingScreen(
-                onBack = { navController.popBackStack() },
-                // 上次停在贡献题就接着写贡献题
-                contribute = androidx.compose.runtime.remember {
-                    com.kingzcheung.xime.handwriting.training.HandwritingContribution.lastOpened(context)
-                },
-            )
-        }
+        // 手写已移除：Handwriting / HandwritingTraining / HandwritingContribute 三个页面一并下线。
         composable(SettingsRoutes.Privacy) {
             PrivacyPolicyContent(
                 onBack = { navController.popBackStack() }

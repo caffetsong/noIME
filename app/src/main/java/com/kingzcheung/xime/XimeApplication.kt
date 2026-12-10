@@ -150,11 +150,6 @@ class XimeApplication : Application(), ImageLoaderFactory {
             // 日语也是插件（11-11）：开着日语的老用户升级时自动装上，轻量版缺的引擎马上补下载。
             com.kingzcheung.xime.settings.JapanesePlugin.migrateOnce(this@XimeApplication)
         }
-        // 轻量版不带生僻字手写模板（1.16）：下过手写模型的老用户升级后马上补下。
-        applicationScope.launch {
-            runCatching { com.kingzcheung.xime.handwriting.HandwritingRarePack.migrateOnce(this@XimeApplication) }
-                .onFailure { FileLogger.e(TAG, "生僻字手写模板补下载失败", it) }
-        }
         
         ExtensionManager.initialize(this)
 

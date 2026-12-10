@@ -252,7 +252,6 @@ internal fun rememberImeKeyboardCallbacks(
                 if (service.inputReadiness.ticket() != null) service.schemaController.switchSchema(schemaId, stayInHandwriting = false)
             },
             onHandwritingExpand = { expanded ->
-                com.kingzcheung.xime.ui.keyboard.HandwritingFullscreenMemory.write(service, expanded)
                 service.uiState.value = service.uiState.value.copy(handwritingExpanded = expanded, handwritingRestored = false)
             },
             onHandwritingToggle = { service.schemaController.toggleHandwriting() },

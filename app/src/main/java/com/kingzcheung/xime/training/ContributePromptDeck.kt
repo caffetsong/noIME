@@ -1,4 +1,4 @@
-package com.kingzcheung.xime.handwriting.training
+package com.kingzcheung.xime.training
 
 /**
  * 贡献页随机出题（用户 11-12：原来手写和滑行贡献每人都是同样一组字词，五十多人交上来全一样，没用）。
