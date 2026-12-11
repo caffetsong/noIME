@@ -380,7 +380,7 @@ data class ColorSchemeEntry(
 @Serializable
 data class MetadataConfig(
     @SerialName("app_name")
-    val appName: String = "CyIME",
+    val appName: String = "NoIME",
     @SerialName("app_version")
     val appVersion: String = "",
     @SerialName("platform")

@@ -188,7 +188,7 @@ object ScelDictionary {
 
     internal fun rimeHeader(name: String): String {
         require(name.matches(Regex("[a-z0-9_]+")))
-        return "# Imported SCEL dictionary; managed by CyIME\n---\nname: $name\nversion: \"1\"\nsort: by_weight\nuse_preset_vocabulary: false\n...\n"
+        return "# Imported SCEL dictionary; managed by NoIME\n---\nname: $name\nversion: \"1\"\nsort: by_weight\nuse_preset_vocabulary: false\n...\n"
     }
 
     internal fun Appendable.rimeLine(entry: DictEntry) {

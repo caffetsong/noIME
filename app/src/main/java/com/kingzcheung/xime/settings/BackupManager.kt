@@ -212,7 +212,7 @@ object BackupManager {
                 zos.putNextEntry(ZipEntry(name)); zos.write(bytes); zos.closeEntry()
             }
             val manifest = org.json.JSONObject()
-                .put("app", "CyIME")
+                .put("app", "NoIME")
                 .put("format", FORMAT_VERSION)
                 .put("versionName", BuildConfig.VERSION_NAME)
                 .put("versionCode", BuildConfig.VERSION_CODE)
@@ -257,7 +257,7 @@ object BackupManager {
     /** 从别处（WebDAV）下载的备份包：太大或不是 CyIME 备份时拒绝，和 [readBackup] 同一条规矩。 */
     fun checkDownloadedBackup(bytes: ByteArray): ByteArray {
         require(bytes.size <= MAX_ARCHIVE_BYTES) { "备份文件过大" }
-        require(isCyimeBackup(bytes)) { "此文件不是有效的 CyIME 备份" }
+        require(isCyimeBackup(bytes)) { "此文件不是有效的 NoIME 备份" }
         return bytes
     }
 
@@ -276,7 +276,7 @@ object BackupManager {
             }
             buffer.toByteArray()
         } ?: error("无法读取所选文件")
-        require(isCyimeBackup(bytes)) { "所选文件不是 CyIME 备份" }
+        require(isCyimeBackup(bytes)) { "所选文件不是 NoIME 备份" }
         bytes
     }
 

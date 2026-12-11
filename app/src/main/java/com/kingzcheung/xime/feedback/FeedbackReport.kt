@@ -81,7 +81,7 @@ data class FeedbackReport(
 
     /** 分享用：一份看得懂的文字（发到 QQ、微信也能直接打开看）。 */
     fun toShareText(appVersion: String, sentAt: Long): String = buildString {
-        append("CyIME 问题反馈 ").append(code).append('\n')
+        append("NoIME 问题反馈 ").append(code).append('\n')
         append("版本 ").append(appVersion).append(" · 发出时间 ").append(local(sentAt)).append("\n\n")
         append("【出了什么问题】\n").append(problem.take(MAX_PROBLEM)).append("\n\n")
         if (steps.isNotBlank()) append("【怎么弄出来的】\n").append(steps.take(MAX_STEPS)).append("\n\n")

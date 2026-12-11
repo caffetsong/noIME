@@ -18,7 +18,7 @@ import com.kingzcheung.xime.rime.KeySpeculationMeter
  * 终点是本帧交给显示合成（HWUI 帧完成），之后合成上屏通常再加 1～2 个刷新周期，这里不含。
  */
 internal object KeyLatencyProbe {
-    const val TAG = "CyIMELatency"
+    const val TAG = "NoIMELatency"
     @Volatile var enabled = false
         private set
 

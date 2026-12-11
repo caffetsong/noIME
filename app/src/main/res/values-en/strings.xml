@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_title">CyIME Settings</string>
+    <string name="settings_title">NoIME Settings</string>
     <string name="section_model_download">Model downloads</string>
     <string name="item_wait_wifi_title">Download models on Wi-Fi</string>
     <string name="item_wait_wifi_summary">Voice, prediction and handwriting models, about %1$s in total. You are on mobile data; tap to download now anyway</string>
     <string name="status_wait_wifi">Waiting for Wi-Fi</string>
     <string name="section_setup">Setup</string>
     <string name="item_enable_ime_title">Enable keyboard</string>
-    <string name="item_enable_ime_summary">Turn on CyIME in system settings</string>
+    <string name="item_enable_ime_summary">Turn on NoIME in system settings</string>
     <string name="item_select_ime_title">Choose keyboard</string>
-    <string name="item_select_ime_summary">Make CyIME your current keyboard</string>
+    <string name="item_select_ime_summary">Make NoIME your current keyboard</string>
     <string name="status_set">Done</string>
     <string name="status_not_set">Not set</string>
     <string name="item_setup_guide_title">Recommended setup for this device</string>
@@ -56,7 +56,7 @@
     <string name="item_other_title">More settings</string>
     <string name="item_other_summary">Backup, performance and battery</string>
     <string name="item_other_summary_with_language">Backup, performance, language</string>
-    <string name="item_about_title">About CyIME</string>
+    <string name="item_about_title">About NoIME</string>
     <string name="item_about_summary">Version, developer, contact</string>
     <string name="settings_app_language">Language · 语言</string>
     <string name="settings_app_language_summary">Language of the settings screens</string>
@@ -65,6 +65,6 @@
     <string name="settings_app_language_note">English covers all settings screens; 繁體中文 and 日本語 cover only the settings home page for now. This changes only the screen text, not your input languages.</string>
     <string name="action_close">Close</string>
     <string name="subtype_label_pinyin">Pinyin</string>
-    <string name="call_caption_service_label">CyIME call captions</string>
+    <string name="call_caption_service_label">NoIME call captions</string>
     <string name="call_caption_service_description">During phone calls and WeChat voice or video calls, shows what the other person says as captions at the bottom of the screen; they disappear when you hang up. Needs speakerphone. Audio is recognized only on this device: nothing is recorded or uploaded, and the screen content is not read.</string>
 </resources>

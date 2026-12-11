@@ -100,7 +100,7 @@ object XimeIndexSource {
                 // 全部镜像都失败
                 Result.success(SchemesFetch(
                     CuratedRimeSchemes.merge(emptyList()).map { XimeIndexParser.toItem(it, appVersion) },
-                    "CyIME 内置目录(远程索引暂不可用)",
+                    "NoIME 内置目录(远程索引暂不可用)",
                 ))
             } catch (e: CancellationException) {
                 // 取消不是失败：吞掉它会让调用方以为「索引不可用」而拿内置目录顶上。

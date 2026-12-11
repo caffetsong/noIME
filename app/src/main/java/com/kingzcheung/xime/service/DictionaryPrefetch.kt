@@ -261,7 +261,7 @@ internal object DictionaryPrefetch {
                     else -> "table"
                 }
                 val after = engine.residentFraction(file.path, 1)
-                Log.d("CyIMEPrefetch", "file=$index kind=$kind requested=${file.path in chosen} before=${file.resident} after=$after")
+                Log.d("NoIMEPrefetch", "file=$index kind=$kind requested=${file.path in chosen} before=${file.resident} after=$after")
             }
         }
     }

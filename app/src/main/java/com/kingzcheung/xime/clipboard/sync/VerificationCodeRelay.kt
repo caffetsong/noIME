@@ -169,7 +169,7 @@ class VerificationCodeSender internal constructor(
             Log.w("CodeRelay", "code not delivered ($status)")
             if (status in 400..499) {
                 val reason = when (status) {
-                    404 -> "对端 CyIME 版本较旧，不支持接收验证码"
+                    404 -> "对端 NoIME 版本较旧，不支持接收验证码"
                     401 -> "对端已撤销配对，请重新连接"
                     403 -> "对端已暂停同步"
                     else -> "对端暂时无法接收（$status）"

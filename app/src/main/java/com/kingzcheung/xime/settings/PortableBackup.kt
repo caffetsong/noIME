@@ -121,7 +121,7 @@ internal object PortableBackup {
     fun decode(text: String): Plan {
         require(text.toByteArray().size <= MAX_BYTES) { "跨端备份超过 32 MB" }
         val doc = try { json.decodeFromString<Document>(text.removePrefix("\uFEFF")) }
-        catch (_: IllegalArgumentException) { error("请选择 CyIME 跨端 JSON 备份") }
+        catch (_: IllegalArgumentException) { error("请选择 NoIME 跨端 JSON 备份") }
         val mobile = doc.source in setOf("android", "ios", "harmonyos")
         require(doc.schema == 1 && if (mobile) doc.preferences == null && (doc.source != "android" || doc.typing != null)
             else doc.preferences != null) { "备份版本或字段不兼容" }

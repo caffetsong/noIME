@@ -103,7 +103,7 @@ internal object LanSyncDiagnostics {
                 )
                 refused -> LanFailureDiagnosis(
                     summary = "电脑未响应同步端口",
-                    hint = "电脑端 CyIME 可能未启动、未开启互联，或端口与地址已变化。请确认电脑端已开启互联，必要时重新扫码连接。",
+                    hint = "电脑端 NoIME 可能未启动、未开启互联，或端口与地址已变化。请确认电脑端已开启互联，必要时重新扫码连接。",
                     suggestWebDav = false,
                 )
                 else -> LanFailureDiagnosis(

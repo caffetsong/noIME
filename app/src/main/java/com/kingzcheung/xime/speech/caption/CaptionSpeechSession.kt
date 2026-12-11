@@ -33,9 +33,9 @@ internal class CaptionSpeechSession(
 
     private fun worker(name: String, capacity: Int) = ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
         ArrayBlockingQueue(capacity), { task -> Thread(task, name).apply { isDaemon = true } })
-    private val audio = worker("CyIME-Caption", 100)
-    private val refinement = worker("CyIME-CaptionRefine", 4)
-    private val speaker = worker("CyIME-Speaker", 12) // windows and probes
+    private val audio = worker("NoIME-Caption", 100)
+    private val refinement = worker("NoIME-CaptionRefine", 4)
+    private val speaker = worker("NoIME-Speaker", 12) // windows and probes
     private val lifecycle = Any()
     private val abandoned = AtomicBoolean(false)
     init {

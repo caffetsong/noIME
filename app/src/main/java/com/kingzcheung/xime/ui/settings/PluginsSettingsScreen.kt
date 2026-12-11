@@ -460,7 +460,7 @@ private fun ExtensionItem(
                 if (!hostCompatible) {
                     Text(
                         text = "插件和当前版本不兼容，没有加载" +
-                            if (hostRange.isNotEmpty()) "(要求 $hostRange)" else "。请更新 CyIME。",
+                            if (hostRange.isNotEmpty()) "(要求 $hostRange)" else "。请更新 NoIME。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error.copy(alpha = 0.8f)
                     )

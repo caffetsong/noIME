@@ -46,7 +46,7 @@ internal object SettingsSearchExempt {
     val dynamicReasons: Map<String, String> = mapOf(
         "LayoutInputSettingsScreen.kt: item.title" to "模糊音每一对一行（z 和 zh…），搜「模糊音」或「zh」定位到模糊音那一组",
         "AppUpdateSettings.kt: \"改下\${editionName(other)}\"" to "版本更新里换另一种安装包的按钮，名字跟着当前版本变；搜「检查更新」到那一组",
-        "AppUpdateSettings.kt: \"CyIME \${release.version} 可以更新\"" to "有新版本时才出现的提示",
+        "AppUpdateSettings.kt: \"NoIME \${release.version} 可以更新\"" to "有新版本时才出现的提示",
         "LanguageSettingsScreen.kt: \"导入方案的语言:\${schema.schemaId}\"" to "每个导入的方案一行，名字是用户自己的方案；搜「导入方案的语言」到语言与方案页",
         "SpeechToTextSettingsScreen.kt: pluginNames[id] ?: id" to "每个装了的语音插件一行，名字来自插件",
         "ClipboardGroupSettingsScreen.kt: tab.label" to "用户自己建的剪贴板分组，名字是用户起的",

@@ -1578,7 +1578,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
      * 关掉（量延迟对比用）：adb shell setprop log.tag.CyIMENoSpec DEBUG。
      */
     internal fun speculateKeyDown(key: String) {
-        if (android.util.Log.isLoggable("CyIMENoSpec", android.util.Log.DEBUG)) return
+        if (android.util.Log.isLoggable("NoIMENoSpec", android.util.Log.DEBUG)) return
         // 别的手指还按着没抬（交叠连打）：抬手先后按按下顺序结算，先算的那一键多半被前一键冲掉，不算。
         if (!com.kingzcheung.xime.ui.keyboard.KeyPressOrder.idle) return
         val state = service.uiState.value

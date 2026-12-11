@@ -82,7 +82,7 @@ object StrokeCellDictionary {
         var count = 0
         val temp = File(target.parentFile, ".${target.name}.tmp")
         temp.bufferedWriter().use { out ->
-            out.write("$signature\n# 导入词库的笔画首笔词表，由 CyIME 应用词库时生成，不要手改。\n---\n" +
+            out.write("$signature\n# 导入词库的笔画首笔词表，由 NoIME 应用词库时生成，不要手改。\n---\n" +
                 "name: $NAME\nversion: \"1\"\nsort: by_weight\nuse_preset_vocabulary: false\n...\n")
             for (source in sources) source.bufferedReader().useLines { lines ->
                 // 导入的笔画词库（*.stroke.txt）一行一个词，没有文件头。

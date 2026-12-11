@@ -27,7 +27,7 @@ object VoiceModelResidency {
     @Volatile private var language: InputLanguage = InputLanguage.CHINESE
     private val queued = AtomicBoolean(false)
     private val defaultWorker: Executor by lazy {
-        Executors.newSingleThreadExecutor { task -> Thread(task, "CyIME-VoiceReady").apply { isDaemon = true } }
+        Executors.newSingleThreadExecutor { task -> Thread(task, "NoIME-VoiceReady").apply { isDaemon = true } }
     }
     /** 查询在这里跑（读模型文件信息 + 一次 binder 调用，不能上主线程）；测试换成当场执行。 */
     @Volatile internal var worker: Executor? = null

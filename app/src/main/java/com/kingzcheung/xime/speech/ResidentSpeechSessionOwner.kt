@@ -12,7 +12,7 @@ internal interface ResidentSession {
 /** Keeps model weights resident while serializing all uses of their native recognizers. */
 internal class ResidentSpeechSessionOwner(
     private val retire: (() -> Unit) -> Unit = { task ->
-        Thread(task, "CyIME-AsrRelease").apply { isDaemon = true }.start()
+        Thread(task, "NoIME-AsrRelease").apply { isDaemon = true }.start()
     },
 ) {
     private class OwnedSession(val session: ResidentSession, val owner: Any?, var finishing: Boolean = false)

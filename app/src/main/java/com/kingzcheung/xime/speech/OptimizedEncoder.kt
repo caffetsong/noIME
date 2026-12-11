@@ -87,6 +87,6 @@ internal object OptimizedEncoder {
                 tmp.delete()
                 FileLogger.w(TAG, "encoder optimization skipped for ${dir.name}: ${e.message}")
             } finally { running.set(false) }
-        }, "CyIME-AsrOptimize").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start()
+        }, "NoIME-AsrOptimize").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start()
     }
 }

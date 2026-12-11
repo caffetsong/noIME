@@ -45,7 +45,7 @@ object FeedbackDevice {
             "系统语言" to cfg.locales.toLanguageTags(),
             "内存" to "共 ${mem.totalMem shr 20} MB，可用 ${mem.availMem shr 20} MB" + (if (am?.isLowRamDevice == true) "，低内存设备" else ""),
             "存储可用" to "${context.filesDir.usableSpace shr 20} MB",
-            "默认输入法是 CyIME" to if (defaultIme.startsWith(context.packageName + "/")) "是" else "否",
+            "默认输入法是 NoIME" to if (defaultIme.startsWith(context.packageName + "/")) "是" else "否",
             "能力" to AndroidPlatform.summary(),
         )
     }

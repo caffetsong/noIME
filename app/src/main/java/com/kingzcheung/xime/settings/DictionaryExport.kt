@@ -23,7 +23,7 @@ import java.util.zip.ZipOutputStream
  */
 object DictionaryExport {
     enum class Format(val label: String, val note: String, val extension: String) {
-        CYIME("CyIME 词库", "手机版、电脑版都能直接导入", "json"),
+        CYIME("NoIME 词库", "手机版、电脑版都能直接导入", "json"),
         TEXT("文本", "每行 词、拼音、次数，Tab 隔开，UTF-8", "txt"),
         RIME("Rime 词典", "小狼毫、鼠须管、同文等 Rime 输入法", "dict.yaml"),
         SOGOU("搜狗拼音", "搜狗输入法 › 词库 › 导入", "txt"),
@@ -97,7 +97,7 @@ object DictionaryExport {
 
     /** cyime.dictionary.v1：手机「导入词库」和电脑版「词库管理 › 导入词库」都认。 */
     private fun json(name: String, rows: List<Triple<String, List<String>, Int>>): String = buildString {
-        val title = name.filterNot { it.isISOControl() }.trim().take(100).ifBlank { "CyIME 词库" }
+        val title = name.filterNot { it.isISOControl() }.trim().take(100).ifBlank { "NoIME 词库" }
         append("{\"format\":\"cyime.dictionary.v1\",\"name\":").append(quote(title))
         append(",\"language\":\"zh\",\"scheme\":\"pinyin\",\"entries\":[")
         rows.forEachIndexed { index, (w, p, _) ->

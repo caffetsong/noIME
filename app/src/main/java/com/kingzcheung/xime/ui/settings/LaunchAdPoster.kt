@@ -162,7 +162,7 @@ fun LaunchAdPoster(secondsLeft: Int, blink: Boolean, poked: Int, onSkip: () -> U
                 color = if (blink) magenta else navy, fontSize = 16.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, maxLines = 1,
                 modifier = Modifier.offset(0.dp, 626.dp).fillMaxWidth().background(cyan).padding(vertical = 5.dp).testTag("launch-ad-egg-ticker"))
             // 这一行是真话，字小但看得清。
-            Text("彩蛋：这是画出来的假广告。CyIME 没有广告，这一页不联网、不收集任何东西。在「关于 CyIME」里可以关掉。",
+            Text("彩蛋：这是画出来的假广告。NoIME 没有广告，这一页不联网、不收集任何东西。在「关于 NoIME」里可以关掉。",
                 color = Color.White, fontSize = 11.sp, lineHeight = 15.sp, textAlign = TextAlign.Center,
                 modifier = Modifier.offset(0.dp, 668.dp).fillMaxWidth().background(Color(0xD9000000)).padding(horizontal = 12.dp, vertical = 6.dp))
         }

@@ -55,7 +55,7 @@ class PreparationService : Service() {
         }
         if (watcher?.isActive == true) return START_NOT_STICKY
         acquireWakeLock()
-        FileLogger.w(TAG, "Keeping CyIME awake while the dictionary is prepared")
+        FileLogger.w(TAG, "Keeping NoIME awake while the dictionary is prepared")
         watcher = scope.launch {
             val manager = getSystemService(NotificationManager::class.java)
             val updates = launch {
@@ -83,7 +83,7 @@ class PreparationService : Service() {
     }
 
     private fun finish(why: String) {
-        FileLogger.w(TAG, "Stop keeping CyIME awake: $why")
+        FileLogger.w(TAG, "Stop keeping NoIME awake: $why")
         releaseWakeLock()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -93,7 +93,7 @@ class PreparationService : Service() {
         if (wakeLock?.isHeld == true) return
         wakeLock = runCatching {
             (getSystemService(Context.POWER_SERVICE) as PowerManager)
-                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "CyIME:prepare-dictionary")
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "NoIME:prepare-dictionary")
                 .apply { setReferenceCounted(false); acquire(MAX_MS) }
         }.onFailure { FileLogger.w(TAG, "No wake lock: ${it.message}") }.getOrNull()
     }

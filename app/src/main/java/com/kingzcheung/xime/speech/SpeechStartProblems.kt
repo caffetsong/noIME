@@ -25,10 +25,10 @@ internal object SpeechStartProblems {
 
     /** 识别用的运行库没装上或这台手机加载不了。 */
     fun runtimeMissing(detail: String?): String =
-        "语音识别运行库加载不了${detail?.takeIf { it.isNotBlank() }?.let { "（$it）" }.orEmpty()}，请重新安装 CyIME 再试；还不行请把手机型号反馈给我们"
+        "语音识别运行库加载不了${detail?.takeIf { it.isNotBlank() }?.let { "（$it）" }.orEmpty()}，请重新安装 NoIME 再试；还不行请把手机型号反馈给我们"
 
     /** 绑不上语音进程：系统拦了后台启动。 */
-    const val SERVICE_UNAVAILABLE = "语音服务没能启动：系统可能拦了 CyIME 在后台启动，请在手机设置里允许 CyIME 自启动、后台运行后再试"
+    const val SERVICE_UNAVAILABLE = "语音服务没能启动：系统可能拦了 NoIME 在后台启动，请在手机设置里允许 NoIME 自启动、后台运行后再试"
 
     /** 语音进程加载模型时退出了：内存不够或模型文件坏了。 */
     const val PROCESS_DIED = "加载语音模型时进程意外退出。请关闭部分应用释放内存。若问题仍然存在，请重新下载语音模型。$OPEN_SETTINGS"

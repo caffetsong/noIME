@@ -751,7 +751,7 @@ class SpeechRecognitionManager(
                     bluetoothRouted = headset != null
                     createAudioRecord(preferred = headset)
                 }
-                    ?: if (stopRequested) return else error("麦克风打不开：请检查 CyIME 的录音权限，或关掉正在用麦克风的应用")
+                    ?: if (stopRequested) return else error("麦克风打不开：请检查 NoIME 的录音权限，或关掉正在用麦克风的应用")
                 if (stopRequested) return
                 // 麦克风启动失败不能悄无声息地结束：报给用户（键盘上会显示）。
                 val started = microphone.start {

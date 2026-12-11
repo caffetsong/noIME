@@ -31,7 +31,7 @@ object CandidateModelCatalog {
                 ModelFile("t9_ngram.lm", "https://github.com/Cyletix/CyIME/releases/download/models/t9_ngram-v3-ls-tri.lm",
                     "766c21385a6d3e5ad22a0367373531d0c7bed4bc31074a5265da8ad1a3d46f12", 367598664L),
             )))),
-        ModelInfo(NGRAM_SMALL, "整句模型(精简，105 MB)", "完整版的一半大小，几乎一样准。几档选一。CyIME 自行训练。", ModelCategory.CANDIDATE,
+        ModelInfo(NGRAM_SMALL, "整句模型(精简，105 MB)", "完整版的一半大小，几乎一样准。几档选一。NoIME 自行训练。", ModelCategory.CANDIDATE,
             versions = listOf(ModelVersion(version = "v4-ls-p5e-8-c3", size = "104.6 MB", files = listOf(
                 ModelFile("t9_ngram.lm", "https://github.com/Cyletix/CyIME/releases/download/models/t9_ngram-v4-ls-p5e-8-c3.lm",
                     "7d346a1fa2b332bdd764d1b91bc8002526cb7d563fea091f6b861279be025c4e", 109685894L,
@@ -41,7 +41,7 @@ object CandidateModelCatalog {
         // 从 v10d 裁出（ngram_shrink，不用语料：全部单字、x没x、中英混合词和最常用的词共 20 万个，100 万二元、50 万三元，
         // 重算回退权重）。6457 句首选对，不装 / 小 / 精简 / 完整 v10d：26 键 4402 / 4798 / 4931 / 4974，
         // 双拼 4418 / 4817 / 4966 / 5004，九键 3071 / 3880 / 4117 / 4116，14 键 3449 / 3982 / 4088 / 4103。每键只比不装多 0.1–0.5 ms（云端）。
-        ModelInfo(NGRAM_LITE, "整句模型(小，17 MB)", "强烈推荐：只有 17 MB，打字一样快，比不装准得多；精简版、完整版再准一些。几档选一。CyIME 自行训练。", ModelCategory.CANDIDATE,
+        ModelInfo(NGRAM_LITE, "整句模型(小，17 MB)", "强烈推荐：只有 17 MB，打字一样快，比不装准得多；精简版、完整版再准一些。几档选一。NoIME 自行训练。", ModelCategory.CANDIDATE,
             versions = listOf(ModelVersion(version = "v10d-s1", size = "16.9 MB", files = listOf(
                 ModelFile("t9_ngram.lm", "https://github.com/Cyletix/CyIME/releases/download/models/t9_ngram-v10d-s1.lm",
                     "921a684bb6569c343ae897bde7a6e729af3e05756214aa0c4c0a35029417d87b", 17756968L,

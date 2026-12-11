@@ -33,7 +33,7 @@ object DictContribution {
     const val UPLOAD_URL = "https://cyletix-cyime-contribute.ms.show/upload"
     const val MAX_UPLOAD_BYTES = 1L * 1024 * 1024
 
-    const val CONSENT_TEXT = "这些词只用于改进 CyIME 词库，整理出的词库会随 CyIME 公开发布。" +
+    const val CONSENT_TEXT = "这些词只用于改进 NoIME 词库，整理出的词库会随 NoIME 公开发布。" +
         "发送前可逐词取消。魔搭接收勾选的词、拼音、次数、方案、应用版本及独立随机编号；原始贡献按此用途处理，公开的是汇总后的词库。"
 
     private const val PREFS = "dict_contribute"

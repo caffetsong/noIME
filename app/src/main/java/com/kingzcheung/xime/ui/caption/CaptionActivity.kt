@@ -99,7 +99,7 @@ class CaptionActivity : ComponentActivity() {
         // Background: release the microphone; resume on return.
         if (active && !exitRequested && !controller.toldAboutFloat && !isChangingConfigurations) {
             controller.toldAboutFloat = true
-            com.kingzcheung.xime.ui.i18n.UiToast.makeText(this, if (controller.floatOn) "字幕暂停了：要先在系统无障碍里打开“CyIME 通话字幕”才能在后台继续"
+            com.kingzcheung.xime.ui.i18n.UiToast.makeText(this, if (controller.floatOn) "字幕暂停了：要先在系统无障碍里打开“NoIME 通话字幕”才能在后台继续"
                 else "字幕暂停了。想离开后继续看：字幕页「更多」→「离开字幕页后继续显示」", Toast.LENGTH_LONG).show()
         }
         if (active) {

@@ -86,7 +86,7 @@ internal object CaptionCapture {
 
     /** Opens the system page for 「显示在其他应用上层」. */
     fun askOverlay(context: Context) {
-        UiToast.makeText(context, "请允许 CyIME 显示在其他应用上层，字幕才能浮在视频上", Toast.LENGTH_LONG).show()
+        UiToast.makeText(context, "请允许 NoIME 显示在其他应用上层，字幕才能浮在视频上", Toast.LENGTH_LONG).show()
         runCatching {
             context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

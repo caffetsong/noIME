@@ -39,7 +39,7 @@ internal data class CellWordUpdates(val format: String, val revision: Int,
 
     /** Rime table for [main], imported by the cell pack; null when there is nothing to add. */
     fun mainTable(): String? = if (main.isEmpty()) null else buildString {
-        append("# CyIME 词库在线更新 revision ").append(revision).append("，由 scripts/dict/publish_word_updates.py 生成\n")
+        append("# NoIME 词库在线更新 revision ").append(revision).append("，由 scripts/dict/publish_word_updates.py 生成\n")
         append("---\nname: ").append(MAIN_TABLE.substringAfterLast('/')).append("\nversion: \"").append(revision)
         append("\"\nsort: by_weight\n...\n")
         main.forEach { append(it.word).append('\t').append(it.code).append('\t').append(it.weight).append('\n') }

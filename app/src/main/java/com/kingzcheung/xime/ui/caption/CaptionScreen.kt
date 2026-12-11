@@ -878,7 +878,7 @@ private fun BackgroundRow(controller: CaptionController) {
     val context = androidx.compose.ui.platform.LocalContext.current
     fun openAccessibility() = runCatching {
         context.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-        com.kingzcheung.xime.ui.i18n.UiToast.makeText(context, "打开“CyIME 通话字幕”后回到这里", android.widget.Toast.LENGTH_LONG).show()
+        com.kingzcheung.xime.ui.i18n.UiToast.makeText(context, "打开“NoIME 通话字幕”后回到这里", android.widget.Toast.LENGTH_LONG).show()
     }
     Row(Modifier.fillMaxWidth().clickable {
             val on = !controller.floatOn
@@ -888,7 +888,7 @@ private fun BackgroundRow(controller: CaptionController) {
         Column(Modifier.weight(1f)) {
             Text("离开字幕页后继续显示", fontSize = 20.sp, fontWeight = FontWeight.Medium)
             Text(if (controller.callCaptionEnabled) "切换到其他应用后，字幕仍在屏幕底部显示，支持通话和微信视频。"
-                else "需要在系统无障碍里打开“CyIME 通话字幕”，打开后通话时也会显示字幕",
+                else "需要在系统无障碍里打开“NoIME 通话字幕”，打开后通话时也会显示字幕",
                 fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         androidx.compose.material3.Switch(controller.floatOn && controller.callCaptionEnabled, onCheckedChange = { on ->

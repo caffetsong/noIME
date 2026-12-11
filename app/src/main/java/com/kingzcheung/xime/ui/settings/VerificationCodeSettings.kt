@@ -89,7 +89,7 @@ internal fun verificationCodeReceiveStatus(enabled: Boolean, status: com.kingzch
 }
 
 internal const val SMS_NOT_RECEIVED = "开启后还没收到过新短信。"
-internal const val SMS_BLOCKED_HINT = "收到验证码短信后这里没有变化，就是短信没送到 CyIME：多半是系统的「验证码保护」拦下了" +
+internal const val SMS_BLOCKED_HINT = "收到验证码短信后这里没有变化，就是短信没送到 NoIME：多半是系统的「验证码保护」拦下了" +
     "（小米、华为、荣耀、OPPO、vivo 等默认开着），在系统短信或隐私设置里关掉它。"
 
 /** 「验证码发到其他设备」要先有验证码、先连着设备同步；缺哪个就锁住并说明。 */
@@ -132,7 +132,7 @@ private fun VerificationCodeRows(enabled: Boolean, denied: Boolean, receiveStatu
                 enabled, onToggle)
             for (line in receiveStatus) Text(line, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (denied) Text("未获得短信权限。请在系统设置 → 应用 → CyIME → 权限里允许接收短信，再回到这里。",
+            if (denied) Text("未获得短信权限。请在系统设置 → 应用 → NoIME → 权限里允许接收短信，再回到这里。",
                 modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
             SettingsToggleItem(Icons.TwoTone.Devices, "验证码发到其他设备",
                 "只发给已配对的设备，不进历史，3 分钟后清除",

@@ -348,7 +348,7 @@ internal object KeySettingsBackup {
         val text = bytes.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
         val root = JSONObject(text)
         require(root.has("format") && root.get("format") is String && root.getString("format") == FORMAT) {
-            "不是 CyIME 自定义按键备份"
+            "不是 NoIME 自定义按键备份"
         }
         require(root.has("version") && root.get("version") is Int && root.getInt("version") == VERSION) {
             "不支持此按键备份版本"

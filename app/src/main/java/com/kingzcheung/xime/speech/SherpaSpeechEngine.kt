@@ -78,7 +78,7 @@ internal class SherpaSpeechEngine(context: Context, val selection: AsrModelManag
                     OptimizedEncoder.reject(context, dir.name)
                     OnlineRecognizer(config = OnlineRecognizerConfig(modelConfig = model(original), enableEndpoint = false))
                 }
-                android.util.Log.i("CyIME-AsrTiming", "streaming ${first.id} loaded in ${(System.nanoTime() - loadingAt) / 1_000_000} ms " +
+                android.util.Log.i("NoIME-AsrTiming", "streaming ${first.id} loaded in ${(System.nanoTime() - loadingAt) / 1_000_000} ms " +
                     "optimized=${optimized != null && OptimizedEncoder.path(context, dir, first.encoderFile) != null}")
             }
             // With X-ASR finalizing whole sentences, SenseVoice loads only if something still asks for it.
@@ -244,7 +244,7 @@ internal class SherpaSpeechEngine(context: Context, val selection: AsrModelManag
         val loadingAt = System.nanoTime()
         val xasr = selection.finalizerDir
         if (xasr != null) finalizer = createXasr(xasr) else if (ctcSenseVoice) ctc() else refiner()
-        android.util.Log.i("CyIME-AsrTiming", "second pass ${if (xasr != null) "X-ASR" else "SenseVoice"} loaded in background in " +
+        android.util.Log.i("NoIME-AsrTiming", "second pass ${if (xasr != null) "X-ASR" else "SenseVoice"} loaded in background in " +
             "${(System.nanoTime() - loadingAt) / 1_000_000} ms")
     }
     override fun releaseRefinement(): Boolean {

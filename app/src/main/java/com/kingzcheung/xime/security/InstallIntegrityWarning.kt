@@ -29,7 +29,7 @@ fun InstallIntegrityWarning() {
         onDismissRequest = { dismissed = true },
         properties = DialogProperties(dismissOnClickOutside = false),
         title = { Text("非官方安装包") },
-        text = { Text("当前安装包未经官方签名，可能已被修改。输入法可读取输入内容，请卸载此版本并从官方下载页重新安装 CyIME。") },
+        text = { Text("当前安装包未经官方签名，可能已被修改。输入法可读取输入内容，请卸载此版本并从官方下载页重新安装 NoIME。") },
         confirmButton = {
             TextButton(onClick = {
                 dismissed = true

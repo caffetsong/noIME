@@ -293,7 +293,7 @@ fun BackupSettingsContent(onBack: () -> Unit, onOpenWebDav: () -> Unit = {}) {
                             Button(
                                 onClick = {
                                     val date = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-                                    exportLauncher.launch("CyIME备份-$date.zip")
+                                    exportLauncher.launch("NoIME备份-$date.zip")
                                 },
                                 modifier = Modifier.weight(1f),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
@@ -353,7 +353,7 @@ fun BackupSettingsContent(onBack: () -> Unit, onOpenWebDav: () -> Unit = {}) {
                             Button(
                                 onClick = {
                                     val date = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-                                    keyExport.launch("CyIME-按键配置-$date${KeySettingsBackup.FILE_SUFFIX}")
+                                    keyExport.launch("NoIME-按键配置-$date${KeySettingsBackup.FILE_SUFFIX}")
                                 },
                                 modifier = Modifier.weight(1f).testTag("backup-keys-export"),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
@@ -405,7 +405,7 @@ fun BackupSettingsContent(onBack: () -> Unit, onOpenWebDav: () -> Unit = {}) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Button(onClick = { portableExport.launch("CyIME-Android.json") },
+                            Button(onClick = { portableExport.launch("NoIME-Android.json") },
                                 modifier = Modifier.weight(1f), enabled = !busy) {
                                 Text(if (busyOp == "writeJson") "导出中…" else "导出 JSON")
                             }

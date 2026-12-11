@@ -110,10 +110,10 @@ internal class LocalSpeechSession(
         ArrayBlockingQueue(capacity), { task -> Thread(task, name).apply { isDaemon = true } })
     // 60 s of 100 ms PCM (about 1.9 MB): a slow phone may fall behind while a model loads or the previous input is
     // re-read; 10 s used to stop the recording with an error.
-    private val audio = worker("CyIME-Speech", 600)
-    private val refinement = worker("CyIME-Refinement", 2)
+    private val audio = worker("NoIME-Speech", 600)
+    private val refinement = worker("NoIME-Refinement", 2)
     private val pacing = if (pace) java.util.concurrent.Executors.newSingleThreadScheduledExecutor { task ->
-        Thread(task, "CyIME-SpeechPace").apply { isDaemon = true } } else null
+        Thread(task, "NoIME-SpeechPace").apply { isDaemon = true } } else null
     private val pacer = pacing?.let { SpeechPacer(it, onText) }
     /**
      * 停掉逐字打出，之后由调用方直接给文字。[previous] 改成屏幕上真正显示的（可能还差几个字没打出），
@@ -370,7 +370,7 @@ internal class LocalSpeechSession(
             else { if (wholeSentenceActive) wholeOutcome = "skipped(drained=$drained refined=$refined failed=${failed.get()})"; null }
         } catch (e: Exception) { wholeOutcome = "error ${e.javaClass.simpleName}"; null } finally { wholeSettled.countDown() }
         // 只记走了哪条路和耗时，不记文字。整句没用上时，最后一句留的是边说边出的预览（离线定稿没跑），平板慢时会这样。
-        android.util.Log.i("CyIME-AsrTiming", "finish whole=$wholeSentenceActive outcome=$wholeOutcome " +
+        android.util.Log.i("NoIME-AsrTiming", "finish whole=$wholeSentenceActive outcome=$wholeOutcome " +
             "audio=${sessionSamples / 16000}s streaming=${engine.isStreaming} refine=${engine.hasRefinement}")
         synchronized(outputLock) {
             if (!drained || !refined) {

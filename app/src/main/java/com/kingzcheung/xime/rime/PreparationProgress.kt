@@ -114,7 +114,7 @@ object PreparationProgress {
         val count = if (fresh && state.step == Step.COMPILE && state.total > 0) "词典 ${state.done}/${state.total}" else null
         val detail = if (fresh) state.detail.ifEmpty { "这一步没有报细节" } else "这次还没有进度记录"
         val quiet = if (fresh) "这一项已 ${durationText((now - state.lastChangeAt) / 1000)}没变" else null
-        return listOfNotNull("CyIME $version", step, count, detail, "共等了 ${durationText((now - since) / 1000)}", quiet)
+        return listOfNotNull("NoIME $version", step, count, detail, "共等了 ${durationText((now - since) / 1000)}", quiet)
             .joinToString(" · ")
     }
 
@@ -165,15 +165,15 @@ object PreparationProgress {
      * 小米、vivo、OPPO 这类系统会冻结或清理后台应用，向导切到系统设置去启用时准备可能被停住。
      */
     internal fun stallAdvice(step: Step?, vendor: DeviceVendor, lowStorage: Boolean): List<String> = buildList {
-        add("别切到别的应用，留在这一页等：切到后台时系统可能会暂停 CyIME，准备就停在那里。")
+        add("别切到别的应用，留在这一页等：切到后台时系统可能会暂停 NoIME，准备就停在那里。")
         if (lowStorage || step == Step.COPY) add("看看手机剩余空间：少于 300 MB 时词库可能写不下，复制、编译都会停住，先清理空间。")
         when (vendor) {
-            DeviceVendor.XIAOMI -> add("小米 / 红米（HyperOS、MIUI）：在系统设置 › 应用 › CyIME › 省电策略里选「无限制」，并允许自启动。")
+            DeviceVendor.XIAOMI -> add("小米 / 红米（HyperOS、MIUI）：在系统设置 › 应用 › NoIME › 省电策略里选「无限制」，并允许自启动。")
             DeviceVendor.VIVO, DeviceVendor.OPPO, DeviceVendor.HUAWEI, DeviceVendor.HONOR ->
-                add("在系统设置 › 应用 › CyIME 里把电池 / 耗电管理设为「允许后台运行」或「不限制」。")
-            else -> add("在系统设置 › 应用 › CyIME › 电池里选「不限制」。")
+                add("在系统设置 › 应用 › NoIME 里把电池 / 耗电管理设为「允许后台运行」或「不限制」。")
+            else -> add("在系统设置 › 应用 › NoIME › 电池里选「不限制」。")
         }
-        add("然后点下面的「重新开始准备」：CyIME 会关掉重开再接着准备，已经编好的词库一般不用重编。")
+        add("然后点下面的「重新开始准备」：NoIME 会关掉重开再接着准备，已经编好的词库一般不用重编。")
         add("还是不动，点「导出日志」发给我们，日志里有停在哪一步。")
     }
 

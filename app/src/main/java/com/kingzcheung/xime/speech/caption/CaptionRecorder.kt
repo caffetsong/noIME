@@ -70,7 +70,7 @@ internal class CaptionRecorder(
                 if (read == 0) continue
                 if (!deliver(chunk, read)) break
             }
-        }, "CyIME-CaptionMic").apply { isDaemon = true; start() }
+        }, "NoIME-CaptionMic").apply { isDaemon = true; start() }
         FileLogger.i(TAG, "recording started")
         return true
     }
@@ -128,7 +128,7 @@ internal class CaptionRecorder(
                 val wait = started + sent * 100 - android.os.SystemClock.elapsedRealtime()
                 if (wait > 0) try { Thread.sleep(wait) } catch (_: InterruptedException) { break }
             }
-        }, "CyIME-CaptionFeed").apply { isDaemon = true; start() }
+        }, "NoIME-CaptionFeed").apply { isDaemon = true; start() }
         return true
     }
 

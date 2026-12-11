@@ -94,7 +94,7 @@ class DocumentOcrActivity : ComponentActivity() {
         if (intent.getBooleanExtra("pick_image", false) && !window.decorView.hasWindowFocus()) return
         val selected = android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD)
         if (!selected.orEmpty().startsWith("$packageName/")) {
-            Toast.makeText(this, "请先选择 CyIME 输入法", Toast.LENGTH_SHORT).show(); finish(); return
+            Toast.makeText(this, "请先选择 NoIME 输入法", Toast.LENGTH_SHORT).show(); finish(); return
         }
         pending = true
         opened = true

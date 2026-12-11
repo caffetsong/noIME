@@ -281,7 +281,7 @@ internal class ImeGlassBlurWindow(
                 WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             setFitInsetsTypes(0)
-            setTitle("CyIME keyboard blur: $role")
+            setTitle("NoIME keyboard blur: $role")
         }
         window.decorView.setPadding(0, 0, 0, 0)
         window.decorView.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS

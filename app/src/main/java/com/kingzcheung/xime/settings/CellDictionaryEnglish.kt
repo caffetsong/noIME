@@ -44,7 +44,7 @@ object CellDictionaryEnglish {
     }
 
     fun dictionary(kind: Kind, words: Collection<String>): String = buildString {
-        append("# English words of imported dictionaries; managed by CyIME\n---\nname: ${kind.dictionary}\n")
+        append("# English words of imported dictionaries; managed by NoIME\n---\nname: ${kind.dictionary}\n")
         append("version: \"1\"\nsort: by_weight\n...\n")
         words.distinct().forEach { word -> code(kind, word)?.let { append(word).append('\t').append(it).append("\t100\n") } }
     }

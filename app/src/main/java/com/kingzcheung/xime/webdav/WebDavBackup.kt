@@ -11,7 +11,7 @@ import java.util.Locale
 /** WebDAV 上的备份：上传「导出备份」同一个包，列出、下载恢复、删除。都在后台线程调。 */
 object WebDavBackup {
     const val DIR = "backups/"
-    private const val PREFIX = "CyIME备份-"
+    private const val PREFIX = "NoIME备份-"
 
     data class Entry(val name: String, val size: Long, val modifiedAt: Long)
 
@@ -28,7 +28,7 @@ object WebDavBackup {
     }
 
     internal fun portableName(now: Date = Date()): String =
-        "CyIME-Android-" + SimpleDateFormat("yyyy-MM-dd-HHmmss", Locale.ROOT).format(now) + ".json"
+        "NoIME-Android-" + SimpleDateFormat("yyyy-MM-dd-HHmmss", Locale.ROOT).format(now) + ".json"
 
     internal suspend fun uploadPortable(context: Context, includePersonal: Boolean): String {
         val config = WebDav.config(context)

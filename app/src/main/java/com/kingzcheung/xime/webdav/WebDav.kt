@@ -29,7 +29,7 @@ object WebDav {
     const val KEY_USER = "user"
     const val KEY_PASSWORD = "password"
     const val KEY_FOLDER = "folder"
-    const val DEFAULT_FOLDER = "CyIME"
+    const val DEFAULT_FOLDER = "NoIME"
     /** 坚果云：账号是登录邮箱，密码要在网页「安全选项 → 第三方应用管理」里生成应用密码。 */
     const val JIANGUOYUN_URL = "https://dav.jianguoyun.com/dav/"
 
