@@ -28,16 +28,12 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     
     <queries>
-        <!-- 谷歌手写插件（另装、默认关）：只用来找到它的识别服务，见 ExternalHandwriting -->
-        <intent>
-            <action android:name="com.cyletix.cyime.action.HANDWRITING_RECOGNIZER" />
-        </intent>
         <intent>
             <action android:name="android.intent.action.SEND" />
             <data android:mimeType="image/*" />
         </intent>
     </queries>
-    <!-- 本应用组件统一使用全限定类名：applicationId（com.cyletix.cyime）与 namespace
+    <!-- 本应用组件统一使用全限定类名：applicationId（com.caffet.noime）与 namespace
          （com.kingzcheung.xime）不同，相对类名的解析结果取决于 AGP 版本，
          写全限定名可无歧义地指向实际类所在包。 -->
     <application
