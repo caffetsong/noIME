@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- 产品名不翻译。其余文字的繁体、英文、日文在 values-b+zh+Hant、values-en、values-ja，加新文字时四个一起加。 -->
-    <string name="app_name" translatable="false">CyIME</string>
+    <string name="app_name" translatable="false">noime</string>
     <string name="subtype_label_wubi" translatable="false">CyIME</string>
     <string name="keyboard_name" translatable="false">CyIME</string>
     <string name="ime_service_label" translatable="false">CyIME</string>
