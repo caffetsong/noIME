@@ -250,6 +250,12 @@ object ExtensionManager {
         }
     }
 
+    /** 已加载的语音插件实例（按插件 id）：语音页用它判断「这一路现在真能用」。 */
+    fun getLoadedAsrPlugins(): Map<String, AsrPlugin> =
+        PluginManager.getAllPluginInstances().mapNotNull { (id, instance) ->
+            (instance as? AsrPlugin)?.let { id to it }
+        }.toMap()
+
     fun getClipboardSyncPlugins(): List<ClipboardSyncPlugin> {
         val all = PluginManager.getAllPluginInstances()
         return all.values.mapNotNull { instance ->

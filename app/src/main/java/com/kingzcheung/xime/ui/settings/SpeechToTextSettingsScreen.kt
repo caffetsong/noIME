@@ -429,6 +429,9 @@ internal fun OnlineTextCorrectionSection(
  * 内置在线语音：接口地址、密钥、模型直接填在这里，一个测试按钮和接口状态，不用装插件。
  * 密钥只存本机、不进备份。打开「优先使用在线语音」后说话先走在线，失败时这段改用本地模型。
  */
+/** 语音页里的一行可选路线：插件本身的信息，加上它已加载的实例（没起来时为 null）。 */
+private data class AsrRouteRow(val id: String, val name: String, val enabled: Boolean, val plugin: AsrPlugin?)
+
 @Composable
 internal fun OnlineSpeechApiSection(onUseLocalChanged: (Boolean) -> Unit = {}) {
     val context = LocalContext.current
@@ -451,14 +454,28 @@ internal fun OnlineSpeechApiSection(onUseLocalChanged: (Boolean) -> Unit = {}) {
     // 装了语音插件也选不上，一直用本地模型（11-24 群友「插件的语音接口被封死了」）。识别那边一直认选中的插件，这里补回选择。
     var tick by remember { mutableStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { tick++ }
-    val plugins = remember(tick) { ExtensionManager.getEnabledAsrPlugins(context) }
-    val pluginNames = remember(tick) { ExtensionManager.getAllInstalledPlugins().associate { it.id to it.name } }
+    // 清单按「装了哪些」取，不再按「启用了哪些」取：市场装完默认不启用的插件以前在这页根本不出现，
+    // 装了豆包语音还是看不到。实例另取一份，有实例才算这一路现在真能用。
+    val loadedAsr = remember(tick) { ExtensionManager.getLoadedAsrPlugins() }
+    val routes = remember(tick) {
+        ExtensionManager.getPluginsByCategory(PluginCategory.ASR).map { info ->
+            AsrRouteRow(id = info.id, name = info.name,
+                enabled = SettingsPreferences.isPluginEnabled(context, info.id),
+                plugin = loadedAsr[info.id])
+        }
+    }
     var route by remember(tick) {
-        mutableStateOf(SettingsPreferences.getSttOnlinePluginId(context).takeIf { id -> plugins.any { it.first == id } }
+        mutableStateOf(SettingsPreferences.getSttOnlinePluginId(context).takeIf { id -> routes.any { it.id == id } }
             ?: api.BUILTIN_ID)
     }
-    fun routeReady(id: String): Boolean = plugins.firstOrNull { it.first == id }?.second
-        ?.let { plugin -> runCatching { plugin.isConfigured() }.getOrDefault(false) } ?: configured
+    // 选中的插件没启用、没起来、或接口没填好，都算这一路不可用。以前查不到就落到内置接口的状态上，
+    // 选了个停用的插件也显示能用，说话时其实用不上。
+    fun routeReady(id: String): Boolean = if (id == api.BUILTIN_ID) configured
+        else routes.firstOrNull { it.id == id && it.enabled }?.plugin
+            ?.let { plugin -> runCatching { plugin.isConfigured() }.getOrDefault(false) } ?: false
+    // 正在启用并加载的插件 id，以及启用失败时要留在页面上的一句话。
+    var enabling by remember { mutableStateOf<String?>(null) }
+    var routeError by remember { mutableStateOf<String?>(null) }
     // 内置接口：同原来的 api.isActive；选的是插件：选了它且没在用本地。
     var preferOnline by remember(tick) {
         mutableStateOf(if (route == api.BUILTIN_ID) api.isActive(context)
@@ -482,6 +499,35 @@ internal fun OnlineSpeechApiSection(onUseLocalChanged: (Boolean) -> Unit = {}) {
             preferOnline = false
             SettingsPreferences.setSttUseLocal(context, true)
             onUseLocalChanged(true)
+        }
+    }
+    // 点没启用的那一行：先启用再加载，起来之后直接选中它。启用和加载都在 IO 上做，设置页不跟着卡。
+    fun enableAndUse(row: AsrRouteRow) {
+        if (enabling != null) return
+        enabling = row.id
+        routeError = null
+        scope.launch {
+            val instance = withContext(Dispatchers.IO) {
+                runCatching {
+                    SettingsPreferences.setPluginEnabled(context, row.id, true)
+                    PluginManager.launchPlugin(row.id)
+                }.getOrDefault(false)
+            }.let { ok -> if (ok) PluginManager.getPluginInstance(row.id) as? AsrPlugin else null }
+            enabling = null
+            if (instance != null) {
+                route = row.id
+                SettingsPreferences.setSttOnlinePluginId(context, row.id)
+                // 接口还没填就先别开着「优先在线」，免得说话时落到别处；填好后开关自己会回来。
+                if (preferOnline && !runCatching { instance.isConfigured() }.getOrDefault(false)) {
+                    preferOnline = false
+                    SettingsPreferences.setSttUseLocal(context, true)
+                    onUseLocalChanged(true)
+                }
+            } else {
+                // 失败不静默：页面上留一句，行本身也会变成「没加载」。
+                routeError = "「${row.name}」没有启用成功，到「插件管理」里看错误"
+            }
+            tick++ // 清单和实例都重读一遍，行上的状态跟着变
         }
     }
     // 火山引擎(豆包)：密钥一栏是 API Key 或 Access Token，模型一栏是资源 ID，旧版鉴权多一栏 App ID。
@@ -540,19 +586,36 @@ internal fun OnlineSpeechApiSection(onUseLocalChanged: (Boolean) -> Unit = {}) {
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         // 装了语音插件才出现：上面的内置接口和每个插件各一行，点哪行用哪一路；插件的接口在它自己的插件页里填。
-        if (plugins.isNotEmpty()) {
+        if (routes.isNotEmpty()) {
             SettingsItem(icon = Icons.TwoTone.GraphicEq, title = "上面填的接口",
                 subtitle = if (route == api.BUILTIN_ID) "在线语音用这一路" else "点击切换语音服务",
                 status = if (route == api.BUILTIN_ID) "正在用" else null,
                 onClick = { choose(api.BUILTIN_ID) })
-            plugins.forEach { (id, _) ->
-                val chosen = id == route
-                SettingsItem(icon = Icons.TwoTone.GraphicEq, title = pluginNames[id] ?: id,
-                    subtitle = if (!chosen) "点击切换到此插件"
-                        else if (routeReady(id)) "当前在线语音插件"
-                        else "请先在「扩展 › 插件」中打开插件设置，配置服务接口",
-                    status = if (chosen) "正在用" else null,
-                    onClick = { choose(id) })
+            routes.forEach { row ->
+                val chosen = row.id == route && row.enabled
+                // 启用着却没实例：加载失败（脚本报错、与主应用版本不兼容）。行留着并说明，不悄悄藏掉。
+                val loadFailed = row.enabled && row.plugin == null
+                SettingsItem(icon = Icons.TwoTone.GraphicEq, title = row.name,
+                    subtitle = when {
+                        enabling == row.id -> "正在启用…"
+                        !row.enabled -> "点一下启用这个插件，用它做在线语音"
+                        loadFailed -> "插件没有加载成功，到「插件管理」里看错误"
+                        chosen -> if (routeReady(row.id)) "在线语音用这个插件"
+                            else "先在「扩展 › 插件」里这个插件的页面填好接口"
+                        else -> "点一下改用这个插件"
+                    },
+                    status = when {
+                        chosen -> "正在用"
+                        loadFailed -> "没加载"
+                        else -> null
+                    },
+                    statusTone = if (loadFailed) SettingsStatusTone.WARNING else SettingsStatusTone.NEUTRAL,
+                    // 没加载成功的一行只是让人看见，点不动。
+                    onClick = { if (!loadFailed) { if (row.enabled) choose(row.id) else enableAndUse(row) } })
+            }
+            routeError?.let { message ->
+                Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             }
         }
         if (routeReady(route)) SettingsToggleItem(icon = Icons.TwoTone.GraphicEq, title = "优先使用在线语音",
