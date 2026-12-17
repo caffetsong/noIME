@@ -1040,7 +1040,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         },
         // 写进键盘自己的框时，应用输入框里没有语音的组合区，也不发到电脑。
         onComposingWritten = { if (!voiceTarget.internal) markInputBoxComposing() },
-        remoteTyping = { if (voiceTarget.internal) null else remoteTypingSink() },
+        remoteTyping = { null },
         traditionalConverter = { if (traditionalChineseOutput()) rimeEngine::toTraditional else null },
         onSessionStart = { voiceTarget.begin() },
     )
@@ -1759,85 +1759,18 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     }
 
     private fun startClipboardSyncIfEnabled() {
-        if (clipboardSyncBridge != null) return
-        try {
-            if (!SettingsPreferences.isClipboardSyncEnabled(this)) {
-                Log.d(TAG, "Clipboard sync disabled in settings")
-                return
-            }
-            val enabled = ExtensionManager.getEnabledClipboardSyncPlugins(this)
-            if (enabled.isEmpty()) return
-            val preferredId = SettingsPreferences.getClipboardSyncPluginId(this)
-            val selected = enabled.firstOrNull { it.first == preferredId } ?: enabled.first()
-            val nativeWindows = selected.first == com.kingzcheung.xime.clipboard.sync.WindowsDevices.ID
-            val nativeWebDav = selected.first == com.kingzcheung.xime.webdav.WebDav.ID
-            // 能力声明校验：未声明同步协议的插件不启动（manifest.capabilities.clipboard_sync.protocols）；内置的两种不用声明。
-            val syncCapabilities = ExtensionManager.getAllInstalledPlugins()
-                .firstOrNull { it.id == selected.first }
-                ?.capabilities?.clipboardSync
-            if (!nativeWindows && !nativeWebDav && syncCapabilities?.protocols.isNullOrEmpty()) {
-                FileLogger.w(TAG, "Clipboard sync plugin ${selected.first} 未声明同步协议，拒绝启动")
-                return
-            }
-            val plugin = selected.second
-            val bridge = ClipboardSyncBridge(
-                this,
-                clipboardManager,
-                plugin,
-                pluginId = selected.first,
-                foregroundPollIntervalMs = if (nativeWindows) 2000 else syncCapabilities?.foregroundPollIntervalMs ?: 0,
-                maxTextBytes = if (nativeWindows) 65536 else if (nativeWebDav) com.kingzcheung.xime.webdav.WebDavClipboardTransport.MAX_TEXT_BYTES
-                    else syncCapabilities?.maxTextBytes ?: 0,
-                pullIntervalMs = SettingsPreferences.getClipboardSyncPullIntervalS(this) * 1_000L,
-                keepPulling = SettingsPreferences.isClipboardSyncKeepPulling(this),
-            )
-            // 启动到一半出错时不留下半开的同步：以前它留在这里，看着开着却不收不发，之后也不会再重建。
-            try { bridge.start() } catch (e: Exception) { bridge.release(); throw e }
-            clipboardSyncBridge = bridge
-            // 电脑同步只在键盘显示时找电脑、查连接：键盘正显示时下一行立刻连上，收起时不在后台跑。
-            bridge.setKeyboardVisible(isInputViewShown)
-            uiState.value = uiState.value.copy(clipboardSyncEnabled = true)
-            FileLogger.w(TAG, "Clipboard sync started: ${selected.first}")
-        } catch (e: Exception) {
-            FileLogger.e(TAG, "Failed to start clipboard sync", e)
-        }
+        // 原版其他剪贴板同步方案（Windows 互联 / WebDAV / 同步服务插件）已下线，
+        // 只保留微信输入法互通（WetypeSync），它由自己的开关与键盘可见性驱动。
     }
 
     private fun stopClipboardSync() {
-        if (clipboardSyncBridge?.pluginId == com.kingzcheung.xime.clipboard.sync.WindowsDevices.ID) {
-            com.kingzcheung.xime.clipboard.sync.WindowsDevices.stopIfUnused()
-        }
         clipboardSyncBridge?.release()
         clipboardSyncBridge = null
         uiState.value = uiState.value.copy(clipboardSyncEnabled = false)
     }
 
-    /** 剪贴板同步设置或插件状态变化时调用，按条件动态启停。 */
-    private fun updateClipboardSync() {
-        if (!::clipboardManager.isInitialized) return
-        if (clipboardSyncBridge == null) {
-            startClipboardSyncIfEnabled()
-            return
-        }
-        if (
-            !SettingsPreferences.isClipboardSyncEnabled(this) ||
-            ExtensionManager.getEnabledClipboardSyncPlugins(this).isEmpty()
-        ) {
-            stopClipboardSync()
-            return
-        }
-        // 当前 bridge 使用的插件与偏好选中的插件不一致时，重启切换到偏好插件
-        val enabled = ExtensionManager.getEnabledClipboardSyncPlugins(this)
-        val preferredId = SettingsPreferences.getClipboardSyncPluginId(this)
-        val shouldUse = (if (preferredId.isNotEmpty()) {
-            enabled.firstOrNull { it.first == preferredId }
-        } else null) ?: enabled.first()
-        if (shouldUse.first != clipboardSyncBridge?.pluginId ||
-            !clipboardSyncBridge!!.usesPlugin(shouldUse.second)) {
-            stopClipboardSync()
-            startClipboardSyncIfEnabled()
-        }
-    }
+    /** 剪贴板同步设置或插件状态变化时调用（原版同步已下线，保留空实现）。 */
+    private fun updateClipboardSync() = Unit
 
     /**
      * 刷新已启用插件声明的工具栏按钮到 uiState（插件启用/加载/卸载变化时调用）。

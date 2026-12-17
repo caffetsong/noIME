@@ -128,7 +128,7 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
     val speech = "$smart › 语音转文本"
     val captionPage = "$system › 扩展 › 插件 › 字幕"
     val clipboard = "$system › 剪贴板"
-    val clipboardSync = "$clipboard › 剪贴板同步"
+    val clipboardSync = "$clipboard › 微信输入法剪贴板同步"
     val other = "$system › 其他设置"
     val backup = "$other › 备份与恢复"
     val performance = "$other › 性能与省电"
@@ -452,15 +452,8 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
         SettingsSearchEntry("优先使用在线语音", speech, SettingsRoutes.SpeechToText, "在线 本地 优先 识别 失败 改用本地 联网", section = "在线语音"),
         // 智能 › 手写
         // 自用包里贡献题并进「手写训练」的题库菜单，搜索只留上面那条
-        // 系统 › 剪贴板 › 剪贴板同步（同步插件的页面）
-        page("剪贴板同步", clipboard, SettingsRoutes.ClipboardSync, "剪贴板 同步 电脑 Windows 互联 插件 WebDAV 拉取间隔"),
-        SettingsSearchEntry("连接状态", clipboardSync, SettingsRoutes.ClipboardSync, "扫码连接 扫码连接电脑 连接电脑 连接手机 连接平板 Windows 配对 连接码 二维码 互联"),
-        SettingsSearchEntry("同步剪贴板", clipboardSync, SettingsRoutes.ClipboardSync, "同步 剪贴板 电脑 Windows 我的设备", section = "连接状态"),
-        SettingsSearchEntry("让其他手机或平板连接本机", clipboardSync, SettingsRoutes.ClipboardSync, "手机 平板 互相同步 二维码 允许其他设备连接"),
-        SettingsSearchEntry("通过网盘同步", clipboardSync, SettingsRoutes.ClipboardSync, "跨网络 网盘 WebDAV 坚果云 云同步 不在同一网络 流量 同步码", section = "跨网络同步"),
-        SettingsSearchEntry("启用所选服务", clipboardSync, SettingsRoutes.ClipboardSync, "剪贴板同步 开启同步 打开同步 启用同步 关闭同步 同步开关 webdav", section = "同步开关"),
-        SettingsSearchEntry("拉取间隔", clipboardSync, SettingsRoutes.ClipboardSync, "拉取 间隔 多久 秒 自动拉取 刷新 同步频率", section = "自动拉取"),
-        SettingsSearchEntry("键盘开着时一直拉取", clipboardSync, SettingsRoutes.ClipboardSync, "拉取 一直 持续 实时 自动拉取 请求 耗电", section = "自动拉取"),
+        // 系统 › 剪贴板 › 微信输入法剪贴板同步
+        page("微信输入法剪贴板同步", clipboard, SettingsRoutes.ClipboardSync, "剪贴板 同步 微信输入法 匹配码 冷启动 配对 跨设备 文字"),
         // 系统 › 剪贴板
         SettingsSearchEntry("新短信验证码自动复制", clipboard, SettingsRoutes.ClipboardPanel, "验证码 短信 自动复制 code"),
         SettingsSearchEntry("验证码发到其他设备", clipboard, SettingsRoutes.ClipboardPanel, "验证码 短信 电脑 平板 同步 发送 code"),

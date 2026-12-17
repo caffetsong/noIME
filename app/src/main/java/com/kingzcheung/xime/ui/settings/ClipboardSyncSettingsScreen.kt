@@ -53,60 +53,14 @@ import com.kingzcheung.xime.plugin.core.runtime.PluginManager
 @Composable
 fun ClipboardSyncSettingsContent(
     onBack: () -> Unit,
-    onNavigateToPlugins: () -> Unit,
-    onOpenWebDav: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onNavigateToPlugins: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onOpenWebDav: () -> Unit = {},
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var enabled by remember {
-        mutableStateOf(SettingsPreferences.isClipboardSyncEnabled(context))
-    }
-    val syncPlugins = remember { ExtensionManager.getEnabledClipboardSyncPlugins(context) }
-    // 当前选中的插件实例（切换时在 IO 协程里 launch 完成后更新，驱动表单立即渲染新插件）；
-    // 偏好未设置或不可用时显示第一个已启用的插件，与服务端实际使用的一致
-    var activePlugin by remember {
-        mutableStateOf(effectiveClipboardSyncPlugin(syncPlugins, SettingsPreferences.getClipboardSyncPluginId(context)))
-    }
-    var selectedPluginId by remember { mutableStateOf(activePlugin?.first.orEmpty()) }
-    var installedPlugins by remember { mutableStateOf(ExtensionManager.getAllInstalledPlugins()) }
-    val clipboardPlugins = remember(installedPlugins) { installedPlugins.filter { it.category == PluginCategory.CLIPBOARD_SYNC } }
-
-    var selecting by remember { mutableStateOf(false) }
-    var advanced by remember { mutableStateOf(false) }
-    var selectionError by remember { mutableStateOf<String?>(null) }
-    val pluginInstances by PluginManager.pluginInstancesFlow.collectAsState()
-    val windowsPeer by com.kingzcheung.xime.clipboard.sync.WindowsDevices.paired.collectAsState()
-    DisposableEffect(context) {
-        val prefs = SettingsPreferences.getPrefsPublic(context)
-        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
-            enabled = SettingsPreferences.isClipboardSyncEnabled(context)
-            val available = ExtensionManager.getEnabledClipboardSyncPlugins(context)
-            activePlugin = effectiveClipboardSyncPlugin(available, SettingsPreferences.getClipboardSyncPluginId(context))
-            selectedPluginId = activePlugin?.first.orEmpty()
-        }
-        prefs.registerOnSharedPreferenceChangeListener(listener)
-        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
-    }
-    LaunchedEffect(pluginInstances, windowsPeer) {
-        enabled = SettingsPreferences.isClipboardSyncEnabled(context)
-        installedPlugins = ExtensionManager.getAllInstalledPlugins()
-        val available = ExtensionManager.getEnabledClipboardSyncPlugins(context)
-        activePlugin = effectiveClipboardSyncPlugin(available, SettingsPreferences.getClipboardSyncPluginId(context))
-        selectedPluginId = activePlugin?.first.orEmpty()
-    }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        installedPlugins = ExtensionManager.getAllInstalledPlugins()
-        val available = ExtensionManager.getEnabledClipboardSyncPlugins(context)
-        selectedPluginId = SettingsPreferences.getClipboardSyncPluginId(context)
-        activePlugin = available.firstOrNull { it.first == selectedPluginId }
-        enabled = SettingsPreferences.isClipboardSyncEnabled(context)
-    }
-
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
             TopAppBar(
-                title = { Text("剪贴板同步") },
+                title = { Text("微信输入法剪贴板同步") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -131,88 +85,7 @@ fun ClipboardSyncSettingsContent(
                 .settingsVerticalScroll(),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            WindowsDevicesPanel()
-            ClipboardRelayPanel(onOpenWebDav = onOpenWebDav)
-            androidx.compose.material3.TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "收起手动连接与其他服务" else "备用：手动连接与其他服务") }
-            if (advanced) {
-            Text("连电脑、手机或平板，用上面的「扫码连接」。",
-                style = MaterialTheme.typography.bodyMedium)
-            SettingsSection(title = "同步服务", content = {
-                Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                    if (clipboardPlugins.isEmpty()) {
-                        Text("正在准备同步服务…")
-                    }
-                    clipboardPlugins.forEach { plugin ->
-                        val isActive = plugin.id == selectedPluginId
-                        PluginServiceChoice(plugin.name, plugin.description, isActive, !selecting) {
-                            if (!isActive) {
-                                selecting = true
-                                selectionError = null
-                                scope.launch {
-                                    try {
-                                        val instance = withContext(Dispatchers.IO) {
-                                            clipboardPlugins.filter { it.id != plugin.id }.forEach {
-                                                SettingsPreferences.setPluginEnabled(context, it.id, false)
-                                                PluginManager.unloadPlugin(it.id)
-                                            }
-                                            SettingsPreferences.setClipboardSyncPluginId(context, plugin.id)
-                                            SettingsPreferences.setPluginEnabled(context, plugin.id, true)
-                                            PluginManager.launchPlugin(plugin.id)
-                                            ExtensionManager.getEnabledClipboardSyncPlugins(context).firstOrNull { it.first == plugin.id }
-                                        }
-                                        selectedPluginId = plugin.id
-                                        activePlugin = instance
-                                        if (instance == null) selectionError = "插件没有启动，到已安装的插件里查看。"
-                                    } catch (error: Exception) {
-                                        activePlugin = null
-                                        selectionError = "无法启用服务：${error.message}"
-                                    } finally { selecting = false }
-                                }
-                            }
-                        }
-                    }
-                    selectionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                }
-            })
-            activePlugin?.takeUnless { it.first == com.kingzcheung.xime.clipboard.sync.WindowsDevices.ID }?.let { selected ->
-                PluginConfigFormScreen(
-                    pluginId = selected.first,
-                    plugin = selected.second,
-                    pluginName = installedPlugins.find { it.id == selected.first }?.name ?: selected.first,
-                    onBack = {}, embedded = true
-                )
-            }
-            SettingsSection(title = "WebDAV", content = {
-                SettingsItem(
-                    icon = Icons.TwoTone.Sync,
-                    title = "WebDAV 同步与备份",
-                    subtitle = "网盘账户用于跨网络同步和云端备份",
-                    onClick = onOpenWebDav,
-                    showArrow = true,
-                    status = if (com.kingzcheung.xime.webdav.WebDav.isConfigured(context)) "已填" else null,
-                )
-            })
             WetypeSyncSection()
-            Button(onClick = onNavigateToPlugins) { Text("管理其他同步服务") }
-            if (activePlugin != null && activePlugin?.first != com.kingzcheung.xime.clipboard.sync.WindowsDevices.ID) SettingsSection(title = "同步开关", content = {
-                SettingsToggleItem(
-                    icon = Icons.TwoTone.Sync,
-                    title = "启用所选服务",
-                    subtitle = "开启后剪贴板文字会发送到所选服务",
-                    checked = enabled,
-                    onCheckedChange = { checked ->
-                        if (checked && activePlugin == null) {
-                            selectionError = "请先选择同步服务并完成连接配置。"
-                        } else {
-                            enabled = checked
-                            SettingsPreferences.setClipboardSyncEnabled(context, checked)
-                        }
-                    }
-                )
-            })
-            if (activePlugin != null && activePlugin?.first != com.kingzcheung.xime.clipboard.sync.WindowsDevices.ID) ClipboardPullIntervalSetting()
-            }
-            // 用户 11-15：验证码、敏感内容、导出导入挪到「剪贴板」页，这页只管同步。
         }
     }
 }

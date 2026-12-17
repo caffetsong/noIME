@@ -1,6 +1,7 @@
 package com.kingzcheung.xime.clipboard.sync.wetype
 
 import android.content.Context
+import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -14,8 +15,8 @@ import kotlinx.coroutines.withContext
  * 这两步只会覆盖本机的 uin/key；dev_blob 与设备码沿用已存的，缺 dev_blob 时需要先导入一次。
  */
 object WetypeSetup {
-    /** 入组时上报的设备名（与官方 PC 端设备列表里显示的一致）。 */
-    const val DEVICE_NAME = "Xiaomi Pad 5"
+    /** 入组时上报的设备名：手机真实型号（Build.MODEL）。 */
+    private fun deviceName(): String = Build.MODEL?.takeIf { it.isNotBlank() } ?: "Android"
 
     suspend fun coldStart(context: Context): Result<WetypeCredentials.Credential> = withContext(Dispatchers.IO) {
         runCatching {
@@ -45,7 +46,7 @@ object WetypeSetup {
                 devBlob = cred.devBlob,
                 code = trimmed,
                 groupId = cred.groupId,
-                deviceName = DEVICE_NAME,
+                deviceName = deviceName(),
             )
         }
     }
