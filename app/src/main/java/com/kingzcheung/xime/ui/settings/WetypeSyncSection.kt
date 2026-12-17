@@ -1,10 +1,10 @@
 package com.kingzcheung.xime.ui.settings
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.twotone.Sync
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -20,14 +20,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import com.kingzcheung.xime.clipboard.sync.wetype.WetypeCredentials
+import com.kingzcheung.xime.clipboard.sync.wetype.WetypeSetup
 import com.kingzcheung.xime.clipboard.sync.wetype.WetypeSync
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * 剪贴板同步里的「微信输入法互通」：个人自用的自研客户端。
- * 凭证（uin / 会话密钥 / dev_blob）由用户自己用文档里的工具抓一次，从文件选进来；不进 APK、不进备份。
+ * 新装设备零导入：冷启动生成新 uin → PC 微信输入法出 6 位匹配码 → 在这里输入匹配码入组。
  * 纯文本；键盘显示时每 3 秒轮询一次，收起即停。
  */
 @Composable
@@ -38,20 +37,8 @@ internal fun WetypeSyncSection() {
     var cred by remember { mutableStateOf(WetypeCredentials.load(context)) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var code by remember { mutableStateOf("") }
     val status by WetypeSync.status.collectAsState()
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isEmpty()) return@rememberLauncherForActivityResult
-        busy = true
-        message = null
-        scope.launch {
-            val result = withContext(Dispatchers.IO) { WetypeCredentials.importFiles(context, uris) }
-            busy = false
-            result.onSuccess {
-                cred = it
-                message = "凭证已导入：uin …${it.uin.toString().takeLast(4)}"
-            }.onFailure { message = "导入失败：${it.message}" }
-        }
-    }
 
     SettingsSection(title = "微信输入法互通（实验）") {
         SettingsToggleItem(
@@ -66,28 +53,21 @@ internal fun WetypeSyncSection() {
         )
         SettingsItem(
             icon = Icons.TwoTone.Sync,
-            title = "从应用目录导入（推荐）",
-            subtitle = "读取 Android/data/com.caffet.noime/files/wetype/ 里的 cur_key.json 与 dev_blob.bin",
+            title = "生成新身份（冷启动，无账号）",
+            subtitle = "不需要微信账号和官方 App：服务端生成新 uin 并握手；随后用 PC 的 6 位匹配码入组",
             onClick = {
                 if (busy) return@SettingsItem
                 busy = true
                 message = null
                 scope.launch {
-                    val result = withContext(Dispatchers.IO) { WetypeCredentials.importFromAppDir(context) }
+                    val result = WetypeSetup.coldStart(context)
                     busy = false
                     result.onSuccess {
                         cred = it
-                        message = "凭证已导入：uin …${it.uin.toString().takeLast(4)}"
-                    }.onFailure { message = "导入失败：${it.message}" }
+                        message = "新身份已生成：uin …${it.uin.toString().takeLast(4)}。现在在 PC「关联设备」出码，把匹配码填到下面"
+                    }.onFailure { message = "生成失败：${it.message}" }
                 }
             },
-        )
-        SettingsItem(
-            icon = Icons.TwoTone.Sync,
-            title = if (cred == null) "导入凭证" else "重新导入凭证",
-            subtitle = "选择 cur_key.json（uin / key）和 dev_blob.bin，可一次多选",
-            onClick = { if (!busy) picker.launch(arrayOf("*/*")) },
-            status = if (cred != null) "已导入" else "未导入",
         )
         cred?.let { c ->
             Column(
@@ -103,6 +83,33 @@ internal fun WetypeSyncSection() {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+        if (cred != null) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                OutlinedTextField(
+                    value = code,
+                    onValueChange = { v -> code = v.filter { ch -> ch.isDigit() }.take(6) },
+                    label = { Text("PC 微信输入法生成的 6 位匹配码") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Button(
+                    onClick = {
+                        if (busy) return@Button
+                        busy = true
+                        message = null
+                        scope.launch {
+                            val result = WetypeSetup.bindByCode(context, code)
+                            busy = false
+                            result.onSuccess { message = "已入组：设备组 ${WetypeCredentials.groupId(context)}" }
+                                .onFailure { message = "绑定失败：${it.message}" }
+                        }
+                    },
+                    enabled = !busy && code.length == 6,
+                ) { Text("用匹配码绑定") }
             }
         }
         message?.let { m ->
