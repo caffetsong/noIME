@@ -298,9 +298,14 @@ class ClipboardManager private constructor(private val context: Context) {
                     // 不是新内容，候选栏里的验证码留着，也不进剪贴板历史（同自动复制的验证码，用完就丢）。
                     if (isOfferedSmsCode(text, System.currentTimeMillis())) return
                     _verificationCode.value = null
+                    val fromDevice = clipData.description.label == RECEIVED_CLIP_LABEL
                     // 通讯录插件开着时，复制的正好是联系人名字或号码：不记进键盘剪贴板。
                     if (!private && !com.kingzcheung.xime.contacts.ContactSuggestions.isContactText(text))
-                        addItem(text, fromDevice = clipData.description.label == RECEIVED_CLIP_LABEL, sensitive = secret)
+                        addItem(text, fromDevice = fromDevice, sensitive = secret)
+                    // 本机新复制（不是从别的设备收到的）→ 发到微信输入法设备组（开启时）。
+                    if (!fromDevice) {
+                        com.kingzcheung.xime.clipboard.sync.wetype.WetypeSync.onLocalCopy(context, text)
+                    }
                     return
                 }
             }

@@ -5508,6 +5508,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         if (::clipboardManager.isInitialized) clipboardManager.images.setKeyboardVisible(false)
         runtimeObserver?.stop()
         clipboardSyncBridge?.setKeyboardVisible(false)
+        com.kingzcheung.xime.clipboard.sync.wetype.WetypeSync.setKeyboardVisible(this, false)
         cancelKeyboardResize()
         if (!keepVoice) clearInputState()
         // 手动切到的数字面板只算这一次输入：收起键盘就回到主键盘，下次弹出（同一个框或别的框）不再停在数字面板（#334）。
@@ -5554,6 +5555,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // 每次弹出只做两次资源读取对比，取色未变时零成本。
         KeyboardThemes.refreshDynamicSchemes(this)
         clipboardSyncBridge?.setKeyboardVisible(true)
+        com.kingzcheung.xime.clipboard.sync.wetype.WetypeSync.setKeyboardVisible(this, true)
         // 短信弹窗里点「复制」时键盘被盖住，回来时输入框没变、不走 onStartInput，键盘重新显示时补读那一条。
         if (::clipboardManager.isInitialized) runCatching { clipboardManager.readMissedCopy() }
         if (::clipboardManager.isInitialized) clipboardManager.images.setKeyboardVisible(true)

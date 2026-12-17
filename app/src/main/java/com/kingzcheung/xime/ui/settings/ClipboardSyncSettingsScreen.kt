@@ -192,6 +192,7 @@ fun ClipboardSyncSettingsContent(
                     status = if (com.kingzcheung.xime.webdav.WebDav.isConfigured(context)) "已填" else null,
                 )
             })
+            WetypeSyncSection()
             Button(onClick = onNavigateToPlugins) { Text("管理其他同步服务") }
             if (activePlugin != null && activePlugin?.first != com.kingzcheung.xime.clipboard.sync.WindowsDevices.ID) SettingsSection(title = "同步开关", content = {
                 SettingsToggleItem(

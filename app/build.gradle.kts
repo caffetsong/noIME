@@ -296,7 +296,7 @@ android {
 }
 
 android.applicationVariants.all {
-    val appName = "noime"
+    val appName = "NoIME"
     outputs.all {
         val abi = filters.find { it.filterType.toString() == "ABI" }?.identifier ?: "universal"
         val buildLabel = if (buildType.name == "debug") "-debug" else ""
@@ -429,3 +429,6 @@ dependencies {
         }
     }
 }
+
+
+
