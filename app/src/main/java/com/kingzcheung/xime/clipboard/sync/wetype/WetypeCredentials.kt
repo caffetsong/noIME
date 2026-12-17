@@ -20,6 +20,7 @@ object WetypeCredentials {
     private const val K_BLOB = "dev_blob"
     private const val K_OLD_PUB = "old_server_pub"
     private const val K_GROUP = "group_id"
+    private const val K_DEVICE_CODE = "device_code"
     private const val K_LAST_VERSION = "last_version"
     private const val K_LAST_TEXT = "last_text"
 
@@ -33,6 +34,7 @@ object WetypeCredentials {
         val devBlob: ByteArray,
         val oldServerPub: String,
         val groupId: Long,
+        val deviceCode: String = WetapHandshake.DEFAULT_DEVICE_CODE,
         val lastText: String = "",
     )
 
@@ -61,25 +63,45 @@ object WetypeCredentials {
             oldServerPub = p.getString(K_OLD_PUB, "").orEmpty()
                 .ifEmpty { WetapHandshake.DEFAULT_OLD_SERVER_PUB },
             groupId = p.getLong(K_GROUP, DEFAULT_GROUP_ID).takeIf { it > 0 } ?: DEFAULT_GROUP_ID,
+            deviceCode = p.getString(K_DEVICE_CODE, "").orEmpty()
+                .ifEmpty { WetapHandshake.DEFAULT_DEVICE_CODE },
             lastText = p.getString(K_LAST_TEXT, "").orEmpty(),
         )
     }
 
-    /** 存会话密钥（导入的 key 或重新握手得到的）。 */
+    /** 当前存的设备码（冷启动/握手用）；没有时返回官方默认值。 */
+    fun deviceCode(context: Context): String =
+        prefs(context).getString(K_DEVICE_CODE, "").orEmpty().ifEmpty { WetapHandshake.DEFAULT_DEVICE_CODE }
+
+    /** 当前存的 group id。 */
+    fun groupId(context: Context): Long =
+        prefs(context).getLong(K_GROUP, DEFAULT_GROUP_ID).takeIf { it > 0 } ?: DEFAULT_GROUP_ID
+
+    /** 当前存的 dev_blob（165 字节）；没有时 null（冷启动需要它才能走 /api_v2）。 */
+    fun devBlob(context: Context): ByteArray? {
+        val encoded = prefs(context).getString(K_BLOB, "").orEmpty()
+        if (encoded.isEmpty()) return null
+        return runCatching { Base64.decode(encoded, Base64.NO_WRAP) }.getOrNull()?.takeIf { it.isNotEmpty() }
+    }
+
+    /** 存会话密钥（导入的 key、冷启动新身份或重新握手得到的）。 */
     fun saveSession(
         context: Context,
         uin: Long,
         key: String,
         serverPub: String,
         groupId: Long,
+        deviceCode: String = "",
     ) {
-        prefs(context).edit()
+        val editor = prefs(context).edit()
             .putLong(K_UIN, uin)
             .putString(K_KEY, key)
             .putString(K_SUFFIX, key.takeLast(4))
             .putString(K_OLD_PUB, serverPub)
             .putLong(K_GROUP, groupId)
-            .apply()
+            .putString(K_LAST_TEXT, "")
+        if (deviceCode.isNotEmpty()) editor.putString(K_DEVICE_CODE, deviceCode)
+        editor.apply()
     }
 
     /** 新握手拿到的服务端公钥（下次握手用它当 f2）。 */
@@ -114,7 +136,20 @@ object WetypeCredentials {
         if (files.isEmpty()) {
             return Result.failure(IllegalStateException("目录里没有文件：${dir.absolutePath}"))
         }
-        return importPayloads(context, files.map { it.readBytes() })
+        // 目录里可能同时有 cur_key.json（旧 uin）和 cold_start.json（新 uin）：优先用 cold_start.json，
+        // 再配一个 blob（dev_blob.bin 优先），避免两个 JSON 互相覆盖 uin/key。
+        val json = files.filter { it.name.endsWith(".json", ignoreCase = true) }
+            .sortedBy { if (it.name.contains("cold_start", ignoreCase = true)) 0 else 1 }
+            .firstOrNull()
+        val blobFile = files.firstOrNull { it.name == "dev_blob.bin" }
+            ?: files.firstOrNull { !it.name.endsWith(".json", ignoreCase = true) }
+        val chosen = listOfNotNull(json, blobFile)
+        if (chosen.isEmpty()) {
+            return Result.failure(IllegalStateException("没有可导入的凭证文件：${dir.absolutePath}"))
+        }
+        return runCatching {
+            importPayloads(context, chosen.map { it.readBytes() })
+        }.getOrElse { Result.failure(IllegalStateException("读取凭证文件失败：${it.message}", it)) }
     }
 
     private fun importPayloads(context: Context, payloads: List<ByteArray>): Result<Credential> {
@@ -123,6 +158,7 @@ object WetypeCredentials {
         var suffix = ""
         var group = 0L
         var oldPub = ""
+        var deviceCode = ""
         var blob: ByteArray? = null
         try {
             for (bytes in payloads) {
@@ -134,6 +170,8 @@ object WetypeCredentials {
                     if (obj.has("uin")) uin = obj.optString("uin").toLongOrNull() ?: 0L
                     if (obj.has("group_id")) group = obj.optLong("group_id", 0L)
                     if (obj.has("old_srv_pub")) oldPub = obj.optString("old_srv_pub", "")
+                    if (obj.has("srv_pub")) oldPub = obj.optString("srv_pub", oldPub)
+                    if (obj.has("device_code")) deviceCode = obj.optString("device_code", deviceCode)
                     if (obj.has("dev_blob")) {
                         val b64 = obj.optString("dev_blob", "")
                         if (b64.isNotEmpty()) {
@@ -155,6 +193,7 @@ object WetypeCredentials {
             return Result.failure(IllegalStateException("缺少 dev_blob：请选择 dev_blob.bin"))
         }
         val pub = oldPub.ifBlank { WetapHandshake.DEFAULT_OLD_SERVER_PUB }
+        val device = deviceCode.ifEmpty { WetapHandshake.DEFAULT_DEVICE_CODE }
         val groupId = group.takeIf { it > 0 } ?: DEFAULT_GROUP_ID
         prefs(context).edit()
             .putLong(K_UIN, uin)
@@ -163,13 +202,14 @@ object WetypeCredentials {
             .putString(K_BLOB, Base64.encodeToString(blobBytes, Base64.NO_WRAP))
             .putString(K_OLD_PUB, pub)
             .putLong(K_GROUP, groupId)
+            .putString(K_DEVICE_CODE, device)
             .putLong(K_LAST_VERSION, 0L)
             .putString(K_LAST_TEXT, "")
             .commit()
         return Result.success(
             Credential(
                 uin = uin, key = key, suffix = suffix.ifEmpty { key.takeLast(4) },
-                devBlob = blobBytes, oldServerPub = pub, groupId = groupId,
+                devBlob = blobBytes, oldServerPub = pub, groupId = groupId, deviceCode = device,
             )
         )
     }

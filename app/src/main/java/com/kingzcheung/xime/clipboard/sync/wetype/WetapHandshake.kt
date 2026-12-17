@@ -32,8 +32,8 @@ object WetapHandshake {
     /** 上一次握手响应里的服务端公钥（66 字符）；默认值来自文档的实测脚本。 */
     const val DEFAULT_OLD_SERVER_PUB = "04C8BBCD96D292C335895085008B82D8C3C6D2C2D42D1098825C4E4ECD7566F87D"
 
-    /** 设备码：握手 f4（64 字符）。 */
-    private const val DEVICE_CODE = "ANDXiaomi;Xiaomi;nabiqabxoloenooA08DD91F26B8EFB6E881926A51D9457A"
+    /** 设备码：握手 f4（64 字符，官方生成的合法值）。 */
+    const val DEFAULT_DEVICE_CODE = "ANDXiaomi;Xiaomi;nabcggxeppsifil5BDE431C81731D15C1FA0E8014A73DD0"
 
     /** 设备串：握手 f8。 */
     private const val DEVICE_STR = "Xiaomi;Xiaomi;nabu;21051182C;sdk 33;PAD"
@@ -52,7 +52,12 @@ object WetapHandshake {
      * @param uin 已经绑定到组的那台设备的 uin
      * @param oldServerPub 上一次握手响应的服务端公钥串；默认用文档里的常量
      */
-    fun handshake(uin: Long, oldServerPub: String = DEFAULT_OLD_SERVER_PUB, timeoutMs: Int = 15_000): Session {
+    fun handshake(
+        uin: Long,
+        oldServerPub: String = DEFAULT_OLD_SERVER_PUB,
+        timeoutMs: Int = 15_000,
+        deviceCode: String = DEFAULT_DEVICE_CODE,
+    ): Session {
         val random = SecureRandom()
         val d = BigInteger(1, randomBytes(random, 16))
             .mod(N.subtract(BigInteger.ONE)).add(BigInteger.ONE)
@@ -63,7 +68,7 @@ object WetapHandshake {
         val body = protoLen(1, pub.toByteArray(Charsets.US_ASCII)) +
             protoLen(2, oldServerPub.toByteArray(Charsets.US_ASCII)) +
             protoVarint(3, 0) +
-            protoLen(4, DEVICE_CODE.toByteArray(Charsets.US_ASCII)) +
+            protoLen(4, deviceCode.toByteArray(Charsets.US_ASCII)) +
             protoVarint(5, uin) +
             protoLen(7, ByteArray(0)) +
             protoLen(8, DEVICE_STR.toByteArray(Charsets.US_ASCII)) +
@@ -102,6 +107,130 @@ object WetapHandshake {
         val shared = mul(d, server) ?: throw WetapException("握手共享密钥计算失败")
         val key = fixedHex(shared.first, 16)
         return Session(key, srvPub, exp)
+    }
+
+    // ---------- 冷启动（无 uin 生成新身份） ----------
+
+    /** 冷启动第 1 步（fresh 握手）的结果：临时会话密钥 + 服务端下发的 GenUinToken（响应 f4）。 */
+    data class FreshOAuth(val sessionKey: String, val serverPub: String, val genUinToken: String, val expiresAt: Long)
+
+    fun freshOAuth(
+        deviceCode: String = DEFAULT_DEVICE_CODE,
+        timeoutMs: Int = 15_000,
+    ): FreshOAuth {
+        val random = SecureRandom()
+        val d = BigInteger(1, randomBytes(random, 16))
+            .mod(N.subtract(BigInteger.ONE)).add(BigInteger.ONE)
+        val q = mul(d, GX to GY) ?: throw WetapException("冷启动密钥对生成失败")
+        val pub = "04" + fixedHex(q.first, 16) + fixedHex(q.second, 16)
+
+        // fresh 版：f2 空、f3=1、f4 设备码、f6/f7/f9 空，没有 f5（uin）
+        val body = protoLen(1, pub.toByteArray(Charsets.US_ASCII)) +
+            protoLen(2, ByteArray(0)) +
+            protoVarint(3, 1) +
+            protoLen(4, deviceCode.toByteArray(Charsets.US_ASCII)) +
+            protoLen(6, ByteArray(0)) +
+            protoLen(7, ByteArray(0)) +
+            protoLen(8, DEVICE_STR.toByteArray(Charsets.US_ASCII)) +
+            protoLen(9, ByteArray(0))
+        val ct = aes(true, HANDSHAKE_KEY.toByteArray(Charsets.US_ASCII), body)
+        val ts = System.currentTimeMillis().toString()
+        val trace = traceId(random)
+        val md5 = hexUpper(MessageDigest.getInstance("MD5").digest(ct))
+        val signPre = "1" + VERSION + "1" + ts + md5 + trace + TASK + SALT
+        val sign = hexUpper(MessageDigest.getInstance("SHA-256").digest(signPre.toByteArray(Charsets.US_ASCII)))
+        val headers = linkedMapOf(
+            "Kb-Uin" to "0",
+            "Kb-DeviceCodeRestrictionV2" to "1",
+            "Kb-OsType" to "1",
+            "Kb-Version" to VERSION,
+            "Kb-SystemVersion" to "33",
+            "Kb-PackageType" to "2",
+            "Kb-TimeStamp" to ts,
+            "Kb-BodyMd5" to md5,
+            "Kb-TraceId" to trace,
+            "Kb-TaskId" to TASK,
+            "Kb-Scene" to "1",
+            "Kb-Sign" to sign,
+            "Kb-CompressionType" to "1",
+        )
+        val (code, resp) = post("/oauth_pubkey_v2", headers, ct, timeoutMs)
+        if (code != 200) throw WetapException("冷启动握手 HTTP $code")
+        val pt = aes(false, HANDSHAKE_KEY.toByteArray(Charsets.US_ASCII), resp)
+        val f = fields(pt)
+        val err = (f[1] as? Long)?.toInt() ?: -1
+        if (err != 0) throw WetapException("冷启动握手 err=$err")
+        val srvPubBytes = f[2] as? ByteArray ?: throw WetapException("冷启动响应缺服务端公钥")
+        val srvPub = String(srvPubBytes, Charsets.US_ASCII)
+        val tokenBytes = f[4] as? ByteArray ?: throw WetapException("冷启动响应缺 GenUinToken")
+        val token = String(tokenBytes, Charsets.US_ASCII)
+        val exp = (f[3] as? Long) ?: 0L
+        val server = parsePub(srvPub)
+        val shared = mul(d, server) ?: throw WetapException("冷启动共享密钥计算失败")
+        return FreshOAuth(fixedHex(shared.first, 16), srvPub, token, exp)
+    }
+
+    /** 冷启动第 2 步：用 fresh 会话密钥 + GenUinToken 换新 uin（/gen_uin_v2）。 */
+    fun genUin(
+        sessionKey: String,
+        deviceCode: String,
+        serverPub: String,
+        genUinToken: String,
+        timeoutMs: Int = 15_000,
+    ): Long {
+        val random = SecureRandom()
+        val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+        val nonce = buildString { repeat(16) { append(alphabet[random.nextInt(alphabet.length)]) } }
+        val f4 = nonce + "_" + System.currentTimeMillis()
+        val body = protoLen(1, deviceCode.toByteArray(Charsets.US_ASCII)) +
+            protoLen(2, serverPub.toByteArray(Charsets.US_ASCII)) +
+            protoLen(4, f4.toByteArray(Charsets.US_ASCII)) +
+            protoLen(5, ByteArray(0))
+        val keyBytes = sessionKey.toByteArray(Charsets.US_ASCII)
+        val ct = aes(true, keyBytes, body)
+        val ts = System.currentTimeMillis().toString()
+        val trace = traceId(random)
+        val md5 = hexUpper(MessageDigest.getInstance("MD5").digest(ct))
+        val genTask = "2147483645"
+        val signPre = "1" + VERSION + "1" + ts + md5 + genUinToken + trace + genTask + SALT
+        val sign = hexUpper(MessageDigest.getInstance("SHA-256").digest(signPre.toByteArray(Charsets.US_ASCII)))
+        val headers = linkedMapOf(
+            "Kb-GenUinToken" to genUinToken,
+            "Kb-DeviceCodeRestrictionV2" to "1",
+            "Kb-OsType" to "1",
+            "Kb-Version" to VERSION,
+            "Kb-SystemVersion" to "33",
+            "Kb-PackageType" to "2",
+            "Kb-TimeStamp" to ts,
+            "Kb-BodyMd5" to md5,
+            "Kb-TraceId" to trace,
+            "Kb-TaskId" to genTask,
+            "Kb-Scene" to "1",
+            "Kb-Sign" to sign,
+            "Kb-CompressionType" to "1",
+        )
+        val (code, resp) = post("/gen_uin_v2", headers, ct, timeoutMs)
+        if (code != 200) throw WetapException("gen_uin HTTP $code")
+        val pt = aes(false, keyBytes, resp)
+        val f = fields(pt)
+        val err = (f[1] as? Long)?.toInt() ?: -1
+        if (err != 0) throw WetapException("gen_uin err=$err")
+        val uin = (f[2] as? Long) ?: 0L
+        if (uin <= 0L) throw WetapException("gen_uin 响应缺 uin")
+        return uin
+    }
+
+    data class ColdResult(val uin: Long, val key: String, val serverPub: String, val genUinToken: String)
+
+    /** 冷启动全流程：fresh oauth → gen_uin → 新 uin → 二次握手（带新 uin）。 */
+    fun coldStart(
+        deviceCode: String = DEFAULT_DEVICE_CODE,
+        timeoutMs: Int = 15_000,
+    ): ColdResult {
+        val fresh = freshOAuth(deviceCode, timeoutMs = timeoutMs)
+        val uin = genUin(fresh.sessionKey, deviceCode, fresh.serverPub, fresh.genUinToken, timeoutMs)
+        val session = handshake(uin, oldServerPub = fresh.serverPub, timeoutMs = timeoutMs, deviceCode = deviceCode)
+        return ColdResult(uin, session.key, session.serverPub, fresh.genUinToken)
     }
 
     // ---------- secp128r1 ----------

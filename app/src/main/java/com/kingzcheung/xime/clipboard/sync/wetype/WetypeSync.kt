@@ -97,8 +97,8 @@ object WetypeSync {
 
     /** 会话密钥被轮换（HTTP 400 decrypt error）：用 secp128r1 自举握手拿新 key。 */
     private fun renewSession(context: Context, cred: WetypeCredentials.Credential) {
-        val session = WetapHandshake.handshake(cred.uin, cred.oldServerPub)
-        WetypeCredentials.saveSession(context, cred.uin, session.key, session.serverPub, cred.groupId)
+        val session = WetapHandshake.handshake(cred.uin, cred.oldServerPub, deviceCode = cred.deviceCode)
+        WetypeCredentials.saveSession(context, cred.uin, session.key, session.serverPub, cred.groupId, cred.deviceCode)
         _status.value = "已握手（新会话）"
     }
 
