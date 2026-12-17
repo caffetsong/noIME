@@ -27,6 +27,13 @@ object WetypeCredentials {
     /** 文档实测的组号（用户自己的设备组）。 */
     const val DEFAULT_GROUP_ID = 1118106L
 
+    /**
+     * 默认 dev_blob：/api_v2 的 BaseReq.f4 用的 165 字节设备信息 protobuf。
+     * 自造会被服务端拒（10043），这份是真实设备抓到的；它与 uin/key 无关、可复用，
+     * 内置后新装设备不必再导入 dev_blob.bin。
+     */
+    private const val DEFAULT_DEV_BLOB_B64 = "ChcKA3ZpZBIQODg0ODExMzY3NjE5NTU0MgoWCgdhcHBfdmVyEgs0LjAuMi42MDQwMQoNCghwbGF0Zm9ybRIBMQoxCgZkZXZpY2USJ1hpYW9taTtYaWFvbWk7bmFidTsyMTA1MTE4MkM7c2RrIDMzO1BBRAoNCgljaGFubmVsaWQSAAohChBjbGllbnRfdGltZXN0YW1wEg0xNzk3MTk1OTM0MTA4"
+
     data class Credential(
         val uin: Long,
         val key: String,
@@ -51,10 +58,8 @@ object WetypeCredentials {
         val p = prefs(context)
         val uin = p.getLong(K_UIN, 0L)
         val key = p.getString(K_KEY, "").orEmpty()
-        val blobEncoded = p.getString(K_BLOB, "").orEmpty()
-        if (uin <= 0L || key.length != 32 || blobEncoded.isEmpty()) return null
-        val blob = runCatching { Base64.decode(blobEncoded, Base64.NO_WRAP) }.getOrNull() ?: return null
-        if (blob.isEmpty()) return null
+        if (uin <= 0L || key.length != 32) return null
+        val blob = storedBlob(p) ?: defaultDevBlob()
         return Credential(
             uin = uin,
             key = key,
@@ -79,10 +84,16 @@ object WetypeCredentials {
 
     /** 当前存的 dev_blob（165 字节）；没有时 null（冷启动需要它才能走 /api_v2）。 */
     fun devBlob(context: Context): ByteArray? {
-        val encoded = prefs(context).getString(K_BLOB, "").orEmpty()
+        return storedBlob(prefs(context)) ?: defaultDevBlob()
+    }
+
+    private fun storedBlob(p: android.content.SharedPreferences): ByteArray? {
+        val encoded = p.getString(K_BLOB, "").orEmpty()
         if (encoded.isEmpty()) return null
         return runCatching { Base64.decode(encoded, Base64.NO_WRAP) }.getOrNull()?.takeIf { it.isNotEmpty() }
     }
+
+    private fun defaultDevBlob(): ByteArray = Base64.decode(DEFAULT_DEV_BLOB_B64, Base64.NO_WRAP)
 
     /** 存会话密钥（导入的 key、冷启动新身份或重新握手得到的）。 */
     fun saveSession(
@@ -186,12 +197,9 @@ object WetypeCredentials {
             return Result.failure(IllegalStateException("读取凭证文件失败：${e.message}", e))
         }
 
-        val blobBytes = blob
+        val blobBytes = blob?.takeIf { it.isNotEmpty() } ?: defaultDevBlob()
         if (uin <= 0L) return Result.failure(IllegalStateException("缺少 uin：请选择 cur_key.json"))
         if (key.length != 32) return Result.failure(IllegalStateException("会话密钥长度不对（应为 32 字符）"))
-        if (blobBytes == null || blobBytes.isEmpty()) {
-            return Result.failure(IllegalStateException("缺少 dev_blob：请选择 dev_blob.bin"))
-        }
         val pub = oldPub.ifBlank { WetapHandshake.DEFAULT_OLD_SERVER_PUB }
         val device = deviceCode.ifEmpty { WetapHandshake.DEFAULT_DEVICE_CODE }
         val groupId = group.takeIf { it > 0 } ?: DEFAULT_GROUP_ID
