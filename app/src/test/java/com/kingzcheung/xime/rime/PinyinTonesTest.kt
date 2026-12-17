@@ -1,6 +1,6 @@
 package com.kingzcheung.xime.rime
 
-import com.kingzcheung.xime.handwriting.HanziPinyin
+import com.kingzcheung.xime.util.HanziPinyin
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.io.File
@@ -10,7 +10,7 @@ class PinyinTonesTest {
     private fun asset(path: String) = listOf("src/main/assets/$path", "app/src/main/assets/$path").map(::File).first { it.isFile }
 
     private val data by lazy {
-        val table = asset("handwriting/hanzi_pinyin.tsv").useLines(Charsets.UTF_8) { HanziPinyin.parse(it) }
+        val table = asset("pinyin/hanzi_pinyin.tsv").useLines(Charsets.UTF_8) { HanziPinyin.parse(it) }
         val words = asset("pinyin/tone_words.tsv").useLines(Charsets.UTF_8) { PinyinTones.parseWords(it) }
         PinyinTones.Data(table::lookup, words)
     }
@@ -76,3 +76,4 @@ class PinyinTonesTest {
         assertEquals("zhè'\u200Byàng", mark("zhe'\u200Byang", "这样"))
     }
 }
+

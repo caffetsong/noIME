@@ -8,7 +8,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.kingzcheung.xime.glide.GlideSampleRecorder
-import com.kingzcheung.xime.handwriting.training.ContributePromptDeck
+import com.kingzcheung.xime.training.ContributePromptDeck
 import com.kingzcheung.xime.keyboard.LetterKeyRect
 import org.json.JSONObject
 import org.junit.After
@@ -190,3 +190,4 @@ class GlideContributeTest {
         assertEquals(listOf("fangfa" to "方法", "nihao" to "", "yinhang" to "银行"), parsed.prompts.map { it.letters to it.label })
     }
 }
+

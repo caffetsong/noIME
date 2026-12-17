@@ -4,15 +4,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import com.kingzcheung.xime.clipboard.ClipboardManager as NoImeClipboardManager
-import com.wetype.xclip.Messages
-import com.wetype.xclip.Transport
-import com.wetype.xclip.XClipClient
-import com.wetype.xclip.transport.WetapTransport
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,17 +17,13 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * 微信输入法跨设备剪贴板（自研客户端）。
+ * 微信输入法跨设备剪贴板（自研客户端，个人自用凭证）。
  *
- * 只做纯文本：发 `4814/36`、轮询 `4814/34`；图片消息不处理（类型 2/6 直接跳过）。
- * 轮询只在输入法键盘显示（亮屏）期间进行，3 秒一次；收起键盘即停止。
- * 凭证（uin / 会话密钥 / dev_blob）是用户自己导入的，不走备份，也不写进 APK。
- *
- * 协议与认证细节见 wetype 仓库的 docs_xclip.md：签名 / 加密 / 头 / 自举握手都在
- * [WetapHandshake] 与 Java SDK（com.wetype.xclip）里。
+ * 只做纯文本：发 4814/36、轮询 4814/34；图片/大文本跳过。
+ * 轮询只在输入法键盘显示（亮屏）期间进行，3 秒一次；收起键盘即停。
+ * 凭证来自用户导入的 cur_key.json + dev_blob.bin，不进 APK、不进备份。
  */
 object WetypeSync {
-    private const val TAG = "WetypeSync"
     private const val POLL_MS = 3_000L
     private const val TIMEOUT_MS = 8_000
 
@@ -104,11 +95,6 @@ object WetypeSync {
         pollJob = null
     }
 
-    private fun newClient(cred: WetypeCredentials.Credential): XClipClient {
-        val transport = WetapTransport(cred.uin, cred.key, cred.suffix, cred.devBlob)
-        return XClipClient(transport, cred.uin, cred.groupId).also { it.setTimeoutMs(TIMEOUT_MS) }
-    }
-
     /** 会话密钥被轮换（HTTP 400 decrypt error）：用 secp128r1 自举握手拿新 key。 */
     private fun renewSession(context: Context, cred: WetypeCredentials.Credential) {
         val session = WetapHandshake.handshake(cred.uin, cred.oldServerPub)
@@ -121,8 +107,6 @@ object WetypeSync {
         return m.contains("decrypt", ignoreCase = true) || m.contains("会话密钥", ignoreCase = true)
     }
 
-    fun isKeyErrorForUi(e: Throwable): Boolean = isKeyError(e)
-
     private fun fetchLocked(context: Context) {
         var cred = WetypeCredentials.load(context)
         if (cred == null) {
@@ -131,7 +115,7 @@ object WetypeSync {
         }
         try {
             fetchOnce(context, cred)
-        } catch (e: Transport.TransportException) {
+        } catch (e: WetapException) {
             if (!isKeyError(e)) throw e
             renewSession(context, cred)
             cred = WetypeCredentials.load(context) ?: return
@@ -140,32 +124,18 @@ object WetypeSync {
     }
 
     private fun fetchOnce(context: Context, cred: WetypeCredentials.Credential) {
-        val group = newClient(cred).refreshGroup()
-        val msg = group.clipboard
-        if (msg == null) {
-            _status.value = "已连接（组 ${cred.groupId}）"
-            return
-        }
-        val version = msg.version
-        val text = msg.textOf()
-        // 只处理纯文本；图片/大文本（type 2/6）跳过。
-        val isPlainText = msg.type == Messages.TYPE_TEXT_ORI && text.isNotBlank()
-        if (version > cred.lastVersion) {
-            if (isPlainText) {
-                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                val current = cm.primaryClip?.let { c ->
-                    if (c.itemCount > 0) c.getItemAt(0).text?.toString() else null
-                }
-                if (current != text) {
-                    // 与 Windows/WebDAV 同步一致：收到的文本直接写系统剪贴板，
-                    // 用「来自其他设备」标签让剪贴板历史以 fromDevice 记下它。
-                    cm.setPrimaryClip(ClipData.newPlainText(NoImeClipboardManager.RECEIVED_CLIP_LABEL, text))
-                }
-                WetypeCredentials.markSeen(context, version, text)
-            } else {
-                // 图片/空文本：只推进版本，免得下次再处理。
-                WetypeCredentials.markSeen(context, version, cred.lastText)
+        val text = WetapApi.fetchText(cred.uin, cred.key, cred.suffix, cred.devBlob, TIMEOUT_MS)
+        if (!text.isNullOrBlank() && text != cred.lastText) {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val current = cm.primaryClip?.let { c ->
+                if (c.itemCount > 0) c.getItemAt(0).text?.toString() else null
             }
+            if (current != text) {
+                // 与 Windows/WebDAV 同步一致：收到的文本直接写系统剪贴板，
+                // 用「来自其他设备」标签让剪贴板历史以 fromDevice 记下它。
+                cm.setPrimaryClip(ClipData.newPlainText(NoImeClipboardManager.RECEIVED_CLIP_LABEL, text))
+            }
+            WetypeCredentials.markSeen(context, text)
         }
         _status.value = "已连接（组 ${cred.groupId}）"
     }
@@ -178,7 +148,7 @@ object WetypeSync {
         }
         try {
             sendOnce(context, cred, text)
-        } catch (e: Transport.TransportException) {
+        } catch (e: WetapException) {
             if (!isKeyError(e)) throw e
             renewSession(context, cred)
             cred = WetypeCredentials.load(context) ?: return
@@ -187,9 +157,9 @@ object WetypeSync {
     }
 
     private fun sendOnce(context: Context, cred: WetypeCredentials.Credential, text: String) {
-        val version = newClient(cred).sendText(text)
-        // 自己发出去的内容也会成为组内最新一条；记下版本，避免轮询再把它当新消息写回来。
-        WetypeCredentials.markSeen(context, version, text)
+        WetapApi.sendText(cred.uin, cred.key, cred.suffix, cred.devBlob, cred.groupId, text, TIMEOUT_MS)
+        // 自己发出去的内容也会成为组内最新一条；记下文本，避免轮询再把它当新消息写回来。
+        WetypeCredentials.markSeen(context, text)
         _status.value = "已发送"
     }
 }

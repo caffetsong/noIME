@@ -282,7 +282,7 @@ class PreeditTabTest {
             listOf("src/main/assets/$path", "app/src/main/assets/$path").map(::File).first { it.isFile }
         }
         val tones = com.kingzcheung.xime.rime.PinyinTones.Data(
-            asset("handwriting/hanzi_pinyin.tsv").useLines(Charsets.UTF_8) { com.kingzcheung.xime.handwriting.HanziPinyin.parse(it) }::lookup,
+            asset("pinyin/hanzi_pinyin.tsv").useLines(Charsets.UTF_8) { com.kingzcheung.xime.util.HanziPinyin.parse(it) }::lookup,
             asset("pinyin/tone_words.tsv").useLines(Charsets.UTF_8) { com.kingzcheung.xime.rime.PinyinTones.parseWords(it) })
         val style = mutableStateOf(SettingsPreferences.PREEDIT_STYLE_LINE)
         val toneData = mutableStateOf<com.kingzcheung.xime.rime.PinyinTones.Data?>(tones)
@@ -401,3 +401,4 @@ class PreeditTabTest {
         File(out, name).outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 }
+

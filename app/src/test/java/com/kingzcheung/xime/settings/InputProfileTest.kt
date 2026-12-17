@@ -2,7 +2,6 @@ package com.kingzcheung.xime.settings
 
 import android.content.Context
 import android.content.res.AssetManager
-import com.kingzcheung.xime.handwriting.HandwritingLanguages
 import com.kingzcheung.xime.service.InputUIState
 import com.kingzcheung.xime.ui.keyboard.isT9Schema
 import com.kingzcheung.xime.ui.keyboard.supportsSplitKeyboard
@@ -97,22 +96,6 @@ class InputProfileTest {
         assertEquals("double_pinyin_flypy", InputProfileSelection.changeLayout(entries, entry(id), InputLayout.QWERTY.id)?.schemaId)
         assertEquals("pinyin_14jian", InputProfileSelection.changeScheme(entries, entry(id), InputScheme.PINYIN)?.schemaId)
         assertNull(InputProfileSelection.changeLayout(entries.filterNot { it.schemaId == id }, entry("double_pinyin_flypy"), InputLayout.MERGED14.id))
-    }
-
-    @Test fun `handwriting keeps language and does not invent a foreign recognizer`() {
-        for (id in listOf("rime_ice", "japanese", InputModes.ENGLISH)) {
-            val keys = entry(id).profile
-            val ink = keys.handwriting()
-            assertEquals(keys.language, ink.language)
-            assertEquals(keys.scheme, ink.scheme)
-            assertEquals(InputMode.HANDWRITING, ink.mode)
-            assertEquals(InputLayout.HANDWRITING, ink.layout)
-            assertFalse(ink.capabilities.editablePinyin)
-            // 中文、英文、日语都有手写识别（内置手写模型：汉字、其中的字母、假名模板比对）
-            assertTrue(HandwritingLanguages.supports(ink.language))
-        }
-        // 没有识别器的语言（未标注语言的方案）仍然不能手写
-        assertFalse(HandwritingLanguages.supports(InputLanguage.UNSPECIFIED))
     }
 
     @Test fun `third party IDs are not guessed as Chinese or Japanese`() {

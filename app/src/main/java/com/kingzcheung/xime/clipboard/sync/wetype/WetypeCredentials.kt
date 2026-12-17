@@ -33,7 +33,6 @@ object WetypeCredentials {
         val devBlob: ByteArray,
         val oldServerPub: String,
         val groupId: Long,
-        val lastVersion: Long = 0L,
         val lastText: String = "",
     )
 
@@ -62,7 +61,6 @@ object WetypeCredentials {
             oldServerPub = p.getString(K_OLD_PUB, "").orEmpty()
                 .ifEmpty { WetapHandshake.DEFAULT_OLD_SERVER_PUB },
             groupId = p.getLong(K_GROUP, DEFAULT_GROUP_ID).takeIf { it > 0 } ?: DEFAULT_GROUP_ID,
-            lastVersion = p.getLong(K_LAST_VERSION, 0L),
             lastText = p.getString(K_LAST_TEXT, "").orEmpty(),
         )
     }
@@ -90,8 +88,8 @@ object WetypeCredentials {
     }
 
     /** 记下最新的剪贴板版本与文本，避免同一版本反复写入。 */
-    fun markSeen(context: Context, version: Long, text: String) {
-        prefs(context).edit().putLong(K_LAST_VERSION, version).putString(K_LAST_TEXT, text).apply()
+    fun markSeen(context: Context, text: String) {
+        prefs(context).edit().putString(K_LAST_TEXT, text).apply()
     }
 
     /** 导入文件：支持 cur_key.json（key/suffix/uin，可选 group_id）与 dev_blob.bin，可多选一次选齐。 */
@@ -162,3 +160,4 @@ object WetypeCredentials {
             .apply()
     }
 }
+
