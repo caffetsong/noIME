@@ -66,6 +66,24 @@ internal fun WetypeSyncSection() {
         )
         SettingsItem(
             icon = Icons.TwoTone.Sync,
+            title = "从应用目录导入（推荐）",
+            subtitle = "读取 Android/data/com.caffet.noime/files/wetype/ 里的 cur_key.json 与 dev_blob.bin",
+            onClick = {
+                if (busy) return@SettingsItem
+                busy = true
+                message = null
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) { WetypeCredentials.importFromAppDir(context) }
+                    busy = false
+                    result.onSuccess {
+                        cred = it
+                        message = "凭证已导入：uin …${it.uin.toString().takeLast(4)}"
+                    }.onFailure { message = "导入失败：${it.message}" }
+                }
+            },
+        )
+        SettingsItem(
+            icon = Icons.TwoTone.Sync,
             title = if (cred == null) "导入凭证" else "重新导入凭证",
             subtitle = "选择 cur_key.json（uin / key）和 dev_blob.bin，可一次多选",
             onClick = { if (!busy) picker.launch(arrayOf("*/*")) },

@@ -95,6 +95,29 @@ object WetypeCredentials {
     /** 导入文件：支持 cur_key.json（key/suffix/uin，可选 group_id）与 dev_blob.bin，可多选一次选齐。 */
     fun importFiles(context: Context, uris: List<Uri>): Result<Credential> {
         val resolver = context.contentResolver
+        val payloads = ArrayList<ByteArray>()
+        try {
+            for (uri in uris) {
+                resolver.openInputStream(uri)?.use { it.readBytes() }?.let { payloads.add(it) }
+            }
+        } catch (e: Exception) {
+            return Result.failure(IllegalStateException("读取凭证文件失败：${e.message}", e))
+        }
+        return importPayloads(context, payloads)
+    }
+
+    /** 应用自己的外部目录 Android/data/com.caffet.noime/files/wetype/ 里的凭证（adb 推进来即可，不用系统文件选择器）。 */
+    fun importFromAppDir(context: Context): Result<Credential> {
+        val dir = context.getExternalFilesDir("wetype")
+            ?: return Result.failure(IllegalStateException("没有外部文件目录"))
+        val files = dir.listFiles()?.filter { it.isFile && it.canRead() } ?: emptyList()
+        if (files.isEmpty()) {
+            return Result.failure(IllegalStateException("目录里没有文件：${dir.absolutePath}"))
+        }
+        return importPayloads(context, files.map { it.readBytes() })
+    }
+
+    private fun importPayloads(context: Context, payloads: List<ByteArray>): Result<Credential> {
         var uin = 0L
         var key = ""
         var suffix = ""
@@ -102,8 +125,7 @@ object WetypeCredentials {
         var oldPub = ""
         var blob: ByteArray? = null
         try {
-            for (uri in uris) {
-                val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: continue
+            for (bytes in payloads) {
                 if (bytes.isEmpty()) continue
                 if (bytes[0].toInt() == '{'.code) {
                     val obj = JSONObject(String(bytes, Charsets.UTF_8))
