@@ -492,6 +492,13 @@ internal fun OnlineSpeechApiSection(onUseLocalChanged: (Boolean) -> Unit = {}) {
     fun choose(id: String) {
         route = id
         SettingsPreferences.setSttOnlinePluginId(context, id)
+        // 豆包输入法在线没有要填的配置，点它就直接把在线语音打开。
+        if (id == com.kingzcheung.xime.speech.DoubaoImeApi.BUILTIN_ID) {
+            preferOnline = true
+            SettingsPreferences.setSttUseLocal(context, false)
+            onUseLocalChanged(false)
+            return
+        }
         // 换到还没填好的那一路：先关掉优先在线，免得说话时落到别的插件上。
         if (!routeReady(id) && preferOnline) {
             preferOnline = false

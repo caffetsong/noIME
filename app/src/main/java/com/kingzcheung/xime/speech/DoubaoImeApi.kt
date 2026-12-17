@@ -1,7 +1,6 @@
 package com.kingzcheung.xime.speech
 
 import android.content.Context
-import android.util.Base64
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -35,12 +34,14 @@ object DoubaoImeApi {
     fun isSelected(context: Context): Boolean =
         com.kingzcheung.xime.settings.SettingsPreferences.getSttOnlinePluginId(context) == BUILTIN_ID
 
-    fun newSession(context: Context, onPartial: (String) -> Unit = {}): LiveSession =
-        LiveSession(context.applicationContext, client, onPartial)
+    fun newSession(context: Context, onPartial: (String) -> Unit = {}): LiveSession {
+        val app = context.applicationContext
+        return LiveSession(client, { DoubaoImeCreds.ensure(app) }, onPartial)
+    }
 
-    class LiveSession(
-        private val context: Context,
+    class LiveSession internal constructor(
         private val client: OkHttpClient,
+        private val credProvider: () -> DoubaoImeCreds.Creds,
         private val onPartial: (String) -> Unit,
     ) {
         private val lock = Any()
@@ -109,7 +110,8 @@ object DoubaoImeApi {
             connecting = true
             Thread({
                 try {
-                    val creds = DoubaoImeCreds.ensure(context)
+                    val creds = credProvider()
+                    android.util.Log.i("DoubaoIme", "creds did=" + creds.deviceId + " tokenLen=" + creds.token.length)
                     val url = "${DoubaoImeCreds.WS_URL}?aid=${DoubaoImeCreds.AID}&device_id=${creds.deviceId}"
                     val req = Request.Builder().url(url)
                         .header("User-Agent", DoubaoImeCreds.UA)
@@ -179,6 +181,7 @@ object DoubaoImeApi {
                 }
             }
             if (!done.await(timeoutMs, TimeUnit.MILLISECONDS)) {
+                android.util.Log.w("DoubaoIme", "finish timeout")
                 synchronized(lock) { socket?.cancel() }
                 end(null, "等识别结果超时")
             }
@@ -225,6 +228,7 @@ object DoubaoImeApi {
             val item = best ?: return
             val t = item.optString("text")
             if (t.isEmpty()) return
+            android.util.Log.i("DoubaoIme", "result len=" + t.length + " interim=" + item.optBoolean("is_interim", true))
             latestTranscript = t
             onPartial(t)
             if (!item.optBoolean("is_interim", true)) finalCandidate = t
@@ -272,11 +276,12 @@ object DoubaoImeApi {
                     }
                 )
             }
-            return Base64.encodeToString(info.toString().toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+            return java.util.Base64.getEncoder().encodeToString(info.toString().toByteArray(Charsets.UTF_8))
         }
 
         private val listener = object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                android.util.Log.i("DoubaoIme", "ws open")
                 synchronized(lock) {
                     val frame = DoubaoImeProto.encodeRequest(
                         method = DoubaoImeProto.METHOD_START_TASK,
@@ -297,6 +302,7 @@ object DoubaoImeApi {
                     if (ended.get()) return
                     when (resp.messageType) {
                         "TaskStarted" -> {
+                            android.util.Log.i("DoubaoIme", "TaskStarted code=" + resp.statusCode + " " + resp.statusMessage)
                             if (resp.statusCode != 0L && resp.statusCode != DoubaoImeProto.STATUS_OK) {
                                 end(null, "Task 失败：${resp.statusMessage}（${resp.statusCode}）")
                                 return
@@ -310,6 +316,7 @@ object DoubaoImeApi {
                             webSocket.send(frame.toByteString())
                         }
                         "SessionStarted" -> {
+                            android.util.Log.i("DoubaoIme", "SessionStarted code=" + resp.statusCode + " queued=" + queued.size)
                             if (resp.statusCode != 0L && resp.statusCode != DoubaoImeProto.STATUS_OK) {
                                 end(null, "Session 失败：${resp.statusMessage}（${resp.statusCode}）")
                                 return
@@ -326,10 +333,12 @@ object DoubaoImeApi {
                             queued.clear()
                         }
                         "SessionFinished" -> {
+                            android.util.Log.i("DoubaoIme", "SessionFinished")
                             if (resp.resultJson.isNotEmpty()) handleResult(resp.resultJson)
                             end(finalCandidate ?: latestTranscript.ifEmpty { null }, null)
                         }
                         "TaskFailed", "SessionFailed" -> {
+                            android.util.Log.w("DoubaoIme", resp.messageType + " " + resp.statusCode + " " + resp.statusMessage)
                             val msg = resp.statusMessage.ifBlank { "识别失败" }
                             end(null, "$msg（${resp.statusCode}）")
                         }
@@ -341,6 +350,7 @@ object DoubaoImeApi {
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                android.util.Log.w("DoubaoIme", "ws failure: " + t.message, t)
                 synchronized(lock) { connecting = false }
                 end(null, "连接断开：${t.message ?: t.javaClass.simpleName}")
             }

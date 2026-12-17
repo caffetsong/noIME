@@ -73,11 +73,13 @@ class DoubaoImeAsrBackend(
             ?: Result.failure(IllegalStateException("在线语音未开始"))
         result.mapCatching { if (it.isBlank()) throw IllegalStateException("没识别出文字") else it }
             .onSuccess {
+                android.util.Log.i("DoubaoIme", "backend stop ok len=" + it.length)
                 keepsPunctuation = true
                 onResult?.invoke(it)
                 onState?.invoke(RecognitionState.IDLE)
             }
             .onFailure { error ->
+                android.util.Log.w("DoubaoIme", "backend stop failed: " + error.message)
                 val localText = recognizeLocally(pcm)
                 val preview = session?.latestTranscript.orEmpty()
                 if (localText != null || preview.isNotBlank()) {
