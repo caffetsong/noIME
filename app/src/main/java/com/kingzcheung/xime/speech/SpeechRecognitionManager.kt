@@ -481,6 +481,11 @@ class SpeechRecognitionManager(
     private fun createOnlineAsrBackend(): AsrBackend? {
         // 1.15.40～1.15.50 装过「在线语音」插件的人：设置搬回内置（只搬一次）。
         OnlineSpeechApi.migrateFromPlugin(context)
+        // 内置「豆包输入法（在线）」路线：凭证自动获取，不需要账号。
+        if (SettingsPreferences.getSttOnlinePluginId(context) == DoubaoImeApi.BUILTIN_ID) {
+            return DoubaoImeAsrBackend(context, localFallback = { AsrBackendFactory.create(context) },
+                onNotice = { message -> mainHandler.post { noticeCallback?.invoke(message) } })
+        }
         if (OnlineSpeechApi.isSelected(context) && OnlineSpeechApi.isConfigured(context)) {
             return OnlineApiAsrBackend(context, localFallback = { AsrBackendFactory.create(context) },
                 onNotice = { message -> mainHandler.post { noticeCallback?.invoke(message) } })

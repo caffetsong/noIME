@@ -458,12 +458,17 @@ internal fun OnlineSpeechApiSection(onUseLocalChanged: (Boolean) -> Unit = {}) {
         }
     }
     var route by remember(tick) {
-        mutableStateOf(SettingsPreferences.getSttOnlinePluginId(context).takeIf { id -> routes.any { it.id == id } }
-            ?: api.BUILTIN_ID)
+        val saved = SettingsPreferences.getSttOnlinePluginId(context)
+        mutableStateOf(
+            saved.takeIf { id ->
+                id == com.kingzcheung.xime.speech.DoubaoImeApi.BUILTIN_ID || routes.any { it.id == id }
+            } ?: api.BUILTIN_ID
+        )
     }
     // 选中的插件没启用、没起来、或接口没填好，都算这一路不可用。以前查不到就落到内置接口的状态上，
     // 选了个停用的插件也显示能用，说话时其实用不上。
     fun routeReady(id: String): Boolean = if (id == api.BUILTIN_ID) configured
+        else if (id == com.kingzcheung.xime.speech.DoubaoImeApi.BUILTIN_ID) true
         else routes.firstOrNull { it.id == id && it.enabled }?.plugin
             ?.let { plugin -> runCatching { plugin.isConfigured() }.getOrDefault(false) } ?: false
     // 正在启用并加载的插件 id，以及启用失败时要留在页面上的一句话。
@@ -578,12 +583,16 @@ internal fun OnlineSpeechApiSection(onUseLocalChanged: (Boolean) -> Unit = {}) {
             Text(if (volcengine) "新版填 API Key。旧版在接口配置里填写 App ID 和 Access Token。" else "密钥保存在本机。检测连接会向所选服务发送一秒测试静音。",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        // 装了语音插件才出现：上面的内置接口和每个插件各一行，点哪行用哪一路；插件的接口在它自己的插件页里填。
-        if (routes.isNotEmpty()) {
-            SettingsItem(icon = Icons.TwoTone.GraphicEq, title = "上面填的接口",
-                subtitle = if (route == api.BUILTIN_ID) "在线语音用这一路" else "点击切换语音服务",
-                status = if (route == api.BUILTIN_ID) "正在用" else null,
-                onClick = { choose(api.BUILTIN_ID) })
+        // 路线列表：内置「上面填的接口」、内置「豆包输入法（在线）」和已装的语音插件各一行。
+        SettingsItem(icon = Icons.TwoTone.GraphicEq, title = "上面填的接口",
+            subtitle = if (route == api.BUILTIN_ID) "在线语音用这一路" else "点击切换语音服务",
+            status = if (route == api.BUILTIN_ID) "正在用" else null,
+            onClick = { choose(api.BUILTIN_ID) })
+        val doubaoImeChosen = route == com.kingzcheung.xime.speech.DoubaoImeApi.BUILTIN_ID
+        SettingsItem(icon = Icons.TwoTone.GraphicEq, title = "豆包输入法（在线）",
+            subtitle = if (doubaoImeChosen) "在线语音用这一路（免登录，自动注册设备）" else "点击切换语音服务（免登录，自动注册设备）",
+            status = if (doubaoImeChosen) "正在用" else null,
+            onClick = { choose(com.kingzcheung.xime.speech.DoubaoImeApi.BUILTIN_ID) })
             routes.forEach { row ->
                 val chosen = row.id == route && row.enabled
                 // 启用着却没实例：加载失败（脚本报错、与主应用版本不兼容）。行留着并说明，不悄悄藏掉。
@@ -610,7 +619,6 @@ internal fun OnlineSpeechApiSection(onUseLocalChanged: (Boolean) -> Unit = {}) {
                 Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             }
-        }
         if (routeReady(route)) SettingsToggleItem(icon = Icons.TwoTone.GraphicEq, title = "优先使用在线语音",
             subtitle = "在线识别失败时改用本地模型",
             checked = preferOnline, onCheckedChange = {

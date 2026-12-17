@@ -247,6 +247,7 @@ class VoiceRecognitionHandler(
             val localName = AsrBackendFactory.getLocalName()
             if (localName != null) return localName
         }
+        if (SettingsPreferences.getSttOnlinePluginId(context) == com.kingzcheung.xime.speech.DoubaoImeApi.BUILTIN_ID) return "豆包输入法在线语音"
         if (com.kingzcheung.xime.speech.OnlineSpeechApi.isSelected(context) &&
             com.kingzcheung.xime.speech.OnlineSpeechApi.isConfigured(context)) return "在线语音"
         val enabledPlugins = ExtensionManager.getEnabledAsrPlugins(context)

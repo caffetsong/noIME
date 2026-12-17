@@ -21,9 +21,11 @@ object OnlineSpeechPlugin {
     /** 能不能识别这种语言：中文都能；内置在线语音交给接口自己认；插件要声明 `languages: any`。 */
     fun supports(context: Context, language: InputLanguage): Boolean =
         language == InputLanguage.CHINESE || OnlineSpeechApi.isSelected(context) ||
+            SettingsPreferences.getSttOnlinePluginId(context) == DoubaoImeApi.BUILTIN_ID ||
             selected(context)?.second?.getCapabilities()?.anyLanguage == true
 
     /** 录完整段上传（收尾要等接口返回）：内置在线语音都是；插件看能力声明。 */
     fun isBatch(context: Context): Boolean = OnlineSpeechApi.isSelected(context) ||
+        SettingsPreferences.getSttOnlinePluginId(context) == DoubaoImeApi.BUILTIN_ID ||
         selected(context)?.second?.getCapabilities()?.isBatch == true
 }
