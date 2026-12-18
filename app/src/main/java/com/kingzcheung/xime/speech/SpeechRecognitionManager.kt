@@ -59,8 +59,7 @@ class SpeechRecognitionManager(
     @Volatile private var backend: AsrBackend? = null
     @Volatile private var backendConfiguration: String? = null
     private fun selectedBackendConfiguration(): String =
-        if (SettingsPreferences.isSttUseLocal(context)) "local:${AsrSupport.generation}"
-        else "online:${SettingsPreferences.getSttOnlinePluginId(context)}"
+        "online:${SettingsPreferences.getSttOnlinePluginId(context)}"
     @Volatile private var recordingThread: RecordingThread? = null
     // 屏蔽外放音：开麦时压低或暂停别的应用的声音，关麦恢复（本地和在线语音都从这里的录音线程取音）
     private val audioFocus by lazy { VoiceAudioFocus(context) }
@@ -127,11 +126,11 @@ class SpeechRecognitionManager(
             return
         }
         if (language == InputLanguage.UNSPECIFIED ||
-            language != InputLanguage.CHINESE && !SettingsPreferences.isSttUseLocal(context) &&
+            language != InputLanguage.CHINESE &&
             !OnlineSpeechPlugin.supports(context, language) && backendFactory == null) {
             releasePreStart()
             errorCallback?.invoke(if (language == InputLanguage.UNSPECIFIED) "当前方案未标注语言，请在「已安装的方案」里给它选语言"
-                else "当前在线语音插件不支持${language.displayName}，请改用本机多语言模型", true)
+                else "当前在线语音不支持${language.displayName}", true)
             setState(RecognitionState.ERROR)
             return
         }
@@ -240,12 +239,9 @@ class SpeechRecognitionManager(
         recordingThread!!.start()
     }
 
-    /** Re-route subsequent PCM without closing AudioRecord or discarding previous words. */
-    fun switchRecognitionLanguage(language: InputLanguage) {
-        if (released || language == InputLanguage.UNSPECIFIED || !SettingsPreferences.isSttUseLocal(context)) return
-        recognitionLanguage = language
-        recordingThread?.takeUnless { it.stopRequested }?.requestedLanguage = language
-    }
+    /** 在线语音不支持会话中途切换识别语言。 */
+    @Suppress("UNUSED_PARAMETER")
+    fun switchRecognitionLanguage(language: InputLanguage) = Unit
 
     /**
      * 延迟释放后端：给在线插件的异步最终结果留出送达窗口。窗口内新会话开始
@@ -466,16 +462,8 @@ class SpeechRecognitionManager(
 
     private fun createBackend(): AsrBackend? {
         backendFactory?.let { return it(context) }
-        // 用户开启"本地识别"时才使用离线后端，否则走在线插件
-        // 默认一律本地模型；只有选了「优先使用在线接口」（测试通过才有这个选项）才先走在线，失败时这段改用本地。
-        val useLocal = SettingsPreferences.isSttUseLocal(context)
-        return if (useLocal) {
-            // 严格音频隐私边界：本地识别与「本地识别 + 在线文本校正」在本地引擎不可用时绝不静默回退上传音频。
-            AsrBackendFactory.create(context)
-        } else {
-            // 优先在线：内置在线语音或选中的语音插件。整段上传失败时，这段录音改用本地模型并提示。
-            createOnlineAsrBackend() ?: AsrBackendFactory.create(context)
-        }
+        // 语音转文本只走在线路线（豆包输入法在线 / 内置在线接口 / 语音插件）。
+        return createOnlineAsrBackend()
     }
 
     private fun createOnlineAsrBackend(): AsrBackend? {
@@ -483,11 +471,11 @@ class SpeechRecognitionManager(
         OnlineSpeechApi.migrateFromPlugin(context)
         // 内置「豆包输入法（在线）」路线：凭证自动获取，不需要账号。
         if (SettingsPreferences.getSttOnlinePluginId(context) == DoubaoImeApi.BUILTIN_ID) {
-            return DoubaoImeAsrBackend(context, localFallback = { AsrBackendFactory.create(context) },
+            return DoubaoImeAsrBackend(context,
                 onNotice = { message -> mainHandler.post { noticeCallback?.invoke(message) } })
         }
         if (OnlineSpeechApi.isSelected(context) && OnlineSpeechApi.isConfigured(context)) {
-            return OnlineApiAsrBackend(context, localFallback = { AsrBackendFactory.create(context) },
+            return OnlineApiAsrBackend(context,
                 onNotice = { message -> mainHandler.post { noticeCallback?.invoke(message) } })
         }
         val enabledPlugins = ExtensionManager.getEnabledAsrPlugins(context)
@@ -502,7 +490,6 @@ class SpeechRecognitionManager(
         val pluginName = ExtensionManager.getAllInstalledPlugins()
             .firstOrNull { it.id == selected?.first }?.name ?: selected?.first ?: "语音识别"
         return PluginAsrBackendAdapter(pluginName, backend, plugin.getCapabilities(),
-            localFallback = { AsrBackendFactory.create(context) },
             onNotice = { message -> mainHandler.post { noticeCallback?.invoke(message) } })
     }
 
@@ -635,7 +622,7 @@ class SpeechRecognitionManager(
                     text = text.trim(),
                     language = language,
                     serverPunctuation = !partial && currentBackend.resultKeepsPunctuation,
-                    localStopFinal = !partial && finishingBackend && currentBackend.isLocalBackend,
+                    localStopFinal = false,
                 )
                 val result = if (segment.text.isEmpty()) prefix else prefix + segment
                 parts = result

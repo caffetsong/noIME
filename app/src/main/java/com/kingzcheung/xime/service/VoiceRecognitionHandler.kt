@@ -7,16 +7,10 @@ import android.util.Log
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import android.widget.Toast
-import com.kingzcheung.xime.BuildConfig
 import com.kingzcheung.xime.plugin.ExtensionManager
-import com.kingzcheung.xime.speech.AsrBackendFactory
-import com.kingzcheung.xime.speech.CorrectionGuard
 import com.kingzcheung.xime.speech.RecognitionState
 import com.kingzcheung.xime.speech.SpeechRecognitionManager
 import com.kingzcheung.xime.speech.SpeechSegment
-import com.kingzcheung.xime.speech.VoiceTextCorrectionApi
-import com.kingzcheung.xime.speech.VoiceTextCorrector
-import com.kingzcheung.xime.settings.IncognitoState
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.settings.InputLanguage
 import com.kingzcheung.xime.util.FileLogger
@@ -52,20 +46,6 @@ class VoiceRecognitionHandler(
      * 说完前不换。
      */
     private val onSessionStart: () -> Unit = {},
-    /** 在线文本校正器工厂（#919）：仅混合模式且非无痕、非离线构建时返回实例，测试可注入假实现。 */
-    private val correctorFactory: () -> VoiceTextCorrector? = {
-        VoiceTextCorrectionApi.createCorrector(context)
-    },
-    /** 在线校正等待上限（毫秒），不得超过本次收尾总超时余量。 */
-    private val correctionTimeoutMs: () -> Long = {
-        SettingsPreferences.getSttOnlineCorrectionTimeoutMs(context).toLong()
-    },
-    /** 是否为离线构建（`offline` 构建硬性禁止任何在线校正请求）。 */
-    private val isOfflineBuild: () -> Boolean = {
-        BuildConfig.BUILD_TYPE == "offline"
-    },
-    /** 单调时钟（毫秒），供收尾预算扣减与测试推进。 */
-    private val clockMs: () -> Long = { System.nanoTime() / 1_000_000L },
 ) {
     companion object {
         private const val TAG = "VoiceRecognition"
@@ -124,7 +104,7 @@ class VoiceRecognitionHandler(
     private val delayedPreStartRunnable = Runnable {
         val language = getState().voiceKeyboardLanguages.recognitionLanguage
         if (::speechRecognitionManager.isInitialized && language != InputLanguage.UNSPECIFIED &&
-            (language == InputLanguage.CHINESE || SettingsPreferences.isSttUseLocal(context) ||
+            (language == InputLanguage.CHINESE ||
                 com.kingzcheung.xime.speech.OnlineSpeechPlugin.supports(context, language))) {
             speechRecognitionManager.startPreStart()
         }
@@ -161,9 +141,7 @@ class VoiceRecognitionHandler(
         // 上一次会话若还在收尾等待中（快速再次开始），直接废弃收尾状态。那份最终结果会随新会话作废，先把已显示的字上屏，
         // 免得它留在组字区里被这一次的临时结果盖掉（2026-11-16 用户：重按会盖掉前一次）。
         if (finishing && !sessionAbandoned) commitPendingOnRelease()
-        clearCorrection()
         finishing = false
-        finishDeadlineMs = 0L
         mainHandler.removeCallbacks(finishTimeoutRunnable)
         suppressDuplicateFinal = false
         sessionAbandoned = false
@@ -186,17 +164,6 @@ class VoiceRecognitionHandler(
         textLengthBeforeVoiceInput = textBeforeVoiceInput.length
         voiceStartCursor = cursorOf(getInputConnection())
         lastKnownHostCaret = voiceStartCursor
-        sessionCorrector = if (
-            !isOfflineBuild() &&
-            !IncognitoState.active &&
-            !toolbarSession &&
-            remoteSink == null &&
-            !TerminalEditor.active
-        ) {
-            correctorFactory()
-        } else {
-            null
-        }
 
         val providerName = resolveProviderName()
         onStateChanged(getState().copy(voicePluginName = providerName))
@@ -242,11 +209,6 @@ class VoiceRecognitionHandler(
     fun isInitialized(): Boolean = ::speechRecognitionManager.isInitialized
 
     private fun resolveProviderName(): String {
-        // 用户开启"本地识别"且当前构建支持离线语音时，优先显示本地引擎名
-        if (SettingsPreferences.isSttUseLocal(context)) {
-            val localName = AsrBackendFactory.getLocalName()
-            if (localName != null) return localName
-        }
         if (SettingsPreferences.getSttOnlinePluginId(context) == com.kingzcheung.xime.speech.DoubaoImeApi.BUILTIN_ID) return "豆包输入法在线语音"
         if (com.kingzcheung.xime.speech.OnlineSpeechApi.isSelected(context) &&
             com.kingzcheung.xime.speech.OnlineSpeechApi.isConfigured(context)) return "在线语音"
@@ -324,57 +286,28 @@ class VoiceRecognitionHandler(
 
     private val finishTimeoutRunnable = Runnable { onFinishTimeout() }
 
-    private class PendingCorrection(
-        val parts: List<SpeechSegment>,
-        val original: String,
-    ) {
-        var cancel: (() -> Unit)? = null
-        var timeout: Runnable? = null
-    }
-
-    private var pendingCorrection: PendingCorrection? = null
-    private var sessionCorrector: VoiceTextCorrector? = null
-    private var finishDeadlineMs: Long = 0L
     private var lastKnownHostCaret: Int? = null
 
-    private fun clearCorrection() {
-        val pending = pendingCorrection ?: return
-        pendingCorrection = null
-        pending.timeout?.let { mainHandler.removeCallbacks(it) }
-        pending.cancel?.invoke()
-    }
-
     /** 输入法隐藏/切换输入框时调用：丢弃当前会话的未识别文本，忽略迟到的最终结果 */
-    fun abandonPendingOnManualInput() { if (finishing || pendingCorrection != null) abandonSession() }
+    fun abandonPendingOnManualInput() { if (finishing) abandonSession() }
 
     fun abandonSession() {
-        clearCorrection()
-        sessionCorrector = null
         // 隔空输入的预览不能留在手机输入框里变成正文。
         clearRemotePreview()
         sessionAbandoned = true
         toolbarText.reset()
         toolbarSentencePrefix = null
         finishing = false
-        finishDeadlineMs = 0L
         mainHandler.removeCallbacks(finishTimeoutRunnable)
         lastPartialText = ""
     }
 
-    /** 无痕状态/密码框/剪贴板搜索激活时：禁止发起新校正请求，并立即取消在途请求、回退本地定稿。 */
-    fun onIncognitoChanged(active: Boolean) {
-        if (!active) return
-        sessionCorrector = null
-        val pending = pendingCorrection ?: return
-        clearCorrection()
-        if (acceptsInputSession() && !sessionAbandoned) {
-            handleSpeechResult(pending.original, pending.parts)
-        }
-    }
+    /** 无痕状态变化回调（宿主保留调用）；在线文本校正已移除，无需处理。 */
+    fun onIncognitoChanged(active: Boolean) = Unit
 
     /**
-     * 宿主报告光标或选区变化：收尾/在线校正等待期间，若用户主动移动了光标、选中了文字或脱离了原预览组合区，
-     * 立即取消在线校正并放弃写入，绝不调用 deleteSurroundingText 误删或覆盖用户文字。
+     * 宿主报告光标或选区变化：收尾等待期间，若用户主动移动了光标、选中了文字或脱离了原预览组合区，
+     * 立即放弃写入，绝不调用 deleteSurroundingText 误删或覆盖用户文字。
      */
     fun onEditorSelectionChanged(
         oldSelStart: Int,
@@ -385,7 +318,7 @@ class VoiceRecognitionHandler(
         candidatesEnd: Int,
     ) {
         if (sessionAbandoned || toolbarSession || remoteSink != null || TerminalEditor.active) return
-        if (!finishing && pendingCorrection == null) {
+        if (!finishing) {
             if (inputSession != null && newSelStart == newSelEnd && newSelStart >= 0) {
                 lastKnownHostCaret = newSelStart
             }
@@ -416,8 +349,7 @@ class VoiceRecognitionHandler(
     }
 
     private fun cancelPendingWriteOnSelectionChange() {
-        val wasWaiting = finishing || pendingCorrection != null
-        clearCorrection()
+        val wasWaiting = finishing
         abandonSession()
         if (wasWaiting) onVoiceComplete()
     }
@@ -480,26 +412,6 @@ class VoiceRecognitionHandler(
     fun commitPendingOnRelease() {
         if (!acceptsInputSession()) return
         if (sessionAbandoned || suppressDuplicateFinal) return
-        pendingCorrection?.let { pending ->
-            clearCorrection()
-            val ic = getInputConnection()
-            if (ic != null && canSafelyCommitPreview(ic)) {
-                val cleanText = normalizeResult(pending.original, pending.parts, isFinal = true)
-                if (cleanText.isEmpty() && SettingsPreferences.isSttUseLocal(context)) {
-                    ic.setComposingText("", 1)
-                    ic.finishComposingText()
-                } else if (
-                    cleanText.isNotEmpty() &&
-                    !pending.original.trimStart().startsWith("错误:") &&
-                    !pending.original.trimStart().startsWith("错误：")
-                ) {
-                    commitFinal(ic, cleanText, if (TerminalEditor.active) "" else lastPartialText)
-                }
-            }
-            suppressDuplicateFinal = true
-            lastPartialText = ""
-            return
-        }
         remoteSink?.let { sink ->
             // 隔空输入：松手时把预览中的这一句发出去，手机输入框清掉预览。
             val partial = lastPartialText
@@ -544,7 +456,7 @@ class VoiceRecognitionHandler(
             speechRecognitionManager.stopRecognition()
             return
         }
-        if (!toolbarSession && lastPartialText.isEmpty() && sessionCorrector == null) {
+        if (!toolbarSession && lastPartialText.isEmpty()) {
             // 无已识别文本（没说话/极短语音）：无内容可等，直接结束；
             // 迟到的最终结果仍走正常提交路径（说了话就该上屏）
             speechRecognitionManager.stopRecognition()
@@ -555,9 +467,8 @@ class VoiceRecognitionHandler(
         // 收尾期间保持"正在识别..."显示：引擎 stop 过程中的 IDLE 状态由
         // handleSpeechStateChange 过滤，直到最终结果/超时才结束
         onStateChanged(getState().copy(voiceRecognitionState = RecognitionState.PROCESSING))
-        val finishBudgetMs = if (SettingsPreferences.isSttUseLocal(context) || com.kingzcheung.xime.speech.OnlineSpeechPlugin.isBatch(context))
+        val finishBudgetMs = if (com.kingzcheung.xime.speech.OnlineSpeechPlugin.isBatch(context))
             speechRecognitionManager.finishTimeoutMs + 500 else FINISH_TIMEOUT_MS
-        finishDeadlineMs = clockMs() + finishBudgetMs
         mainHandler.removeCallbacks(finishTimeoutRunnable)
         mainHandler.postDelayed(finishTimeoutRunnable, finishBudgetMs)
         speechRecognitionManager.stopRecognition()
@@ -567,13 +478,7 @@ class VoiceRecognitionHandler(
     private fun onFinishTimeout() {
         if (!acceptsInputSession()) return
         if (!finishing) return
-        pendingCorrection?.let { pending ->
-            clearCorrection()
-            handleSpeechResult(pending.original, pending.parts)
-            return
-        }
         finishing = false
-        finishDeadlineMs = 0L
         mainHandler.removeCallbacks(finishTimeoutRunnable)
         Log.d(TAG, "finish timeout: committing partial result as fallback")
         // 超时未收到最终结果：提交已收到的部分结果兜底（会话已丢弃时内部直接跳过）
@@ -586,68 +491,7 @@ class VoiceRecognitionHandler(
 
     private fun receiveFinal(text: String, parts: List<SpeechSegment>?) {
         if (!acceptsInputSession() || sessionAbandoned) return
-        if (pendingCorrection != null) return
-
-        val corrector = sessionCorrector
-        val part = parts?.singleOrNull()
-        if (
-            corrector == null ||
-            isOfflineBuild() ||
-            !finishing ||
-            part?.localStopFinal != true ||
-            text.isBlank() ||
-            text.length > VoiceTextCorrectionApi.MAX_TRANSCRIPT_CHARS ||
-            IncognitoState.active ||
-            toolbarSession ||
-            remoteSink != null ||
-            TerminalEditor.active
-        ) {
-            handleSpeechResult(text, parts)
-            return
-        }
-
-        val budgetMs = correctionTimeoutMs().coerceIn(200L, 1500L)
-        val remainingMs = if (finishDeadlineMs > 0L) (finishDeadlineMs - clockMs()).coerceAtLeast(0L) else budgetMs
-        val waitMs = minOf(budgetMs, remainingMs)
-        if (waitMs <= 0L) {
-            handleSpeechResult(text, parts)
-            return
-        }
-
-        val pending = PendingCorrection(parts, text)
-        pendingCorrection = pending
-
-        fun complete(candidate: String?) {
-            // 对象身份同时承担本次请求的 generation token，迟到回调与跨会话回调在此被严格丢弃。
-            if (pendingCorrection !== pending) return
-            if (!acceptsInputSession() || sessionAbandoned) {
-                clearCorrection()
-                return
-            }
-            val ic = getInputConnection()
-            if (ic != null && !canSafelyCommitPreview(ic)) {
-                cancelPendingWriteOnSelectionChange()
-                return
-            }
-            val corrected = candidate
-                ?.trim()
-                ?.takeUnless { IncognitoState.active || isOfflineBuild() }
-                ?.takeIf { CorrectionGuard.accept(text, it) }
-                ?: text
-            clearCorrection()
-            handleSpeechResult(corrected, listOf(part.copy(text = corrected)))
-        }
-
-        val timeout = Runnable { complete(null) }
-        pending.timeout = timeout
-        mainHandler.postDelayed(timeout, waitMs)
-        try {
-            pending.cancel = corrector.request(text, part.language) { result ->
-                mainHandler.post { complete(result) }
-            }
-        } catch (_: Exception) {
-            complete(null)
-        }
+        handleSpeechResult(text, parts)
     }
 
     private fun handleSpeechResult(text: String, parts: List<SpeechSegment>? = null) {
@@ -684,9 +528,8 @@ class VoiceRecognitionHandler(
             val piece = when {
                 error || repeated -> ""
                 cleanText.isNotEmpty() -> cleanText
-                // 在线引擎最后给空结果：发已显示的临时结果（本机上屏同样留下它）。
-                !SettingsPreferences.isSttUseLocal(context) -> lastPartialText
-                else -> ""
+                // 引擎最后给空结果：发已显示的临时结果（本机上屏同样留下它）。
+                else -> lastPartialText
             }
             if (piece.isNotBlank()) { sendRemote(sink, piece); lastToolbarFinal = piece }
             else clearRemotePreview()
@@ -704,11 +547,8 @@ class VoiceRecognitionHandler(
                 !(wasFinishing && lastPartialText.isEmpty() && cleanText == lastToolbarFinal)) {
                 getInputConnection()?.let { updateToolbarText(it, cleanText) }
                 lastToolbarFinal = cleanText
-            } else if (cleanText.isEmpty() && lastPartialText.isNotEmpty() && !SettingsPreferences.isSttUseLocal(context)) {
+            } else if (cleanText.isEmpty() && lastPartialText.isNotEmpty()) {
                 getInputConnection()?.let { updateToolbarText(it, lastPartialText) }
-            }
-            if (cleanText.isEmpty() && SettingsPreferences.isSttUseLocal(context)) {
-                getInputConnection()?.let { toolbarText.update(it, "") }
             }
             toolbarText.reset()
             toolbarSentencePrefix = null
@@ -720,9 +560,6 @@ class VoiceRecognitionHandler(
             return
         }
         val ic = getInputConnection()
-        if (ic != null && cleanText.isEmpty() && SettingsPreferences.isSttUseLocal(context)) {
-            ic.setComposingText("", 1); ic.finishComposingText()
-        }
         if (ic != null && cleanText.isNotEmpty() && !text.trimStart().startsWith("错误:") && !text.trimStart().startsWith("错误：")) {
             // 终端里临时结果没写进去（见 handlePartialResult），整句按新文字上屏。
             commitFinal(ic, cleanText, if (TerminalEditor.active) "" else lastPartialText)
@@ -819,8 +656,6 @@ class VoiceRecognitionHandler(
         val language = normalizationLanguage ?: getState().inputProfile.language
         val segments = parts ?: listOf(SpeechSegment(text, inputLanguage ?: language, false))
         val automatic = SettingsPreferences.isSttAutoPunctuation(context)
-        val local = SettingsPreferences.isSttUseLocal(context)
-        val localSentences = local && SettingsPreferences.isSttWholeSentence(context)
         val marks = voiceMarks()
         // 预览和定稿走同一条转换，说到一半出的 300 和说完的 325 是同一种写法，不会中文、数字来回跳。
         val arabicNumbers = SettingsPreferences.isSttArabicNumbers(context)
@@ -833,13 +668,11 @@ class VoiceRecognitionHandler(
                 else traditionalRules.takeIf { it.first == rules }?.second ?: traditional(rules).also { traditionalRules = rules to it }
             }) else null
         // 定稿时记一笔标点走了哪条路（不记文字本身）：下次有人说没有标点，日志里能看出是识别没出标点还是这里没留。
-        if (isFinal) FileLogger.i(TAG, "voice punctuation: auto=$automatic local=$local whole=$localSentences " +
+        if (isFinal) FileLogger.i(TAG, "voice punctuation: auto=$automatic " +
             "segments=${segments.joinToString { "${it.language.id}/server=${it.serverPunctuation}/marks=${it.text.any { c -> c in "，。？！、；,.?!;" }}" }}")
         return segments.mapIndexed { index, part ->
-            // 本地整句定稿只在中文上带模型标点。段语言是「未标注语言」时也按中文识别，标点一样留（#415）。
-            // 英文、日语照旧换成空格。
-            val keep = automatic && (part.serverPunctuation || (localSentences &&
-                (part.language == InputLanguage.CHINESE || part.language == InputLanguage.UNSPECIFIED)))
+            // 只保留服务端自带的标点；其余标点按下面的规则处理。
+            val keep = automatic && part.serverPunctuation
             normalizeVoiceText(part.text, language, keep, if (index == segments.lastIndex) marks else marks.copy(trailing = true),
                 arabicNumbers)
         }.filter(String::isNotEmpty).joinToString(" ")
@@ -895,12 +728,9 @@ class VoiceRecognitionHandler(
         if (!acceptsInputSession()) return
         // Provider errors may echo the request or recognized text; show the detail only to the user.
         FileLogger.e(TAG, "Speech recognition failed")
-        clearCorrection()
-        sessionCorrector = null
         val wasFinishing = finishing
         if (toolbarSession || remoteSink != null) commitPendingOnRelease()
         finishing = false
-        finishDeadlineMs = 0L
         mainHandler.removeCallbacks(finishTimeoutRunnable)
         lastPartialText = ""
         if (!wasFinishing) {

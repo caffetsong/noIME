@@ -155,8 +155,6 @@ object SettingsPreferences {
     const val KEY_STT_ENABLED = "stt_enabled"
     const val KEY_STT_ONLINE_PLUGIN_ID = "stt_online_plugin_id"
     const val KEY_STT_USE_LOCAL = "stt_use_local"
-    const val KEY_STT_ONLINE_CORRECTION = "stt_online_correction"
-    const val KEY_STT_ONLINE_CORRECTION_TIMEOUT_MS = "stt_online_correction_timeout_ms"
     const val KEY_STT_KEEP_ENGINE_ALIVE = "stt_keep_engine_alive"
     const val KEY_STT_REFINER_IDLE_MINUTES = "stt_refiner_idle_minutes"
     const val KEY_STT_ENGINE_IDLE_MINUTES = "stt_engine_idle_minutes"
@@ -1330,50 +1328,6 @@ object SettingsPreferences {
         getPrefs(context).edit().putString(KEY_STT_ONLINE_PLUGIN_ID, pluginId).apply()
     }
 
-    /** 语音转文本是否使用本地（离线）识别引擎。 */
-    /**
-     * 是否用本地模型识别。默认一律本地；只有在语音页选了在线语音插件并打开「优先使用在线语音」时才不是本地。
-     * 存的值为 false 但没选插件时仍算本地；选的插件被删或停用时由 SpeechRecognitionManager 退回本地模型。
-     */
-    fun isSttUseLocal(context: Context): Boolean {
-        val stored = getPrefs(context).getBoolean(KEY_STT_USE_LOCAL, getSttOnlinePluginId(context).isBlank())
-        return stored || getSttOnlinePluginId(context).isBlank()
-    }
-
-    /** 1.15.7 及以前的「使用本地模型」开关已删掉：关过它的老用户升级后改回本地（只做一次）。 */
-    fun migrateSttUseLocalOnce(context: Context) {
-        val prefs = getPrefs(context)
-        if (prefs.getBoolean("stt_use_local_reset_v1", false)) return
-        prefs.edit().putBoolean(KEY_STT_USE_LOCAL, true).putBoolean("stt_use_local_reset_v1", true).apply()
-    }
-
-    fun setSttUseLocal(context: Context, useLocal: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_STT_USE_LOCAL, useLocal).apply()
-    }
-
-    /** 混合语音（#919）：本地识别定稿后是否调用在线模型做受限文本校正。默认关闭。 */
-    fun isSttOnlineCorrection(context: Context): Boolean =
-        getPrefs(context).getBoolean(KEY_STT_ONLINE_CORRECTION, false)
-
-    fun setSttOnlineCorrection(context: Context, enabled: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_STT_ONLINE_CORRECTION, enabled).apply()
-    }
-
-    /** 在线文本校正等待预算（毫秒）：默认 600ms，可选 200 / 600 / 1000ms。 */
-    fun getSttOnlineCorrectionTimeoutMs(context: Context): Int {
-        val raw = getPrefs(context).getInt(
-            KEY_STT_ONLINE_CORRECTION_TIMEOUT_MS,
-            com.kingzcheung.xime.speech.VoiceTextCorrectionApi.DEFAULT_TIMEOUT_MS,
-        )
-        return if (raw <= 0) com.kingzcheung.xime.speech.VoiceTextCorrectionApi.DEFAULT_TIMEOUT_MS
-        else com.kingzcheung.xime.speech.VoiceTextCorrectionApi.clampTimeoutMs(raw)
-    }
-
-    fun setSttOnlineCorrectionTimeoutMs(context: Context, timeoutMs: Int) {
-        val clamped = com.kingzcheung.xime.speech.VoiceTextCorrectionApi.clampTimeoutMs(timeoutMs)
-        getPrefs(context).edit().putInt(KEY_STT_ONLINE_CORRECTION_TIMEOUT_MS, clamped).apply()
-    }
-
     /**
      * 语音结束后是否保持识别引擎常驻（不随会话结束销毁）。
      * 开启后闲置一段时间再使用无需重新加载引擎，"开始聆听"响应快。
@@ -1381,7 +1335,7 @@ object SettingsPreferences {
      * 在线插件常驻需保持 WebSocket 长连接（耗电、占用服务端资源），不提供常驻。
      */
     fun isSttKeepEngineAlive(context: Context): Boolean {
-        return isSttUseLocal(context) && getSttEngineIdleMinutes(context) == 0
+        return getSttEngineIdleMinutes(context) == 0
     }
 
     /** 旧开关：开 = 两级都永不释放；关 = 恢复原来的 1 分钟空闲释放。 */

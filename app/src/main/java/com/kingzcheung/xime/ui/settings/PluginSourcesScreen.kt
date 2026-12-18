@@ -121,14 +121,6 @@ fun PluginSourcesContent(onBack: () -> Unit) {
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Spacer(Modifier.height(10.dp))
-                        OutlinedButton(onClick = {
-                            when (val result = PluginSources.restoreDefaults(context)) {
-                                is PluginSourceUpdate.Success -> sources = result.sources
-                                is PluginSourceUpdate.Rejected ->
-                                    UiToast.makeText(context, sourceRejectText(result.reason), Toast.LENGTH_SHORT).show()
-                            }
-                        }) { Text("恢复默认订阅") }
                     }
                 }
             } else {

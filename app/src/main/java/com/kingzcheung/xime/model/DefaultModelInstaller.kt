@@ -90,15 +90,6 @@ object DefaultModelInstaller {
      * alternatives remain under the model centre's control, not a new auto-download loop. */
     internal fun requestedModelIds(context: Context): List<String> = buildList {
         add("ochwpro")
-        if (SettingsPreferences.isSttEnabled(context) && SettingsPreferences.isSttUseLocal(context)) {
-            fun dependencies(mode: String): List<String> = listOf(SpeechModelSelection.primary(mode)) +
-                if (SpeechModelSelection.hasCorrection(mode)) listOf(SpeechModelCatalog.SENSEVOICE) else emptyList()
-            val manager = AsrModelManager(context)
-            val choices = context.getSharedPreferences("asr_model", Context.MODE_PRIVATE)
-            val current = dependencies(manager.getSelectedModelId()) + com.kingzcheung.xime.settings.InputLanguage.speech
-                .filter { choices.contains("selected_model_${it.id}") }.flatMap { dependencies(manager.getSelectedModelId(it)) }
-            addAll(dependencies(DeviceDefaults.voiceModel(context)).filter { it in current })
-        }
         addAll(guideIds(context))
     }.distinct()
 
@@ -170,19 +161,6 @@ object DefaultModelInstaller {
                         if (complete && ModelManager.isModelDownloaded(app, model)) {
                             // 完成后不再自动补回，用户在模型中心删除模型也是有效选择。
                             markHandled(app, id)
-                            if (id == DeviceDefaults.voiceModel(app)) {
-                                val settings = SettingsPreferences.getPrefsPublic(app)
-                                // 只为尚未选择语音后端的新用户设置本地默认值。
-                                val editor = settings.edit()
-                                if (!settings.contains(SettingsPreferences.KEY_STT_ENABLED)) {
-                                    editor.putBoolean(SettingsPreferences.KEY_STT_ENABLED, true)
-                                }
-                                if (!settings.contains(SettingsPreferences.KEY_STT_USE_LOCAL) &&
-                                    SettingsPreferences.getSttOnlinePluginId(app).isBlank()) {
-                                    editor.putBoolean(SettingsPreferences.KEY_STT_USE_LOCAL, true)
-                                }
-                                editor.apply()
-                            }
                         }
                     }
                     if (pending.none { isPendingDefault(app, it) }) return@launch

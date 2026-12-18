@@ -81,19 +81,9 @@ internal data class StoredPluginSource(
  */
 object PluginSources {
     const val OFFICIAL_ID = "official"
-    const val PRESET_THIRD_PARTY_ID = "preset-third-party"
     const val OFFICIAL_NAME = "官方"
-    const val PRESET_THIRD_PARTY_NAME = "SSS 的插件源"
-
-    /**
-     * 预置第三方源的地址：维护者自己的魔搭仓库，目录与包都在 `plugins/` 下，取目录时拼 `plugins/index.yaml`。
-     * 从这里装出来的插件，出版方是第三方。
-     *
-     * 留空串表示尚未配置，此时源留在列表里但取不到目录，界面按「未配置」展示
-     * （见 [PluginSourceEntry.configured]）。只有一个地址，要做多线路就在这里加。
-     */
-    internal const val PRESET_THIRD_PARTY_BASE_URL =
-        "https://www.modelscope.cn/models/TensorFlow/cfime-app/resolve/master/"
+    /** 以前借 cfime 的第三方插件源（只放了豆包语音插件）。老版本种进过盘里，读的时候丢掉。 */
+    private const val LEGACY_PRESET_THIRD_PARTY_ID = "preset-third-party"
 
     internal const val PREFS_NAME = "plugin_sources"
 
@@ -173,45 +163,19 @@ object PluginSources {
     }
 
     /**
-     * 恢复默认订阅：把预置源按常量重新加回列表。
-     *
-     * 已在列表里就不动它，因此重复调用不会出现两条，也不会把用户改过的名字与地址改回去。
-     * 官方源不受影响。这个入口不会失败，返回的是恢复后的完整列表。
-     */
-    fun restoreDefaults(context: Context): PluginSourceUpdate {
-        val custom = readCustom(context)
-        val preset = presetSource()
-        if (custom.any { it.id == preset.id }) return success(context)
-        writeCustom(context, custom + preset)
-        return success(context)
-    }
-
-    private fun presetSource(): StoredPluginSource = StoredPluginSource(
-        id = PRESET_THIRD_PARTY_ID,
-        name = PRESET_THIRD_PARTY_NAME,
-        baseUrls = if (PRESET_THIRD_PARTY_BASE_URL.isBlank()) {
-            emptyList()
-        } else {
-            listOf(PRESET_THIRD_PARTY_BASE_URL)
-        },
-    )
-
-    /**
      * 读第三方源列表。
      *
-     * 首次读取（键不存在）种入预置源；键存在时一律按盘上的内容返回，即使已经被删空——
-     * 「用户删光了」是要保留的事实，每次读取都种回去会让删除按钮看起来没用。
+     * 不再种入预置源（cfime 的第三方源已删除）；键不存在就是空列表。
+     * 老版本种进盘里的那一条在读到时顺手清掉并写回。
      */
     private fun readCustom(context: Context): List<StoredPluginSource> {
         val prefs = prefs(context)
-        if (!prefs.contains(KEY_CUSTOM)) {
-            val seeded = listOf(presetSource())
-            writeCustom(prefs, seeded)
-            return seeded
-        }
         val raw = prefs.getString(KEY_CUSTOM, null).orEmpty()
         // 盘上内容坏了当空列表处理：宁可让用户重新加源，也不要让整页打不开。
-        return runCatching { json.decodeFromString<List<StoredPluginSource>>(raw) }.getOrDefault(emptyList())
+        val all = runCatching { json.decodeFromString<List<StoredPluginSource>>(raw) }.getOrDefault(emptyList())
+        val cleaned = all.filterNot { it.id == LEGACY_PRESET_THIRD_PARTY_ID }
+        if (cleaned.size != all.size) writeCustom(prefs, cleaned)
+        return cleaned
     }
 
     private fun writeCustom(context: Context, sources: List<StoredPluginSource>) =

@@ -107,14 +107,9 @@ private fun VoiceOtherAudioItem() {
 fun SpeechToTextSettingsContent(
     onBack: () -> Unit,
     onNavigateToPluginSettings: (String) -> Unit = {},
-    onNavigateToSetupGuide: () -> Unit = {},
 ) {
     val context = LocalContext.current
 
-
-    var saveTuningAudio by remember {
-        mutableStateOf(SettingsPreferences.isSttDebugRecord(context))
-    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
@@ -172,13 +167,6 @@ fun SpeechToTextSettingsContent(
                 }
             }
 
-            // 模型名（Paraformer、SenseVoice…）多数人看不懂：先给一个按手机和用法自动选好的入口。
-            SettingsSection(title = "不知道怎么选") {
-                SettingsItem(icon = Icons.TwoTone.Tune, title = "按设备推荐配置",
-                    subtitle = "回答几个问题，选好语音模型",
-                    onClick = onNavigateToSetupGuide, showArrow = true)
-            }
-
             SettingsSection(title = "语音标点") { SpeechPunctuationSettings() }
 
             SettingsSection(title = "数字") { SpeechNumberSettings() }
@@ -187,47 +175,7 @@ fun SpeechToTextSettingsContent(
 
             val scope = rememberCoroutineScope()
 
-            if (OfflineAsrSettings.isSupported()) {
-                // 不再有「使用本地模型」开关：一律先用本地模型；在线接口测试通过后才可选「优先使用在线接口」。
-                run {
-                    // 「本地识别」一组公开版里只剩一句「常驻、释放在性能与省电里设置」的提示，什么也改不了，排版还上松下紧
-                    // （用户 11-12「不明所以」）：去掉。常驻与释放照旧只在「性能与省电」设置，那页搜「语音」能找到。
-                    // 调优录音是开发者工具：只在自用测试包和调试包里显示，这组也只在那时出现。
-                    if (com.kingzcheung.xime.BuildConfig.DEV_TOOLS || com.kingzcheung.xime.BuildConfig.DEBUG) SettingsSection(title = "本地识别") {
-                        Column(Modifier.settingsSearchAnchor("保存语音调优录音").fillMaxWidth().padding(16.dp)) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = "保存语音调优录音",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Switch(
-                                    checked = saveTuningAudio,
-                                    onCheckedChange = {
-                                        saveTuningAudio = it
-                                        SettingsPreferences.setSttDebugRecord(context, it)
-                                    },
-                                )
-                            }
-                            Text(
-                                text = "录音只存在本机，用来改进断句和模型；最多留 300 段或 500 MB，不会上传。",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    // 本地模型下载与管理
-                    OfflineAsrSettings.ModelSection()
-                }
-            }
-
-            var useLocalSpeech by remember { mutableStateOf(SettingsPreferences.isSttUseLocal(context)) }
-            if (com.kingzcheung.xime.speech.VoiceTextCorrectionApi.isSupported()) {
-                OnlineTextCorrectionSection(useLocal = useLocalSpeech)
-                OnlineSpeechApiSection(onUseLocalChanged = { useLocalSpeech = it })
-            }
+            OnlineSpeechApiSection()
             Spacer(modifier = Modifier.height(8.dp))
         }
     }
@@ -239,194 +187,14 @@ private fun formatCorrectionTimeout(ms: Int): String = when (ms) {
 }
 
 /**
- * 混合语音「本地识别 + 在线文本校正」（#919）：
- * 与 [OnlineSpeechApiSection] 的音频识别地址、密钥、模型完全独立，不上传任何原始录音；
- * 密钥单独保存在 `voice_text_correction`，不进备份，离线版不显示。
- */
-@Composable
-internal fun OnlineTextCorrectionSection(
-    useLocal: Boolean = SettingsPreferences.isSttUseLocal(LocalContext.current),
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val api = com.kingzcheung.xime.speech.VoiceTextCorrectionApi
-    val saved = remember { api.config(context) }
-    var baseUrl by remember { mutableStateOf(saved.baseUrl) }
-    var apiKey by remember { mutableStateOf(saved.apiKey) }
-    var model by remember { mutableStateOf(saved.model) }
-    var enabled by remember { mutableStateOf(SettingsPreferences.isSttOnlineCorrection(context)) }
-    var timeoutMs by remember { mutableStateOf(SettingsPreferences.getSttOnlineCorrectionTimeoutMs(context)) }
-    var expanded by remember {
-        mutableStateOf(api.presets.none { it.url == saved.baseUrl && it.model == saved.model })
-    }
-    var menu by remember { mutableStateOf(false) }
-    var custom by remember { mutableStateOf(api.presets.none { it.url == saved.baseUrl }) }
-    var status by remember { mutableStateOf(api.status(context)) }
-    var testing by remember { mutableStateOf(false) }
-    var configured by remember { mutableStateOf(api.isConfigured(context)) }
-    var providerLabel by remember { mutableStateOf(api.providerLabel(context)) }
-
-    fun save() {
-        api.save(context, com.kingzcheung.xime.speech.VoiceTextCorrectionApi.Config(baseUrl, apiKey, model))
-        status = api.status(context)
-        configured = api.isConfigured(context)
-        providerLabel = api.providerLabel(context)
-        if (!configured && enabled) {
-            enabled = false
-            SettingsPreferences.setSttOnlineCorrection(context, false)
-        }
-    }
-
-    val lockReason = when {
-        !useLocal -> "已被『优先使用在线语音』锁定：仅在本地识别启用时生效"
-        !configured -> "请先在下方填写 API 密钥"
-        else -> null
-    }
-
-    SettingsSection(title = "在线文本校正") {
-        SettingsToggleItem(
-            icon = Icons.TwoTone.Tune,
-            title = "本地识别后在线校正",
-            subtitle = "本地边说边出字，松手后将识别文字发给在线模型校正同音字（服务商：$providerLabel）；不上传录音，无痕模式、密码框及超时自动用本地结果",
-            checked = enabled && useLocal && configured,
-            lockMessage = lockReason,
-            onCheckedChange = { next ->
-                if (configured && useLocal) {
-                    enabled = next
-                    SettingsPreferences.setSttOnlineCorrection(context, next)
-                }
-            },
-        )
-        SettingsChoiceRow(
-            title = "校正等待上限",
-            detail = "超过 ${formatCorrectionTimeout(timeoutMs)} 仍未返回时立即上屏本地结果，不阻塞打字",
-        ) {
-            SettingsSegmented(
-                options = api.TIMEOUT_OPTIONS_MS,
-                selected = timeoutMs,
-                label = ::formatCorrectionTimeout,
-                tag = "speech-correction-timeout",
-                enabled = useLocal,
-                onSelect = { next ->
-                    timeoutMs = next
-                    SettingsPreferences.setSttOnlineCorrectionTimeoutMs(context, next)
-                },
-            )
-        }
-        Column(
-            Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Box {
-                androidx.compose.material3.OutlinedButton(
-                    onClick = { menu = true },
-                    enabled = !testing,
-                    modifier = Modifier.testTag("speech-correction-preset"),
-                ) {
-                    Text(
-                        if (custom) "自定义接口"
-                        else api.presets.firstOrNull { it.url == baseUrl }?.name ?: "自定义接口"
-                    )
-                }
-                androidx.compose.material3.DropdownMenu(
-                    expanded = menu,
-                    onDismissRequest = { menu = false },
-                ) {
-                    api.presets.forEach { preset ->
-                        androidx.compose.material3.DropdownMenuItem(
-                            text = { Text(preset.name) },
-                            onClick = {
-                                if (baseUrl != preset.url) apiKey = ""
-                                baseUrl = preset.url
-                                model = preset.model
-                                custom = false
-                                expanded = false
-                                menu = false
-                                save()
-                            },
-                        )
-                    }
-                    androidx.compose.material3.DropdownMenuItem(
-                        text = { Text("自定义接口") },
-                        onClick = {
-                            custom = true
-                            expanded = true
-                            menu = false
-                        },
-                    )
-                }
-            }
-            TextButton(onClick = { expanded = !expanded }) {
-                Text(if (expanded) "收起校正接口配置" else "修改校正接口配置")
-            }
-            if (expanded) {
-                androidx.compose.material3.OutlinedTextField(
-                    value = baseUrl,
-                    onValueChange = { baseUrl = it; save() },
-                    label = { Text("接口地址") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("speech-correction-api-url"),
-                )
-            }
-            androidx.compose.material3.OutlinedTextField(
-                value = apiKey,
-                onValueChange = { apiKey = it; save() },
-                label = { Text("API 密钥") },
-                singleLine = true,
-                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                modifier = Modifier.fillMaxWidth().testTag("speech-correction-api-key"),
-            )
-            if (expanded) {
-                androidx.compose.material3.OutlinedTextField(
-                    value = model,
-                    onValueChange = { model = it; save() },
-                    label = { Text("校正模型") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("speech-correction-api-model"),
-                )
-            }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "状态：$status",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (status.startsWith("可用")) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f).testTag("speech-correction-api-status"),
-                )
-                androidx.compose.material3.OutlinedButton(
-                    enabled = !testing && configured,
-                    onClick = {
-                        save()
-                        testing = true
-                        status = "测试中…"
-                        scope.launch {
-                            status = withContext(Dispatchers.IO) { api.test(context) }
-                            testing = false
-                        }
-                    },
-                    modifier = Modifier.testTag("speech-correction-api-test"),
-                ) {
-                    Text("检测连接")
-                }
-            }
-            Text(
-                "密钥仅保存在本机，不随备份导出。仅发送当次识别文本与语种，不上传原始音频、输入框上下文或剪贴板；第三方接口的数据留存受所选服务商约束。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-/**
  * 内置在线语音：接口地址、密钥、模型直接填在这里，一个测试按钮和接口状态，不用装插件。
- * 密钥只存本机、不进备份。打开「优先使用在线语音」后说话先走在线，失败时这段改用本地模型。
+ * 密钥只存本机、不进备份。语音转文本只走在线路线，点选哪一路就用哪一路。
  */
 /** 语音页里的一行可选路线：插件本身的信息，加上它已加载的实例（没起来时为 null）。 */
 private data class AsrRouteRow(val id: String, val name: String, val enabled: Boolean, val plugin: AsrPlugin?)
 
 @Composable
-internal fun OnlineSpeechApiSection(onUseLocalChanged: (Boolean) -> Unit = {}) {
+internal fun OnlineSpeechApiSection() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val api = com.kingzcheung.xime.speech.OnlineSpeechApi
@@ -474,37 +242,14 @@ internal fun OnlineSpeechApiSection(onUseLocalChanged: (Boolean) -> Unit = {}) {
     // 正在启用并加载的插件 id，以及启用失败时要留在页面上的一句话。
     var enabling by remember { mutableStateOf<String?>(null) }
     var routeError by remember { mutableStateOf<String?>(null) }
-    // 内置接口：同原来的 api.isActive；选的是插件：选了它且没在用本地。
-    var preferOnline by remember(tick) {
-        mutableStateOf(if (route == api.BUILTIN_ID) api.isActive(context)
-            else !SettingsPreferences.isSttUseLocal(context) && routeReady(route))
-    }
     fun save() {
         api.save(context, com.kingzcheung.xime.speech.OnlineSpeechApi.Config(baseUrl, apiKey, model, appId, bodyTemplate, textPath))
         status = api.status(context)
         configured = api.isConfigured(context)
-        if (route == api.BUILTIN_ID && !configured && preferOnline) {
-            preferOnline = false
-            SettingsPreferences.setSttUseLocal(context, true)
-            onUseLocalChanged(true)
-        }
     }
     fun choose(id: String) {
         route = id
         SettingsPreferences.setSttOnlinePluginId(context, id)
-        // 豆包输入法在线没有要填的配置，点它就直接把在线语音打开。
-        if (id == com.kingzcheung.xime.speech.DoubaoImeApi.BUILTIN_ID) {
-            preferOnline = true
-            SettingsPreferences.setSttUseLocal(context, false)
-            onUseLocalChanged(false)
-            return
-        }
-        // 换到还没填好的那一路：先关掉优先在线，免得说话时落到别的插件上。
-        if (!routeReady(id) && preferOnline) {
-            preferOnline = false
-            SettingsPreferences.setSttUseLocal(context, true)
-            onUseLocalChanged(true)
-        }
     }
     // 点没启用的那一行：先启用再加载，起来之后直接选中它。启用和加载都在 IO 上做，设置页不跟着卡。
     fun enableAndUse(row: AsrRouteRow) {
@@ -522,12 +267,6 @@ internal fun OnlineSpeechApiSection(onUseLocalChanged: (Boolean) -> Unit = {}) {
             if (instance != null) {
                 route = row.id
                 SettingsPreferences.setSttOnlinePluginId(context, row.id)
-                // 接口还没填就先别开着「优先在线」，免得说话时落到别处；填好后开关自己会回来。
-                if (preferOnline && !runCatching { instance.isConfigured() }.getOrDefault(false)) {
-                    preferOnline = false
-                    SettingsPreferences.setSttUseLocal(context, true)
-                    onUseLocalChanged(true)
-                }
             } else {
                 // 失败不静默：页面上留一句，行本身也会变成「没加载」。
                 routeError = "「${row.name}」没有启用成功，到「插件管理」里看错误"
@@ -626,13 +365,5 @@ internal fun OnlineSpeechApiSection(onUseLocalChanged: (Boolean) -> Unit = {}) {
                 Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             }
-        if (routeReady(route)) SettingsToggleItem(icon = Icons.TwoTone.GraphicEq, title = "优先使用在线语音",
-            subtitle = "在线识别失败时改用本地模型",
-            checked = preferOnline, onCheckedChange = {
-                preferOnline = it
-                if (it) SettingsPreferences.setSttOnlinePluginId(context, route)
-                SettingsPreferences.setSttUseLocal(context, !it)
-                onUseLocalChanged(!it)
-            })
     }
 }

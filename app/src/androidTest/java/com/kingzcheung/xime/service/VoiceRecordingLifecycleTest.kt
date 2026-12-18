@@ -22,8 +22,6 @@ class VoiceRecordingLifecycleTest {
     @Test fun stopRestartAndInputChangeReleaseTheRecorder() {
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        val local = SettingsPreferences.isSttUseLocal(context)
-        SettingsPreferences.setSttUseLocal(context, true)
         lateinit var editor: EditText
         lateinit var handler: VoiceRecognitionHandler
         var state = InputUIState(inputSessionId = 1)
@@ -62,7 +60,6 @@ class VoiceRecordingLifecycleTest {
             rule.runOnUiThread { assertEquals("静音录音不应产生宿主文字", "", editor.text.toString()) }
         } finally {
             if (initialized) rule.runOnUiThread { handler.release() }
-            SettingsPreferences.setSttUseLocal(context, local)
         }
     }
 }

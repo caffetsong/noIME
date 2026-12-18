@@ -110,12 +110,12 @@ object OnlineSpeechApi {
 
     fun isConfigured(context: Context): Boolean = config(context).apiKey.isNotBlank()
 
-    /** 选了内置在线语音（「优先使用在线语音」打开时存的就是它）。 */
+    /** 选了内置在线语音（语音页在线语音路线里选了「上面填的接口」）。 */
     fun isSelected(context: Context): Boolean = SettingsPreferences.getSttOnlinePluginId(context) == BUILTIN_ID
 
-    /** 现在说话会先走内置在线语音。 */
+    /** 现在说话会走内置在线语音。 */
     fun isActive(context: Context): Boolean =
-        isSelected(context) && !SettingsPreferences.isSttUseLocal(context) && isConfigured(context)
+        isSelected(context) && isConfigured(context)
 
     fun status(context: Context): String = prefs(context)?.getString(KEY_STATUS, null)
         ?: if (isConfigured(context)) "未测试" else "未填写密钥"
@@ -397,18 +397,16 @@ object OnlineSpeechApi {
 
 /**
  * 录完一段再整段上传，说话中不出预览；火山引擎(豆包)双向流式地址边说边发、边出字。
- * 识别失败时这段录音改用本地模型识别（[localFallback]），
- * 并用 [onNotice] 在键盘上说明，不会无声无息地结束。中文、英文、日语都交给接口。
+ * 失败时保留断开前识别到的文字并说明（语音转文本不再使用本地模型）。中文、英文、日语都交给接口。
  */
 class OnlineApiAsrBackend(
     private val context: Context,
-    private val localFallback: () -> AsrBackend? = { null },
     private val onNotice: (String) -> Unit = {},
 ) : AsrBackend {
     override val name: String = "在线语音"
     override val finishTimeoutMs: Long = 30_000L
 
-    /** 接口给的文字自带标点；本地补识别的那段没有。 */
+    /** 接口给的文字自带标点。 */
     @Volatile private var keepsPunctuation = false
     override val resultKeepsPunctuation: Boolean get() = keepsPunctuation
 
@@ -445,7 +443,7 @@ class OnlineApiAsrBackend(
     override fun canContinueIn(language: InputLanguage): Boolean = language != InputLanguage.UNSPECIFIED
 
     override fun processAudioChunk(buffer: ByteArray) {
-        // 整段留一份：流式出错时这段录音还能交给本地模型。
+        // 整段留一份：没有流式会话时走整段上传接口。
         synchronized(audio) { audio.write(buffer) }
         live?.feed(buffer)
     }
@@ -458,37 +456,17 @@ class OnlineApiAsrBackend(
         (session?.let { runCatching { it.finish() } } ?: OnlineSpeechApi.transcribe(context, pcm, language))
             .onSuccess { keepsPunctuation = true; onResult?.invoke(it); onState?.invoke(RecognitionState.IDLE) }
             .onFailure { error ->
-                val localText = recognizeLocally(pcm)
                 val preview = session?.latestTranscript.orEmpty()
-                if (localText != null || preview.isNotBlank()) {
-                    keepsPunctuation = localText == null
-                    onResult?.invoke(localText ?: preview)
+                if (preview.isNotBlank()) {
+                    keepsPunctuation = true
+                    onResult?.invoke(preview)
                     onState?.invoke(RecognitionState.IDLE)
-                    onNotice(if (localText != null) "在线语音没识别出来（${error.message}），这次已改用本地模型"
-                        else "在线语音未能定稿，已保留断开前识别到的文字")
+                    onNotice("在线语音未能定稿，已保留断开前识别到的文字")
                 } else {
-                    onError?.invoke("在线语音：${error.message}；本地模型也没能识别")
+                    onError?.invoke("在线语音：${error.message}")
                     onState?.invoke(RecognitionState.ERROR)
                 }
             }
-    }
-
-    /** 返回本地整段重识别的文字；没有可用结果时保留在线预览的机会。 */
-    private fun recognizeLocally(pcm: ByteArray): String? {
-        val local = runCatching { localFallback() }.getOrNull() ?: return null
-        return try {
-            val text = StringBuilder()
-            local.setCallbacks(onResult = { text.append(it) }, onPartialResult = null,
-                onStateChange = {}, onError = {})
-            if (!local.initialize(language) || !local.start(language)) return null
-            pcm.asList().chunked(3200).forEach { local.processAudioChunk(it.toByteArray()) }
-            local.stop()
-            text.toString().takeIf { it.isNotBlank() }
-        } catch (_: Exception) {
-            null
-        } finally {
-            runCatching { local.release() }
-        }
     }
 
     override fun cancel() {

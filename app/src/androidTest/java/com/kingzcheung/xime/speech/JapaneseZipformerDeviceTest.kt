@@ -40,7 +40,6 @@ class JapaneseZipformerDeviceTest {
         // Explicit opt-in setup lets this requested model remain selected for subsequent microphone testing.
         if (InstrumentationRegistry.getArguments().getString("selectJapanese") == "true") {
             manager.setModel(model.id, InputLanguage.JAPANESE)
-            SettingsPreferences.setSttUseLocal(context, true)
             SettingsPreferences.setSttEnabled(context, true)
         }
         val selection = manager.selection(model.id, InputLanguage.JAPANESE)

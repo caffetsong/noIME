@@ -62,7 +62,6 @@ class OfflineEditionTest {
             assertTrue(SettingsPreferences.isSmartPredictionEnabled(fresh))
             assertFalse(SettingsPreferences.isSingleAssociationMode(fresh))
             assertTrue(SettingsPreferences.isSttEnabled(fresh))
-            assertTrue(SettingsPreferences.isSttUseLocal(fresh))
             // 新装是「性能与省电 → 自动」：语音常驻与否跟本机档位那一组走。
             val tier = com.kingzcheung.xime.runtime.adaptation.PerformanceTiers.classify(hardware)
             assertEquals(com.kingzcheung.xime.settings.PerformanceProfile.presets.getValue(tier).speechEngineIdleMinutes == 0,
@@ -72,14 +71,11 @@ class OfflineEditionTest {
             SettingsPreferences.setSmartPredictionEnabled(fresh, false)
             SettingsPreferences.setAssociationSingleMode(fresh, true)
             SettingsPreferences.setSttEnabled(fresh, false)
-            SettingsPreferences.setSttUseLocal(fresh, false)
             prefs.edit().putBoolean("key_glow_enabled", !glow).commit()
             DeviceDefaults.initialize(fresh)
             assertFalse(SettingsPreferences.isSmartPredictionEnabled(fresh))
             assertTrue(SettingsPreferences.isSingleAssociationMode(fresh))
             assertFalse(SettingsPreferences.isSttEnabled(fresh))
-            // 设备默认不改用户存的选择（是否真用在线还要看在线接口是否测试通过）。
-            assertFalse(prefs.getBoolean(SettingsPreferences.KEY_STT_USE_LOCAL, true))
             assertEquals(!glow, prefs.getBoolean("key_glow_enabled", glow))
             assertEquals(setOf(InputLanguage.CHINESE, InputLanguage.ENGLISH), LanguagePreferences.enabled(fresh))
             val choices = InputModes.languageChoices(listOf(SchemaInfo("rime_ice", "中文26键", "", "", "")), "rime_ice",
@@ -154,7 +150,6 @@ class OfflineEditionTest {
         assertTrue(BundledModelInstaller.modelIds.all { ModelManager.isModelReady(app, it) })
         assertTrue(SettingsPreferences.isSmartPredictionEnabled(app))
         assertTrue(SettingsPreferences.isSttEnabled(app))
-        assertTrue(SettingsPreferences.isSttUseLocal(app))
         try {
             SettingsPreferences.setSmartPredictionEnabled(app, false)
             withContext(Dispatchers.IO) { BundledModelInstaller.install(app) }

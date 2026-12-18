@@ -63,7 +63,6 @@ class OnlineSpeechApiTest {
             .putString("apiKey", "sk-test").putString("baseUrl", "https://api.siliconflow.cn/v1")
             .putString("model", "FunAudioLLM/SenseVoiceSmall").commit()
         SettingsPreferences.setSttOnlinePluginId(app, "com.kingzcheung.xime.plugin.online_asr")
-        SettingsPreferences.setSttUseLocal(app, false)
 
         OnlineSpeechApi.migrateFromPlugin(app)
 

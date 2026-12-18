@@ -770,56 +770,5 @@ class SpeechRecognitionLanguageSessionTest {
         assertFalse(observed.last { !it.first }.second.single().localStopFinal)
     }
 
-    @Test fun localModeNeverFallsBackToOnlineAudioUploadWhenLocalBackendUnavailable() {
-        val context = mock<Context>()
-        val prefs = mock<SharedPreferences>()
-        val onlinePrefs = mock<SharedPreferences>()
-        whenever(context.applicationContext).thenReturn(context)
-        whenever(context.getSharedPreferences(any(), any())).thenAnswer { inv ->
-            if (inv.getArgument<String>(0) == "online_speech_api") onlinePrefs else prefs
-        }
-        whenever(prefs.getBoolean(any(), any())).thenAnswer { it.getArgument(1) }
-        whenever(prefs.getBoolean(eq(SettingsPreferences.KEY_STT_USE_LOCAL), any())).thenReturn(true)
-        whenever(prefs.getBoolean(eq(SettingsPreferences.KEY_STT_ONLINE_CORRECTION), any())).thenReturn(true)
-        whenever(prefs.getString(eq(SettingsPreferences.KEY_STT_ONLINE_PLUGIN_ID), any())).thenReturn(OnlineSpeechApi.BUILTIN_ID)
-        // Configure OnlineSpeechApi credentials so an accidental fallback WOULD find a configured online ASR backend!
-        whenever(onlinePrefs.getBoolean(eq("plugin_migrated"), any())).thenReturn(true)
-        whenever(onlinePrefs.getString(eq("base_url"), any())).thenReturn("https://api.openai.com/v1")
-        whenever(onlinePrefs.getString(eq("api_key"), any())).thenReturn("sk-should-never-receive-audio")
-        whenever(onlinePrefs.getString(eq("model"), any())).thenReturn("whisper-1")
 
-        val queue = LinkedBlockingQueue<Runnable>()
-        val handler = mock<Handler>()
-        whenever(handler.post(any())).thenAnswer { queue.put(it.getArgument(0)); true }
-        whenever(handler.postDelayed(any(), any())).thenReturn(true)
-
-        val errors = CopyOnWriteArrayList<String>()
-        val micAllocations = AtomicInteger()
-        AsrBackendFactory.testFactoryOverride = { null }
-        try {
-            val manager = SpeechRecognitionManager(
-                context = context,
-                backendFactory = null, // Exercise real SpeechRecognitionManager.createBackend()!
-                mainHandler = handler,
-                audioRecordFactory = { micAllocations.incrementAndGet(); Microphone().record },
-            )
-            manager.setCallbacks(
-                onResult = {},
-                onPartialResult = {},
-                onStateChange = {},
-                onError = { err, _ -> errors += err },
-            )
-            manager.startRecognition(InputLanguage.CHINESE)
-            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
-            while (errors.isEmpty() && System.nanoTime() < deadline) {
-                queue.poll(20, TimeUnit.MILLISECONDS)?.run()
-            }
-            while (true) (queue.poll() ?: break).run()
-            assertEquals("Microphone must not stream audio to online ASR when local ASR fails", 0, micAllocations.get())
-            assertEquals(RecognitionState.ERROR, manager.getState())
-            assertTrue(errors.isNotEmpty())
-        } finally {
-            AsrBackendFactory.testFactoryOverride = null
-        }
-    }
 }

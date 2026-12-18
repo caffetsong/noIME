@@ -52,8 +52,5 @@ object VoiceModelResidency {
         }
     }
 
-    private fun residentNow(context: Context, language: InputLanguage): Boolean =
-        language != InputLanguage.UNSPECIFIED &&
-            SettingsPreferences.isSttEnabled(context) && SettingsPreferences.isSttUseLocal(context) &&
-            AsrSupport.dictationResident(language)
+    private fun residentNow(context: Context, language: InputLanguage): Boolean = false
 }

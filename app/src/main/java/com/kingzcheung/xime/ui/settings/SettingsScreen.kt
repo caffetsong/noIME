@@ -297,7 +297,6 @@ fun SettingsScreen(
         composable(SettingsRoutes.SpeechToText) {
             SpeechToTextSettingsContent(
                 onBack = { navController.popBackStack() },
-                onNavigateToSetupGuide = { navController.navigate(SettingsRoutes.SetupGuide) },
                 onNavigateToPluginSettings = { pluginId ->
                     navController.navigate("${SettingsRoutes.PluginSettings}/$pluginId")
                 },

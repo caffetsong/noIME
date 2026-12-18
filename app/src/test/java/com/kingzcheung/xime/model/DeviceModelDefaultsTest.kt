@@ -255,9 +255,8 @@ class DeviceModelDefaultsTest {
         SettingsPreferences.setSttOnlinePluginId(context, "online-provider")
         assertEquals(listOf("ochwpro"), DefaultModelInstaller.requestedModelIds(context))
         SettingsPreferences.setSttOnlinePluginId(context, "")
-        // 存的「不用本地」在在线接口没测试通过时不算数：语音仍用本地模型，照常下载。
-        SettingsPreferences.setSttUseLocal(context, false)
-        assertEquals(listOf("ochwpro", "sensevoice-multilingual-int8"), DefaultModelInstaller.requestedModelIds(context))
+        // 语音转文本不再使用本地模型：语音开着也不自动下载语音模型。
+        assertEquals(listOf("ochwpro"), DefaultModelInstaller.requestedModelIds(context))
     }
 
     @Test fun completedOrDeletedModelsAreNotAutomaticallyRestored() {

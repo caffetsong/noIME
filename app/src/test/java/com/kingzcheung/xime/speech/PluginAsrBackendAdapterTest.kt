@@ -70,20 +70,15 @@ class PluginAsrBackendAdapterTest {
     }
 
     @Test
-    fun `整段上传失败时这段录音改用本地模型并提示`() {
+    fun `整段上传失败时直接报错，不再改用本地模型`() {
         val sink = Sink()
-        val local = FakeLocal()
-        val adapter = PluginAsrBackendAdapter("在线语音", FakePlugin(error = "密钥不对或没有权限（401）"), batch,
-            localFallback = { local }, onNotice = { sink.notices += it })
+        val adapter = PluginAsrBackendAdapter("在线语音", FakePlugin(error = "密钥不对或没有权限（401）"), batch)
         sink.bind(adapter)
         adapter.start(InputLanguage.CHINESE)
         adapter.processAudioChunk(ByteArray(6400))
         adapter.stop()
-        assertEquals(listOf("本地结果"), sink.results)
-        assertEquals(6400, local.bytes)
-        assertFalse("本地补识别的那段没有服务端标点", adapter.resultKeepsPunctuation)
-        assertTrue(sink.errors.isEmpty())
-        assertTrue(sink.notices.single().contains("401"))
+        assertTrue(sink.results.isEmpty())
+        assertEquals(listOf("密钥不对或没有权限（401）"), sink.errors)
     }
 
     @Test
@@ -100,18 +95,16 @@ class PluginAsrBackendAdapterTest {
     }
 
     @Test
-    fun `流式插件照旧：错误直接报，不改用本地，只认中文`() {
+    fun `流式插件照旧：错误直接报，只认中文`() {
         val sink = Sink()
-        val local = FakeLocal()
         val plugin = FakePlugin(error = "断线")
-        val adapter = PluginAsrBackendAdapter("腾讯云", plugin, localFallback = { local })
+        val adapter = PluginAsrBackendAdapter("腾讯云", plugin)
         sink.bind(adapter)
         adapter.start(InputLanguage.CHINESE)
         assertEquals("", plugin.startedWith)
         adapter.processAudioChunk(ByteArray(320))
         adapter.stop()
         assertEquals(listOf("断线"), sink.errors)
-        assertEquals(0, local.bytes)
         assertFalse(adapter.resultKeepsPunctuation)
         assertTrue(runCatching { adapter.start(InputLanguage.ENGLISH) }.isFailure)
     }
