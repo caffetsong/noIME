@@ -68,8 +68,25 @@ class DoubaoImeAsrBackend(
             return
         }
         onState?.invoke(RecognitionState.PROCESSING)
-        val result = session?.let { runCatching { it.finish() } }
+        var used = session
+        var result = session?.let { runCatching { it.finish() } }
             ?: Result.failure(IllegalStateException("在线语音未开始"))
+        // 握手阶段失败（StartTask/StartSession 非成功状态码、连接被拒）：清掉 token 重取一次，整段重发再试。
+        if (result.isFailure && session?.retryableWithNewToken == true) {
+            android.util.Log.i("DoubaoIme", "handshake failed, refreshing token and retrying once: " +
+                result.exceptionOrNull()?.message)
+            DoubaoImeCreds.invalidateToken(context)
+            session.cancel()
+            val again = DoubaoImeApi.newSession(context) { text -> onPartial?.invoke(text) }
+            used = again
+            var offset = 0
+            while (offset < pcm.size) {
+                val n = minOf(3200, pcm.size - offset)
+                again.feed(pcm.copyOfRange(offset, offset + n))
+                offset += n
+            }
+            result = runCatching { again.finish() }
+        }
         result.mapCatching { if (it.isBlank()) throw IllegalStateException("没识别出文字") else it }
             .onSuccess {
                 android.util.Log.i("DoubaoIme", "backend stop ok len=" + it.length)
@@ -79,7 +96,7 @@ class DoubaoImeAsrBackend(
             }
             .onFailure { error ->
                 android.util.Log.w("DoubaoIme", "backend stop failed: " + error.message)
-                val preview = session?.latestTranscript.orEmpty()
+                val preview = used?.latestTranscript.orEmpty()
                 if (preview.isNotBlank()) {
                     keepsPunctuation = true
                     onResult?.invoke(preview)

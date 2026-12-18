@@ -59,16 +59,20 @@ object DoubaoImeApi {
         @Volatile private var deviceId = ""
         private val ended = AtomicBoolean(false)
         private val done = CountDownLatch(1)
+        /** 握手阶段（拿到 SessionStarted 之前）的失败：换一份新 token 重连一次可能就好了。 */
+        @Volatile var retryableWithNewToken: Boolean = false
+            private set
         @Volatile private var text: String? = null
         @Volatile private var failure: String? = null
         @Volatile private var finalCandidate: String? = null
         @Volatile var latestTranscript: String = ""
             private set
 
-        private fun end(result: String?, error: String?) {
+        private fun end(result: String?, error: String?, retryable: Boolean = false) {
             if (!ended.compareAndSet(false, true)) return
             text = result
             failure = error
+            if (retryable) retryableWithNewToken = true
             done.countDown()
         }
 
@@ -304,7 +308,7 @@ object DoubaoImeApi {
                         "TaskStarted" -> {
                             android.util.Log.i("DoubaoIme", "TaskStarted code=" + resp.statusCode + " " + resp.statusMessage)
                             if (resp.statusCode != 0L && resp.statusCode != DoubaoImeProto.STATUS_OK) {
-                                end(null, "Task 失败：${resp.statusMessage}（${resp.statusCode}）")
+                                end(null, "Task 失败：${resp.statusMessage}（${resp.statusCode}）", retryable = true)
                                 return
                             }
                             val frame = DoubaoImeProto.encodeRequest(
@@ -318,7 +322,7 @@ object DoubaoImeApi {
                         "SessionStarted" -> {
                             android.util.Log.i("DoubaoIme", "SessionStarted code=" + resp.statusCode + " queued=" + queued.size)
                             if (resp.statusCode != 0L && resp.statusCode != DoubaoImeProto.STATUS_OK) {
-                                end(null, "Session 失败：${resp.statusMessage}（${resp.statusCode}）")
+                                end(null, "Session 失败：${resp.statusMessage}（${resp.statusCode}）", retryable = true)
                                 return
                             }
                             sessionReady = true
@@ -340,7 +344,7 @@ object DoubaoImeApi {
                         "TaskFailed", "SessionFailed" -> {
                             android.util.Log.w("DoubaoIme", resp.messageType + " " + resp.statusCode + " " + resp.statusMessage)
                             val msg = resp.statusMessage.ifBlank { "识别失败" }
-                            end(null, "$msg（${resp.statusCode}）")
+                            end(null, "$msg（${resp.statusCode}）", retryable = !sessionReady)
                         }
                         else -> {
                             if (resp.resultJson.isNotEmpty()) handleResult(resp.resultJson)
@@ -352,7 +356,8 @@ object DoubaoImeApi {
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 android.util.Log.w("DoubaoIme", "ws failure: " + t.message, t)
                 synchronized(lock) { connecting = false }
-                end(null, "连接断开：${t.message ?: t.javaClass.simpleName}")
+                end(null, "连接断开：${t.message ?: t.javaClass.simpleName}",
+                    retryable = response != null || !sessionReady)
             }
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
@@ -360,7 +365,7 @@ object DoubaoImeApi {
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                if (!ended.get()) end(null, "连接已关闭")
+                if (!ended.get()) end(null, "连接已关闭", retryable = !sessionReady)
             }
         }
     }

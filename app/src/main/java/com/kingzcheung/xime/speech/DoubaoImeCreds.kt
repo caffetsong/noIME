@@ -40,8 +40,6 @@ object DoubaoImeCreds {
     private const val K_OPENUDID = "openudid"
     private const val K_CLIENTUDID = "clientudid"
     private const val K_TOKEN = "token"
-    private const val K_TOKEN_AT = "token_updated_at"
-    private const val TOKEN_MAX_AGE_MS = 8 * 60 * 60 * 1000L
 
     data class Creds(
         val deviceId: String,
@@ -61,7 +59,7 @@ object DoubaoImeCreds {
     private fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    /** 拿可用凭证；缺设备就注册，缺 token 或过旧就重取。会做网络请求，别在主线程调。 */
+    /** 拿可用凭证；缺设备就注册，缺 token 才取。取到后一直缓存，只有真正失败时由调用方清掉重取。 */
     @Synchronized
     fun ensure(context: Context): Creds {
         val p = prefs(context)
@@ -71,7 +69,6 @@ object DoubaoImeCreds {
         var openudid = p.getString(K_OPENUDID, "").orEmpty()
         var clientudid = p.getString(K_CLIENTUDID, "").orEmpty()
         var token = p.getString(K_TOKEN, "").orEmpty()
-        val tokenAt = p.getLong(K_TOKEN_AT, 0L)
 
         if (deviceId.isEmpty()) {
             cdid = UUID.randomUUID().toString()
@@ -86,10 +83,9 @@ object DoubaoImeCreds {
                 .putString(K_CLIENTUDID, clientudid).apply()
         }
 
-        val fresh = token.isNotEmpty() && System.currentTimeMillis() - tokenAt in 0 until TOKEN_MAX_AGE_MS
-        if (!fresh) {
+        if (token.isEmpty()) {
             token = fetchToken(deviceId, cdid.ifEmpty { UUID.randomUUID().toString() })
-            p.edit().putString(K_TOKEN, token).putLong(K_TOKEN_AT, System.currentTimeMillis()).apply()
+            p.edit().putString(K_TOKEN, token).apply()
         }
         return Creds(deviceId, installId, cdid, token)
     }
@@ -97,7 +93,7 @@ object DoubaoImeCreds {
     /** 丢弃缓存的 token，下次 [ensure] 重新取（服务端说 token 不对时用）。 */
     @Synchronized
     fun invalidateToken(context: Context) {
-        prefs(context).edit().putString(K_TOKEN, "").putLong(K_TOKEN_AT, 0L).apply()
+        prefs(context).edit().putString(K_TOKEN, "").apply()
     }
 
     private fun registerDevice(cdid: String, openudid: String, clientudid: String): Pair<String, String> {
