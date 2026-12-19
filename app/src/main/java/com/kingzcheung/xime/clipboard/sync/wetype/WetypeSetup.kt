@@ -12,13 +12,19 @@ import kotlinx.coroutines.withContext
  *    └ 在 PC 微信输入法「关联设备」出 6 位匹配码 → cmd31 提交 → 轮询 cmd38 直到配对上
  */
 object WetypeSetup {
-    /** 上报的设备名：手机真实型号（Build.MODEL）。 */
-    private fun deviceName(): String = Build.MODEL?.takeIf { it.isNotBlank() } ?: "Android"
+    data class PairedDevice(val uin: Long, val name: String, val platform: Int)
 
-    suspend fun coldStart(context: Context): Result<WetypeCredentials.Credential> = withContext(Dispatchers.IO) {
+    /** 上报的设备名：默认手机真实型号（Build.MODEL）；用户可在设置里改（仅生成新身份时生效）。 */
+    private fun defaultDeviceName(): String = Build.MODEL?.takeIf { it.isNotBlank() } ?: "Android"
+
+    suspend fun coldStart(
+        context: Context,
+        deviceName: String? = null,
+    ): Result<WetypeCredentials.Credential> = withContext(Dispatchers.IO) {
         runCatching {
             val app = context.applicationContext
-            val identity = WetypeCredentials.newIdentity(app, deviceName())
+            val name = deviceName?.trim()?.takeIf { it.isNotEmpty() } ?: defaultDeviceName()
+            val identity = WetypeCredentials.newIdentity(app, name)
             WetypeCredentials.saveIdentity(app, identity)
             try {
                 WxClient(app).register()
@@ -34,6 +40,14 @@ object WetypeSetup {
         runCatching {
             WxClient(context.applicationContext).join(code)
             Unit
+        }
+    }
+
+    /** 已配对设备列表（SDK 的 devices 命令）。 */
+    suspend fun listDevices(context: Context): Result<List<PairedDevice>> = withContext(Dispatchers.IO) {
+        runCatching {
+            WxClient(context.applicationContext).pairedDevices()
+                .map { PairedDevice(it.uin, it.device.name, it.device.platform) }
         }
     }
 }

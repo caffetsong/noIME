@@ -6,17 +6,24 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
+import java.security.SecureRandom
+import java.util.Base64
 import java.util.concurrent.TimeUnit
+import javax.crypto.Cipher
+import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
 /**
  * 按 mkdir700/wx-ime-sdk 的协议（Go 版实现）移植的微信输入法客户端：
  *  - 长期 secp128r1 设备身份 + 自注册 uin（/oauth_pubkey_v2 → /gen_uin_v2）
  *  - 6 位匹配码入组（cmd31 → 轮询 cmd38 → 组信息 cmd34）
  *  - 文本剪贴板收发（1MiB 以内；≤256KiB 内联，超过走 COS，cmd36 / cmd60）
+ *  - 图片剪贴板收发（≤16 MiB，AES-128-CTR 加密后走 COS，type=6；参考 SDK 的 ImageReference）
  *  - 只收文本；图片/其它类型只推进游标不写入剪贴板
  * 真机使用前会经由 /timestamp 对齐时钟；请求头、签名、AES-256-ECB、Kb-CompressionType=2 的 Snappy 解压都与 SDK 一致。
  */
@@ -26,6 +33,8 @@ internal class WxClient(private val context: Context) {
         val kind: String,
         val sourceName: String,
         val version: Long,
+        val image: ByteArray? = null,
+        val imageMime: String? = null,
     )
 
     private var identity: WetypeCredentials.Identity? = null
@@ -166,6 +175,12 @@ internal class WxClient(private val context: Context) {
         }
     }
 
+    /** 已配对设备（SDK 的 devices 命令：读设备组 filter=1）。 */
+    fun pairedDevices(): List<WxBoundDevice> {
+        ensureSession()
+        return group(1)?.devices ?: emptyList()
+    }
+
     private fun checkStatus(command: Int, status: Int?) {
         if (status == null) throw WxException("响应缺业务状态（cmd $command）")
         if (status != 0) throw WxException("业务失败 status=$status（cmd $command）")
@@ -242,6 +257,23 @@ internal class WxClient(private val context: Context) {
         } else {
             publish(group, 2, upload(group, bytes).toByteArray(Charsets.UTF_8))
         }
+    }
+
+    /** 发送一张图片（≤16 MiB）：AES-128-CTR 加密后走 COS，再发 type=6 的图片引用。返回服务端版本号。 */
+    fun sendImage(bytes: ByteArray): Long {
+        if (bytes.isEmpty() || bytes.size > MAX_IMAGE) throw WxException("图片需在 1B~16MiB 之间")
+        ensureSession()
+        val group = pairedGroup()
+        val key = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        val encrypted = aesCtr(key, bytes)
+        val url = upload(group, encrypted)
+        val ref = JSONObject()
+            .put("version", 1)
+            .put("path", url)
+            .put("md5", WxWire.md5Lower(bytes))
+            .put("key", Base64.getEncoder().encodeToString(key))
+            .toString()
+        return publish(group, 6, ref.toByteArray(Charsets.UTF_8))
     }
 
     private fun upload(groupId: Long, data: ByteArray): String {
@@ -323,14 +355,61 @@ internal class WxClient(private val context: Context) {
                 PollResult(text, "text", source.device.name, m.version)
             }
             6 -> {
+                val image = receiveImage(m.binaryData)
                 acknowledge(g.id, m.version, null)
-                PollResult(null, "image", source.device.name, m.version)
+                if (image != null) {
+                    PollResult(null, "image", source.device.name, m.version, image.first, image.second)
+                } else {
+                    PollResult(null, "other", source.device.name, m.version)
+                }
             }
             else -> {
                 acknowledge(g.id, m.version, null)
                 PollResult(null, "other", source.device.name, m.version)
             }
         }
+    }
+
+    /** 解析图片引用（JSON：version/path/md5/key）→ COS 下载 → AES-128-CTR 解密 → 校验 MD5。返回 (字节, mime)。 */
+    private fun receiveImage(data: ByteArray): Pair<ByteArray, String>? {
+        val ref = try {
+            JSONObject(String(data, Charsets.UTF_8))
+        } catch (e: Exception) {
+            throw WxException("图片引用不是合法 JSON")
+        }
+        if (ref.optInt("version", 0) != 1) throw WxException("图片引用版本不支持")
+        val md5 = ref.optString("md5")
+        if (md5.length != 32 || md5.any { it !in "0123456789abcdefABCDEF" }) throw WxException("图片引用 md5 不合法")
+        val path = ref.optString("path")
+        if (!WxWire.validateCos(path)) throw WxException("图片地址不合法")
+        val key = try {
+            Base64.getDecoder().decode(ref.optString("key"))
+        } catch (e: Exception) {
+            throw WxException("图片密钥不合法")
+        }
+        if (key.size != 16) throw WxException("图片密钥长度不对")
+        val encrypted = cosCall("GET", path, null, MAX_IMAGE)
+        val plain = aesCtr(key, encrypted)
+        if (plain.isEmpty() || WxWire.md5Lower(plain) != md5.lowercase()) throw WxException("图片校验失败")
+        val mime = imageMime(plain) ?: return null
+        return plain to mime
+    }
+
+    private fun aesCtr(key: ByteArray, data: ByteArray): ByteArray {
+        val cipher = Cipher.getInstance("AES/CTR/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), IvParameterSpec(key))
+        return cipher.doFinal(data)
+    }
+
+    private fun imageMime(b: ByteArray): String? {
+        if (b.size >= 8 && b[0] == 0x89.toByte() && b[1] == 0x50.toByte() && b[2] == 0x4E.toByte() && b[3] == 0x47.toByte()) return "image/png"
+        if (b.size >= 3 && b[0] == 0xFF.toByte() && b[1] == 0xD8.toByte() && b[2] == 0xFF.toByte()) return "image/jpeg"
+        if (b.size >= 6) {
+            val sig = String(b, 0, 6, Charsets.US_ASCII)
+            if (sig == "GIF87a" || sig == "GIF89a") return "image/gif"
+        }
+        if (b.size >= 12 && String(b, 0, 4, Charsets.US_ASCII) == "RIFF" && String(b, 8, 4, Charsets.US_ASCII) == "WEBP") return "image/webp"
+        return null
     }
 
     private fun acknowledge(groupId: Long, version: Long, text: String?) {
@@ -356,5 +435,6 @@ internal class WxClient(private val context: Context) {
     private companion object {
         const val MAX_TEXT = 1 shl 20
         const val INLINE_TEXT = 256 shl 10
+        const val MAX_IMAGE = 16 shl 20
     }
 }

@@ -255,6 +255,15 @@ class ClipboardManager private constructor(private val context: Context) {
                     // 一次复制了几张图（相册多选）：每张都记进图片历史，只给第一张弹提示（#174）。
                     images.capture(Uri.parse(imageSource.uri), clipData.description.timestamp, mimeOf(imageSource),
                         more = imageSources.drop(1).map { Uri.parse(it.uri) to mimeOf(it) })
+                    // 本机新复制的图片（不是从别的设备收到的）→ 发到微信输入法设备组（开启时）。
+                    imageSources.forEachIndexed { index, source ->
+                        com.kingzcheung.xime.clipboard.sync.wetype.WetypeSync.onLocalImageCopy(
+                            context,
+                            Uri.parse(source.uri),
+                            mimeOf(source),
+                            if (index == 0) clipData.description.timestamp else clipData.description.timestamp - index - 1,
+                        )
+                    }
                     return
                 }
                 images.dismissPreview()
