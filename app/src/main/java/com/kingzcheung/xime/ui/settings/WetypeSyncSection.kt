@@ -25,8 +25,8 @@ import com.kingzcheung.xime.clipboard.sync.wetype.WetypeSync
 import kotlinx.coroutines.launch
 
 /**
- * 剪贴板同步里的「微信输入法互通」：个人自用的自研客户端。
- * 新装设备零导入：冷启动生成新 uin → PC 微信输入法出 6 位匹配码 → 在这里输入匹配码入组。
+ * 剪贴板同步里的「微信输入法互通」：协议实现移植自 mkdir700/wx-ime-sdk。
+ * 新装设备零导入：生成新身份并注册新 uin → PC 微信输入法出 6 位匹配码 → 在这里输入匹配码入组。
  * 纯文本；键盘显示时每 3 秒轮询一次，收起即停。
  */
 @Composable
@@ -53,8 +53,8 @@ internal fun WetypeSyncSection() {
         )
         SettingsItem(
             icon = Icons.TwoTone.Sync,
-            title = "生成新身份（冷启动，无账号）",
-            subtitle = "不需要微信账号和官方 App：服务端生成新 uin 并握手；随后用 PC 的 6 位匹配码入组",
+            title = "生成新身份（无账号）",
+            subtitle = "本地生成新设备身份并向服务端注册新 uin（协议移植自 wx-ime-sdk）；随后用 PC 的 6 位匹配码入组",
             onClick = {
                 if (busy) return@SettingsItem
                 busy = true
@@ -74,7 +74,8 @@ internal fun WetypeSyncSection() {
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
                 Text(
-                    "uin …${c.uin.toString().takeLast(4)} · 组 ${c.groupId} · key …${c.suffix}",
+                    "uin …${c.uin.toString().takeLast(4)} · 设备 ${c.deviceName}" +
+                        if (c.groupId > 0L) " · 组 ${c.groupId}" else " · 未入组",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

@@ -1,47 +1,33 @@
 package com.kingzcheung.xime.clipboard.sync.wetype
 
 import android.content.Context
-import android.util.Base64
+import org.json.JSONObject
+import java.util.UUID
 
 /**
- * 微信输入法互通凭证：uin / 会话密钥 / dev_blob（165 字节真实设备信息）/ 旧服务端公钥 / group。
- *
- * 新设备由冷启动生成 uin + 会话密钥，再用 PC 匹配码入组；dev_blob 用内置默认值。
- * 存在应用私有目录的 SharedPreferences，不进备份、不上传。
+ * 微信输入法互通的身份状态（按 wx-ime-sdk 的格式，存在应用私有 SharedPreferences，不进备份）：
+ * 设备名、secp128r1 私钥标量、设备码、uuid、uin、服务端公钥、各设备组已消费到的剪贴板版本、group_id。
  */
 object WetypeCredentials {
     private const val PREFS = "wetype_sync"
     private const val K_ENABLED = "enabled"
-    private const val K_UIN = "uin"
-    private const val K_KEY = "key"
-    private const val K_SUFFIX = "suffix"
-    private const val K_BLOB = "dev_blob"
-    private const val K_OLD_PUB = "old_server_pub"
-    private const val K_GROUP = "group_id"
-    private const val K_DEVICE_CODE = "device_code"
-    private const val K_LAST_VERSION = "last_version"
-    private const val K_LAST_TEXT = "last_text"
+    private const val K_STATE = "sdk_identity_v1"
+    private const val FORMAT = 1
 
-    /** 文档实测的组号（用户自己的设备组）。 */
-    const val DEFAULT_GROUP_ID = 1118106L
-
-    /**
-     * 默认 dev_blob：/api_v2 的 BaseReq.f4 用的 165 字节设备信息 protobuf。
-     * 自造会被服务端拒（10043），这份是真实设备抓到的；它与 uin/key 无关、可复用，
-     * 内置后新装设备不必再导入 dev_blob.bin。
-     */
-    private const val DEFAULT_DEV_BLOB_B64 = "ChcKA3ZpZBIQODg0ODExMzY3NjE5NTU0MgoWCgdhcHBfdmVyEgs0LjAuMi42MDQwMQoNCghwbGF0Zm9ybRIBMQoxCgZkZXZpY2USJ1hpYW9taTtYaWFvbWk7bmFidTsyMTA1MTE4MkM7c2RrIDMzO1BBRAoNCgljaGFubmVsaWQSAAohChBjbGllbnRfdGltZXN0YW1wEg0xNzk3MTk1OTM0MTA4"
-
-    data class Credential(
-        val uin: Long,
-        val key: String,
-        val suffix: String,
-        val devBlob: ByteArray,
-        val oldServerPub: String,
-        val groupId: Long,
-        val deviceCode: String = WetapHandshake.DEFAULT_DEVICE_CODE,
+    data class Identity(
+        val deviceName: String,
+        val privateHex: String,
+        val deviceCode: String,
+        val uuid: String,
+        val uin: Long = 0L,
+        val serverKey: String = "",
+        val consumed: Map<Long, Long> = emptyMap(),
+        val groupId: Long = 0L,
         val lastText: String = "",
     )
+
+    /** 设置页展示用：有 uin 才算有身份。 */
+    data class Credential(val uin: Long, val groupId: Long, val deviceName: String)
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -52,82 +38,75 @@ object WetypeCredentials {
         prefs(context).edit().putBoolean(K_ENABLED, on).apply()
     }
 
-    fun load(context: Context): Credential? {
-        val p = prefs(context)
-        val uin = p.getLong(K_UIN, 0L)
-        val key = p.getString(K_KEY, "").orEmpty()
-        if (uin <= 0L || key.length != 32) return null
-        val blob = storedBlob(p) ?: defaultDevBlob()
-        return Credential(
-            uin = uin,
-            key = key,
-            suffix = p.getString(K_SUFFIX, "").orEmpty().ifEmpty { key.takeLast(4) },
-            devBlob = blob,
-            oldServerPub = p.getString(K_OLD_PUB, "").orEmpty()
-                .ifEmpty { WetapHandshake.DEFAULT_OLD_SERVER_PUB },
-            groupId = p.getLong(K_GROUP, DEFAULT_GROUP_ID).takeIf { it > 0 } ?: DEFAULT_GROUP_ID,
-            deviceCode = p.getString(K_DEVICE_CODE, "").orEmpty()
-                .ifEmpty { WetapHandshake.DEFAULT_DEVICE_CODE },
-            lastText = p.getString(K_LAST_TEXT, "").orEmpty(),
+    fun newIdentity(context: Context, deviceName: String): Identity {
+        val uuid = UUID.randomUUID().toString()
+        val name = deviceName.trim().take(128).ifBlank { "Android" }
+        return Identity(
+            deviceName = name,
+            privateHex = WxIdentity.randomPrivateHex(),
+            deviceCode = WxIdentity.deviceCode(uuid),
+            uuid = uuid,
         )
     }
 
-    /** 当前存的设备码（冷启动/握手用）；没有时返回官方默认值。 */
-    fun deviceCode(context: Context): String =
-        prefs(context).getString(K_DEVICE_CODE, "").orEmpty().ifEmpty { WetapHandshake.DEFAULT_DEVICE_CODE }
-
-    /** 当前存的 group id。 */
-    fun groupId(context: Context): Long =
-        prefs(context).getLong(K_GROUP, DEFAULT_GROUP_ID).takeIf { it > 0 } ?: DEFAULT_GROUP_ID
-
-    /** 当前存的 dev_blob（165 字节）；没有时 null（冷启动需要它才能走 /api_v2）。 */
-    fun devBlob(context: Context): ByteArray? {
-        return storedBlob(prefs(context)) ?: defaultDevBlob()
+    fun identity(context: Context): Identity? {
+        val raw = prefs(context).getString(K_STATE, "").orEmpty()
+        if (raw.isEmpty()) return null
+        return runCatching {
+            val o = JSONObject(raw)
+            if (o.optInt("format", 0) != FORMAT) return null
+            val consumed = mutableMapOf<Long, Long>()
+            o.optJSONObject("consumed")?.let { c ->
+                val keys = c.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val g = k.toLongOrNull() ?: continue
+                    consumed[g] = c.optLong(k)
+                }
+            }
+            Identity(
+                deviceName = o.getString("device_name"),
+                privateHex = o.getString("private_hex"),
+                deviceCode = o.getString("device_code"),
+                uuid = o.getString("uuid"),
+                uin = o.optLong("uin", 0L),
+                serverKey = o.optString("server_key", ""),
+                consumed = consumed,
+                groupId = o.optLong("group_id", 0L),
+                lastText = o.optString("last_text", ""),
+            )
+        }.getOrNull()
     }
 
-    private fun storedBlob(p: android.content.SharedPreferences): ByteArray? {
-        val encoded = p.getString(K_BLOB, "").orEmpty()
-        if (encoded.isEmpty()) return null
-        return runCatching { Base64.decode(encoded, Base64.NO_WRAP) }.getOrNull()?.takeIf { it.isNotEmpty() }
+    fun saveIdentity(context: Context, identity: Identity) {
+        val consumed = JSONObject()
+        identity.consumed.forEach { (group, version) -> consumed.put(group.toString(), version) }
+        val o = JSONObject()
+            .put("format", FORMAT)
+            .put("device_name", identity.deviceName)
+            .put("private_hex", identity.privateHex)
+            .put("device_code", identity.deviceCode)
+            .put("uuid", identity.uuid)
+            .put("uin", identity.uin)
+            .put("server_key", identity.serverKey)
+            .put("consumed", consumed)
+            .put("group_id", identity.groupId)
+            .put("last_text", identity.lastText)
+        prefs(context).edit().putString(K_STATE, o.toString()).apply()
     }
 
-    private fun defaultDevBlob(): ByteArray = Base64.decode(DEFAULT_DEV_BLOB_B64, Base64.NO_WRAP)
+    fun load(context: Context): Credential? =
+        identity(context)?.takeIf { it.uin > 0L }?.let { Credential(it.uin, it.groupId, it.deviceName) }
 
-    /** 存会话密钥（导入的 key、冷启动新身份或重新握手得到的）。 */
-    fun saveSession(
-        context: Context,
-        uin: Long,
-        key: String,
-        serverPub: String,
-        groupId: Long,
-        deviceCode: String = "",
-    ) {
-        val editor = prefs(context).edit()
-            .putLong(K_UIN, uin)
-            .putString(K_KEY, key)
-            .putString(K_SUFFIX, key.takeLast(4))
-            .putString(K_OLD_PUB, serverPub)
-            .putLong(K_GROUP, groupId)
-            .putString(K_LAST_TEXT, "")
-        if (deviceCode.isNotEmpty()) editor.putString(K_DEVICE_CODE, deviceCode)
-        editor.apply()
-    }
-
-    /** 新握手拿到的服务端公钥（下次握手用它当 f2）。 */
-    fun saveServerPub(context: Context, serverPub: String) {
-        prefs(context).edit().putString(K_OLD_PUB, serverPub).apply()
-    }
-
-    /** 记下最新的剪贴板版本与文本，避免同一版本反复写入。 */
-    fun markSeen(context: Context, text: String) {
-        prefs(context).edit().putString(K_LAST_TEXT, text).apply()
-    }
+    fun groupId(context: Context): Long = identity(context)?.groupId ?: 0L
 
     fun clear(context: Context) {
-        val p = prefs(context)
-        p.edit()
-            .remove(K_UIN).remove(K_KEY).remove(K_SUFFIX).remove(K_BLOB)
-            .remove(K_LAST_VERSION).remove(K_LAST_TEXT)
+        // 旧版（自研握手）留下的 uin/key/dev_blob 等字段一并清掉。
+        prefs(context).edit()
+            .remove(K_STATE)
+            .remove("uin").remove("key").remove("suffix").remove("dev_blob")
+            .remove("old_server_pub").remove("group_id").remove("device_code")
+            .remove("last_version").remove("last_text")
             .apply()
     }
 }
