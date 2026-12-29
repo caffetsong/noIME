@@ -11,7 +11,6 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.kingzcheung.xime.BuildConfig
-import com.kingzcheung.xime.model.DownloadMirrors
 import com.kingzcheung.xime.util.FileLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -138,7 +137,7 @@ object AppUpdater {
         job = scope.launch {
             if (manual) _state.value = AppUpdateState.Checking
             try {
-                val latest = fetchLatest(DownloadMirrors.prefersDomestic(app))
+                val latest = fetchLatest()
                 prefs(app).edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
                 _state.value = when {
                     latest != null && AppUpdateCatalog.isNewer(latest.version, BuildConfig.VERSION_NAME) -> AppUpdateState.Available(latest)
@@ -154,41 +153,14 @@ object AppUpdater {
         }
     }
 
-    /**
-     * 国内先查魔搭，海外先查 GitHub；一边连不上、被限流、没有内容，或者给的不比装着的新（魔搭同步晚了，A81），
-     * 就再查另一边，取版本大的。两边都失败才算失败。
-     */
-    private fun fetchLatest(domestic: Boolean): AppRelease? {
-        var firstError: Exception? = null
-        var best: Pair<AppRelease, Boolean>? = null
-        for (fromModelScope in if (domestic) listOf(true, false) else listOf(false, true)) {
-            if (!AppUpdateCatalog.needsOtherSource(best?.first, BuildConfig.VERSION_NAME)) break
-            try {
-                val latest = fetchFrom(fromModelScope) ?: continue
-                best = AppUpdateCatalog.newerOf(best, latest to fromModelScope)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                FileLogger.w(TAG, "${if (fromModelScope) "魔搭" else "GitHub"} 查不到更新：${e.message}")
-                if (firstError == null) firstError = e
-            }
-        }
-        best?.let { (latest, fromModelScope) ->
-            // 作者的设备装的就是公开包（11-24）：自用版也照公开版下载安装，不另走一条路。
-            return AppUpdateCatalog.withMirror(latest, fromModelScope)
-        }
-        firstError?.let { throw it }
-        return null
-    }
-
-    private fun fetchFrom(fromModelScope: Boolean): AppRelease? {
-        val builder = Request.Builder().header("User-Agent", "CyIME/${BuildConfig.VERSION_NAME}")
-        if (fromModelScope) builder.url(AppUpdateCatalog.MODELSCOPE_RELEASES)
-        else builder.url(AppUpdateCatalog.RELEASES_API)
+    /** 检查更新只查本 fork 的 GitHub 仓库（caffetsong/noIME）发布。 */
+    private fun fetchLatest(): AppRelease? {
+        val builder = Request.Builder().header("User-Agent", "NoIME/${BuildConfig.VERSION_NAME}")
+            .url(AppUpdateCatalog.RELEASES_API)
             .header("Accept", "application/vnd.github+json")
             .header("X-GitHub-Api-Version", "2022-11-28")
         client.newCall(builder.build()).execute().use { response ->
-            if (!fromModelScope && (response.code == 403 || response.code == 429)) throw IOException("rate-limited")
+            if (response.code == 403 || response.code == 429) throw IOException("rate-limited")
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
             return AppUpdateCatalog.latest(response.body.string(), BuildConfig.BUNDLED_MODELS, Build.SUPPORTED_ABIS.toList(),
                 current = BuildConfig.VERSION_NAME)
