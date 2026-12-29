@@ -8,7 +8,6 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.util.UUID
@@ -19,15 +18,21 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * 豆包输入法在线语音（frontier-audio-ime-ws，独立于语音插件「豆包语音」）。
  *
- * 流程：StartTask → StartSession(audio_info format=raw 16k mono) → TaskRequest×N（20ms 的 PCM 640B）→
- * 末帧静音 + finish_audio → FinishSession → SessionFinished。文本在响应 ResultJSON 的 results[].text（累计全文）。
- * 凭证由 [DoubaoImeCreds] 自动注册设备并取 token，不走账号、不依赖官方 App。
+ * 流程：StartTask → StartSession(audio_info format=speech_pcm 16k mono) → TaskRequest×N（20ms 的 PCM 640B）→
+ * 末帧静音 + finish_audio → FinishSession → SessionFinished。
+ * 多段/修订结果由 [DoubaoImeResultMerger] 合并；凭证由 [DoubaoImeCreds] 自动注册设备并取 token，
+ * 不走账号、不依赖官方 App。
  */
 object DoubaoImeApi {
     const val BUILTIN_ID = "builtin:doubao_ime"
     private const val SAMPLE_RATE = 16000
     private const val FRAME_MS = 20
     private const val FRAME_BYTES = SAMPLE_RATE * 2 * FRAME_MS / 1000
+
+    /** 社区实测：这些会话拒绝码换成新 token / 新设备后重试有意义；配额 40200011 不在此列。 */
+    private val RETRYABLE_CODES = setOf(40100000L, 40100004L, 50000104L, 50700000L)
+
+    internal fun isRetryableStatus(code: Long): Boolean = code in RETRYABLE_CODES
 
     private val client: OkHttpClient by lazy { OkHttpClient.Builder().build() }
 
@@ -59,20 +64,24 @@ object DoubaoImeApi {
         @Volatile private var deviceId = ""
         private val ended = AtomicBoolean(false)
         private val done = CountDownLatch(1)
-        /** 握手阶段（拿到 SessionStarted 之前）的失败：换一份新 token 重连一次可能就好了。 */
+        /** 会话被服务端明确拒绝（可换新 token 重试）。网络断开等瞬时失败也置这个标记。 */
         @Volatile var retryableWithNewToken: Boolean = false
+            private set
+        /** 服务端拒绝（不是纯网络问题）：换 token 仍被拒时，可重新注册设备再试一次。 */
+        @Volatile var retryableWithNewDevice: Boolean = false
             private set
         @Volatile private var text: String? = null
         @Volatile private var failure: String? = null
-        @Volatile private var finalCandidate: String? = null
+        private val merger = DoubaoImeResultMerger()
         @Volatile var latestTranscript: String = ""
             private set
 
-        private fun end(result: String?, error: String?, retryable: Boolean = false) {
+        private fun end(result: String?, error: String?, retryable: Boolean = false, newDevice: Boolean = false) {
             if (!ended.compareAndSet(false, true)) return
             text = result
             failure = error
             if (retryable) retryableWithNewToken = true
+            if (newDevice) retryableWithNewDevice = true
             done.countDown()
         }
 
@@ -202,43 +211,16 @@ object DoubaoImeApi {
         }
 
         private fun handleResult(json: String) {
-            val root = try {
-                JSONObject(json)
-            } catch (e: Exception) {
-                return
-            }
-            if (root.optJSONObject("extra")?.optBoolean("vad_start", false) == true) return
-            val results = root.optJSONArray("results") ?: return
-            var best: JSONObject? = null
-            var bestStart = 0.0
-            var bestEnd = 0.0
-            var bestIndex = 0
-            for (i in 0 until results.length()) {
-                val item = results.optJSONObject(i) ?: continue
-                val t = item.optString("text")
-                if (t.isEmpty()) continue
-                val st = item.optDouble("start_time", 0.0)
-                val en = item.optDouble("end_time", 0.0)
-                val idx = item.optInt("index", 0)
-                if (best == null || st > bestStart ||
-                    (st == bestStart && (en > bestEnd || (en == bestEnd && idx >= bestIndex)))
-                ) {
-                    best = item
-                    bestStart = st
-                    bestEnd = en
-                    bestIndex = idx
-                }
-            }
-            val item = best ?: return
-            val t = item.optString("text")
-            if (t.isEmpty()) return
-            android.util.Log.i("DoubaoIme", "result len=" + t.length + " interim=" + item.optBoolean("is_interim", true))
-            latestTranscript = t
-            onPartial(t)
-            if (!item.optBoolean("is_interim", true)) finalCandidate = t
+            val merged = merger.accept(json)
+            if (merged.isEmpty() || merged == latestTranscript) return
+            android.util.Log.i("DoubaoIme", "result len=" + merged.length)
+            latestTranscript = merged
+            onPartial(merged)
         }
 
         private fun startSessionPayload(): String {
+            // 社区 A/B 实测：服务端只真正读取 enable_speech_rejection，其余开关（标点、两遍/三遍、app_name 等）
+            // 均被忽略；这里仍按官方 1.5.10 抓包发送最小必要集合，不再带空的 context。
             val extra = JSONObject().apply {
                 put("app_name", "com.android.chrome")
                 put("cell_compress_rate", 8)
@@ -246,20 +228,13 @@ object DoubaoImeApi {
                 put("enable_asr_threepass", true)
                 put("enable_asr_twopass", true)
                 put("input_mode", "tool")
-                put("strong_ddc", true)
-                put("use_twopass_retry", true)
-                put("remove_space_between_han_num", true)
-                put("remove_space_between_han_eng", true)
-                put("enable_print_chinese", false)
-                put("disable_user_words", false)
-                put("context", buildContext())
             }
             return JSONObject().apply {
                 put(
                     "audio_info",
                     JSONObject().apply {
                         put("channel", 1)
-                        put("format", "raw")
+                        put("format", "speech_pcm")
                         put("sample_rate", SAMPLE_RATE)
                     }
                 )
@@ -267,20 +242,6 @@ object DoubaoImeApi {
                 put("enable_speech_rejection", false)
                 put("extra", extra)
             }.toString()
-        }
-
-        private fun buildContext(): String {
-            val info = JSONObject().apply {
-                put("chat", JSONArray())
-                put(
-                    "ime_info",
-                    JSONObject().apply {
-                        put("app_apk_name", "com.android.chrome")
-                        put("input_type", "")
-                    }
-                )
-            }
-            return java.util.Base64.getEncoder().encodeToString(info.toString().toByteArray(Charsets.UTF_8))
         }
 
         private val listener = object : WebSocketListener() {
@@ -308,7 +269,9 @@ object DoubaoImeApi {
                         "TaskStarted" -> {
                             android.util.Log.i("DoubaoIme", "TaskStarted code=" + resp.statusCode + " " + resp.statusMessage)
                             if (resp.statusCode != 0L && resp.statusCode != DoubaoImeProto.STATUS_OK) {
-                                end(null, "Task 失败：${resp.statusMessage}（${resp.statusCode}）", retryable = true)
+                                val retry = isRetryableStatus(resp.statusCode)
+                                end(null, "Task 失败：${resp.statusMessage}（${resp.statusCode}）",
+                                    retryable = retry, newDevice = retry)
                                 return
                             }
                             val frame = DoubaoImeProto.encodeRequest(
@@ -322,7 +285,9 @@ object DoubaoImeApi {
                         "SessionStarted" -> {
                             android.util.Log.i("DoubaoIme", "SessionStarted code=" + resp.statusCode + " queued=" + queued.size)
                             if (resp.statusCode != 0L && resp.statusCode != DoubaoImeProto.STATUS_OK) {
-                                end(null, "Session 失败：${resp.statusMessage}（${resp.statusCode}）", retryable = true)
+                                val retry = isRetryableStatus(resp.statusCode)
+                                end(null, "Session 失败：${resp.statusMessage}（${resp.statusCode}）",
+                                    retryable = retry, newDevice = retry)
                                 return
                             }
                             sessionReady = true
@@ -339,12 +304,13 @@ object DoubaoImeApi {
                         "SessionFinished" -> {
                             android.util.Log.i("DoubaoIme", "SessionFinished")
                             if (resp.resultJson.isNotEmpty()) handleResult(resp.resultJson)
-                            end(finalCandidate ?: latestTranscript.ifEmpty { null }, null)
+                            end(merger.displayText().trim().ifEmpty { null }, null)
                         }
                         "TaskFailed", "SessionFailed" -> {
                             android.util.Log.w("DoubaoIme", resp.messageType + " " + resp.statusCode + " " + resp.statusMessage)
                             val msg = resp.statusMessage.ifBlank { "识别失败" }
-                            end(null, "$msg（${resp.statusCode}）", retryable = !sessionReady)
+                            val retry = !sessionReady && isRetryableStatus(resp.statusCode)
+                            end(null, "$msg（${resp.statusCode}）", retryable = retry, newDevice = retry)
                         }
                         else -> {
                             if (resp.resultJson.isNotEmpty()) handleResult(resp.resultJson)
@@ -356,8 +322,9 @@ object DoubaoImeApi {
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 android.util.Log.w("DoubaoIme", "ws failure: " + t.message, t)
                 synchronized(lock) { connecting = false }
+                val authRejected = response?.code == 400 || response?.code == 401 || response?.code == 403
                 end(null, "连接断开：${t.message ?: t.javaClass.simpleName}",
-                    retryable = response != null || !sessionReady)
+                    retryable = response != null || !sessionReady, newDevice = authRejected)
             }
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {

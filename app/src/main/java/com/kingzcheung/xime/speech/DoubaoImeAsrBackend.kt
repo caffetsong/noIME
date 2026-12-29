@@ -6,8 +6,9 @@ import java.io.ByteArrayOutputStream
 
 /**
  * 豆包输入法在线语音的后端（内置路线，非插件）。
- * 边说边发（16k 单声道 PCM 的 raw 帧），中间结果回调 onPartialResult，停止后等 SessionFinished 定稿。
- * 失败时保留断开前识别到的中间文本，没有中间文本就报错（语音转文本不再使用本地模型）。
+ * 边说边发（16k 单声道 PCM，speech_pcm 帧），中间结果回调 onPartialResult，停止后等 SessionFinished 定稿。
+ * 握手阶段被服务端拒绝时：先清 token 重取重试一次；新 token 仍被拒则重新注册设备再试一次。
+ * 最终失败时保留断开前识别到的文本，没有文本就报错（语音转文本不再使用本地模型）。
  */
 class DoubaoImeAsrBackend(
     private val context: Context,
@@ -71,21 +72,27 @@ class DoubaoImeAsrBackend(
         var used = session
         var result = session?.let { runCatching { it.finish() } }
             ?: Result.failure(IllegalStateException("在线语音未开始"))
-        // 握手阶段失败（StartTask/StartSession 非成功状态码、连接被拒）：清掉 token 重取一次，整段重发再试。
+        // 握手阶段被拒（可重试错误码 / 连接中断）：清掉 token 重取一次，整段重发再试。
         if (result.isFailure && session?.retryableWithNewToken == true) {
             android.util.Log.i("DoubaoIme", "handshake failed, refreshing token and retrying once: " +
                 result.exceptionOrNull()?.message)
+            used?.cancel()
             DoubaoImeCreds.invalidateToken(context)
-            session.cancel()
-            val again = DoubaoImeApi.newSession(context) { text -> onPartial?.invoke(text) }
-            used = again
-            var offset = 0
-            while (offset < pcm.size) {
-                val n = minOf(3200, pcm.size - offset)
-                again.feed(pcm.copyOfRange(offset, offset + n))
-                offset += n
+            val retry = DoubaoImeApi.newSession(context) { text -> onPartial?.invoke(text) }
+            used = retry
+            replayPaced(retry, pcm)
+            result = runCatching { retry.finish() }
+            // 新 token 仍被服务端拒绝：重新注册一台虚拟设备，再试最后一次。
+            if (result.isFailure && retry.retryableWithNewDevice) {
+                android.util.Log.i("DoubaoIme", "still rejected, registering a new device and retrying: " +
+                    result.exceptionOrNull()?.message)
+                used?.cancel()
+                DoubaoImeCreds.resetDevice(context)
+                val fresh = DoubaoImeApi.newSession(context) { text -> onPartial?.invoke(text) }
+                used = fresh
+                replayPaced(fresh, pcm)
+                result = runCatching { fresh.finish() }
             }
-            result = runCatching { again.finish() }
         }
         result.mapCatching { if (it.isBlank()) throw IllegalStateException("没识别出文字") else it }
             .onSuccess {
@@ -107,6 +114,17 @@ class DoubaoImeAsrBackend(
                     onState?.invoke(RecognitionState.ERROR)
                 }
             }
+    }
+
+    /** 重试时整段 PCM 重发：按约 4 倍实时速度分块发送（100ms 音频 / 25ms 间隔），避免瞬时倾倒长音频被网关断开。 */
+    private fun replayPaced(session: DoubaoImeApi.LiveSession, pcm: ByteArray) {
+        var offset = 0
+        while (offset < pcm.size) {
+            val n = minOf(3200, pcm.size - offset)
+            session.feed(pcm.copyOfRange(offset, offset + n))
+            offset += n
+            if (offset < pcm.size) runCatching { Thread.sleep(25) }
+        }
     }
 
     override fun cancel() {

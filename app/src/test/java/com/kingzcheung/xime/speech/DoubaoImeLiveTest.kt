@@ -37,6 +37,39 @@ class DoubaoImeLiveTest {
         assertTrue("no text: '$text'", text.contains("今天") || text.contains("语音"))
     }
 
+    /** 两段带停顿的语音：验证多段结果合并（speech_pcm + 结果合并器端到端）。 */
+    @Test
+    fun liveSessionMergesTwoSegments() {
+        val credsFile = File(System.getenv("DOUBAO_CREDS_FILE") ?: "E:/kaifa/wetype/out/doubao/doubao_creds.json")
+        val wav1 = File(System.getenv("DOUBAO_TEST_WAV") ?: "E:/kaifa/wetype/out/tts_test.wav")
+        val wav2 = File(System.getenv("DOUBAO_TEST_WAV2") ?: "E:/kaifa/wetype/out/tts_test2.wav")
+        assumeTrue("缺少凭证或测试音频，跳过", credsFile.exists() && wav1.exists() && wav2.exists())
+        val json = credsFile.readText()
+        fun field(name: String) = Regex("\"$name\"\\s*:\\s*\"?([^\",}]+)").find(json)?.groupValues?.get(1)?.trim() ?: ""
+        val creds = DoubaoImeCreds.Creds(field("device_id"), field("install_id"), field("cdid"), field("token"))
+        val pcm1 = wavPcm(wav1.readBytes())
+        val pcm2 = wavPcm(wav2.readBytes())
+        // 两段之间留 0.6 秒静音，让服务端切成两个 VAD 段。
+        val silence = ByteArray(32000)
+        val pcm = pcm1 + silence + pcm2
+        val partials = ArrayList<String>()
+        val session = DoubaoImeApi.LiveSession(
+            OkHttpClient.Builder().readTimeout(60, TimeUnit.SECONDS).build(),
+            { creds },
+        ) { partials.add(it) }
+        var from = 0
+        while (from < pcm.size) {
+            val n = minOf(3200, pcm.size - from)
+            session.feed(pcm.copyOfRange(from, from + n))
+            from += n
+            Thread.sleep(5)
+        }
+        val text = session.finish(40_000)
+        println("DOUBAO LIVE 2seg final=$text partials=${partials.size}")
+        assertTrue("missing first segment: '$text'", text.contains("今天") || text.contains("天气"))
+        assertTrue("missing second segment: '$text'", text.contains("你好") || text.contains("世界"))
+    }
+
     private fun wavPcm(wav: ByteArray): ByteArray {
         var i = 12
         while (i + 8 <= wav.size) {

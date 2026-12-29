@@ -96,6 +96,14 @@ object DoubaoImeCreds {
         prefs(context).edit().putString(K_TOKEN, "").apply()
     }
 
+    /** 丢掉当前虚拟设备与 token，下次 [ensure] 重新注册一台新设备（换 token 仍被服务端拒绝时用）。 */
+    @Synchronized
+    fun resetDevice(context: Context) {
+        prefs(context).edit()
+            .remove(K_DEVICE_ID).remove(K_INSTALL_ID).remove(K_CDID)
+            .remove(K_OPENUDID).remove(K_CLIENTUDID).remove(K_TOKEN).apply()
+    }
+
     private fun registerDevice(cdid: String, openudid: String, clientudid: String): Pair<String, String> {
         val now = System.currentTimeMillis()
         val brand = Build.BRAND.orEmpty().ifBlank { "android" }
