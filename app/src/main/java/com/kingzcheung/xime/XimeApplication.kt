@@ -136,6 +136,17 @@ class XimeApplication : Application(), ImageLoaderFactory {
             if (isDebug) {
                 PluginManager.installPluginsFromAssetsForDebug("plugins")
             }
+            // 之前从 cfime 的 SSS 插件源装过「豆包语音」Lua 插件：现在由内置「豆包输入法（在线）」取代，
+            // 升级时自动卸掉它并清掉插件配置，语音页只保留内置路线。
+            runCatching {
+                val legacyId = "com.kingzcheung.xime.plugin.doubao_asr"
+                if (PluginManager.getAllInstallPlugins().any { it.id == legacyId }) {
+                    runCatching { PluginManager.unloadPlugin(legacyId) }
+                    PluginManager.installerManager.uninstallPlugin(legacyId)
+                    getSharedPreferences("plugin_cfg_$legacyId", MODE_PRIVATE).edit().clear().apply()
+                    Log.i(TAG, "Removed legacy plugin $legacyId")
+                }
+            }.onFailure { Log.w(TAG, "Failed to remove legacy Doubao ASR plugin", it) }
             
             PluginManager.loadEnabledPlugins()
             // 装着的翻译、字幕这些随包插件比安装包里的旧：直接用包里的升级。
