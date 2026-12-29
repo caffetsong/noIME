@@ -2,13 +2,104 @@
 // The menu loop below is the one EmojiLimitTranslation (candidate_pins.cc) runs over Rime's candidates.
 #include "../emoji_limit.h"
 #include <cstdio>
+#include <deque>
+#include <set>
 #include <string>
 #include <vector>
 
+using cyime::emoji_limit::ExtraKind;
+using cyime::emoji_limit::ExtraPlacement;
+using cyime::emoji_limit::IsDatetimeType;
 using cyime::emoji_limit::IsEmoji;
+using cyime::emoji_limit::IsExpandedExtraType;
+using cyime::emoji_limit::IsGreekType;
+using cyime::emoji_limit::OverflowTypeFor;
 using cyime::emoji_limit::Placement;
 
 struct Item { std::string text; bool simplified; };
+struct TypedItem { std::string text; std::string type; };
+struct OutItem { std::string text; bool expanded_only; };
+
+static ExtraKind ClassifyItem(const TypedItem& item) {
+  if (item.type == "simplified" && IsEmoji(item.text)) return ExtraKind::kEmoji;
+  if (IsDatetimeType(item.type)) return ExtraKind::kDatetime;
+  if (IsGreekType(item.type)) return ExtraKind::kGreek;
+  return ExtraKind::kNormal;
+}
+
+static std::vector<OutItem> ExtraMenu(const std::vector<TypedItem>& source, bool pinned_emoji = false) {
+  ExtraPlacement placement(pinned_emoji);
+  std::vector<OutItem> shown;
+  std::set<std::string> seen_extras;
+  std::string held_datetime, held_greek, held_emoji;
+  std::deque<OutItem> deferred;
+  size_t next = 0;
+  while (true) {
+    if (const auto due = placement.NextPrimaryDue(); due != ExtraKind::kNormal) {
+      std::string& slot = due == ExtraKind::kDatetime ? held_datetime
+                        : due == ExtraKind::kGreek ? held_greek : held_emoji;
+      shown.push_back({std::move(slot), false});
+      slot.clear();
+      placement.MarkPrimaryShown(due);
+      continue;
+    }
+    if (placement.OverflowDue() && !deferred.empty()) {
+      shown.push_back(std::move(deferred.front()));
+      deferred.pop_front();
+      continue;
+    }
+    if (next == source.size()) {
+      if (const auto end_due = placement.NextPrimaryAtEnd(); end_due != ExtraKind::kNormal) {
+        std::string& slot = end_due == ExtraKind::kDatetime ? held_datetime : held_greek;
+        shown.push_back({std::move(slot), false});
+        slot.clear();
+        placement.MarkPrimaryShown(end_due);
+        continue;
+      }
+      if (!deferred.empty()) {
+        shown.push_back(std::move(deferred.front()));
+        deferred.pop_front();
+        continue;
+      }
+      break;
+    }
+    const auto& item = source[next++];
+    const auto kind = ClassifyItem(item);
+    if ((kind == ExtraKind::kDatetime || kind == ExtraKind::kGreek) &&
+        !seen_extras.insert(item.text).second) {
+      continue;
+    }
+    switch (placement.Offer(kind)) {
+      case ExtraPlacement::Action::kShow:
+        shown.push_back({item.text, false});
+        break;
+      case ExtraPlacement::Action::kShowOverflow:
+        shown.push_back({item.text, true});
+        break;
+      case ExtraPlacement::Action::kHoldPrimary:
+        if (kind == ExtraKind::kDatetime) held_datetime = item.text;
+        else if (kind == ExtraKind::kGreek) held_greek = item.text;
+        else if (kind == ExtraKind::kEmoji) held_emoji = item.text;
+        break;
+      case ExtraPlacement::Action::kHoldOverflow:
+        deferred.push_back({item.text, true});
+        break;
+      case ExtraPlacement::Action::kDrop:
+        break;
+    }
+  }
+  return shown;
+}
+
+static std::string JoinOut(const std::vector<OutItem>& items) {
+  std::string out;
+  for (const auto& item : items) {
+    if (!out.empty()) out += " ";
+    out += item.text;
+    if (item.expanded_only) out += "[E]";
+  }
+  return out;
+}
 
 static std::vector<std::string> Menu(const std::vector<Item>& source, bool pinned_emoji = false) {
   Placement placement(pinned_emoji);
@@ -74,6 +165,82 @@ int main() {
   int emoji = 0;
   for (const auto& t : Menu(many)) emoji += IsEmoji(t);
   Expect(emoji == 1, "one emoji in a long menu");
+
+  // ExtraPlacement: shijian with both datetime and emoji on (2026-12-18 user screenshot regression).
+  // 事件 must stay 2nd; 22:12 goes 3rd; ⌚ goes 4th (never ahead of 事件); 22:12:56 is deferred & expanded-only.
+  {
+    auto out = ExtraMenu({
+        {"时间", "phrase"}, {"⌚", "simplified"}, {"22:12", "cyime_datetime"}, {"22:12:56", "cyime_datetime"},
+        {"事件", "phrase"}, {"实践", "phrase"}, {"失恋", "phrase"}, {"世间", "phrase"},
+    });
+    const auto got = JoinOut(out);
+    Expect(got == "时间 事件 22:12 ⌚ 实践 失恋 22:12:56[E] 世间", ("shijian: " + got).c_str());
+  }
+  // ExtraPlacement: riqi with 3 date formats -> 日起 stays 2nd, only 1st format in bar, other 2 expanded-only.
+  {
+    auto out = ExtraMenu({
+        {"日期", "phrase"}, {"2026-12-18", "cyime_datetime"}, {"2026年12月18日", "cyime_datetime"},
+        {"12月18日 星期五", "cyime_datetime"}, {"日起", "phrase"}, {"日企", "phrase"},
+        {"日妻", "phrase"}, {"日泣", "phrase"},
+    });
+    const auto got = JoinOut(out);
+    Expect(got == "日期 日起 2026-12-18 日企 日妻 2026年12月18日[E] 12月18日 星期五[E] 日泣",
+           ("riqi: " + got).c_str());
+  }
+  // ExtraPlacement: xingqi with 2 weekday formats -> 兴起 stays 2nd, 周五 expanded-only.
+  {
+    auto out = ExtraMenu({
+        {"星期", "phrase"}, {"星期五", "cyime_datetime"}, {"周五", "cyime_datetime"},
+        {"兴起", "phrase"}, {"星琪", "phrase"}, {"行期", "phrase"}, {"星旗", "phrase"},
+    });
+    const auto got = JoinOut(out);
+    Expect(got == "星期 兴起 星期五 星琪 行期 周五[E] 星旗", ("xingqi: " + got).c_str());
+  }
+  // ExtraPlacement: sj shortcut with duplicate datetime from both date_translator and cyime_datetime.
+  {
+    auto out = ExtraMenu({
+        {"手机", "phrase"}, {"时间", "phrase"}, {"22:12", "cyime_datetime"}, {"22:12", "cyime_datetime"},
+        {"22:12:56", "cyime_datetime"}, {"世界", "phrase"}, {"司机", "phrase"},
+        {"22:12:56", "cyime_datetime"}, {"晚上 10:12", "cyime_datetime"}, {"10:12 PM", "cyime_datetime"},
+        {"设计", "phrase"},
+    });
+    const auto got = JoinOut(out);
+    Expect(got == "手机 时间 22:12 世界 司机 22:12:56[E] 晚上 10:12[E] 10:12 PM[E] 设计",
+           ("sj: " + got).c_str());
+  }
+  // ExtraPlacement: pure shortcut (rqzh) with 0 ordinary words still emits 1st format in bar and rest expanded-only.
+  {
+    auto out = ExtraMenu({
+        {"二〇二六年十二月十八日", "cyime_datetime"},
+        {"二零二六年十二月十八日", "cyime_datetime"},
+        {"2026年12月18日", "cyime_datetime"},
+    });
+    const auto got = JoinOut(out);
+    Expect(got == "二〇二六年十二月十八日 二零二六年十二月十八日[E] 2026年12月18日[E]",
+           ("rqzh: " + got).c_str());
+  }
+  // ExtraPlacement: 1 ordinary word + datetime + emoji -> datetime kept, emoji still dropped (<2 ordinary words).
+  {
+    auto out = ExtraMenu({
+        {"时间", "phrase"}, {"⌚", "simplified"}, {"22:12", "cyime_datetime"}, {"22:12:56", "cyime_datetime"},
+    });
+    const auto got = JoinOut(out);
+    Expect(got == "时间 22:12 22:12:56[E]", ("single word: " + got).c_str());
+  }
+  // ExtraPlacement: greek letters -> lowercase at 3rd, uppercase expanded-only.
+  {
+    auto out = ExtraMenu({
+        {"批", "phrase"}, {"皮", "phrase"}, {"π", "greek"}, {"Π", "greek"},
+        {"匹", "phrase"}, {"屁", "phrase"}, {"疲", "phrase"},
+    });
+    const auto got = JoinOut(out);
+    Expect(got == "批 皮 π 匹 屁 Π[E] 疲", ("greek: " + got).c_str());
+  }
+  // Helper type predicates.
+  Expect(IsExpandedExtraType(OverflowTypeFor(ExtraKind::kDatetime)), "datetime extra type");
+  Expect(IsExpandedExtraType(OverflowTypeFor(ExtraKind::kGreek)), "greek extra type");
+  Expect(!IsExpandedExtraType("cyime_datetime"), "primary datetime not expanded-only");
+  Expect(!IsExpandedExtraType("phrase"), "phrase not expanded-only");
 
   if (failures) return 1;
   std::printf("emoji_limit_test: all passed\n");

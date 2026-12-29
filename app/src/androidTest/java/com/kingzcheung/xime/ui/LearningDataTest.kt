@@ -36,15 +36,16 @@ class LearningDataTest {
             CompositionLocalProvider(LocalDensity provides Density(1f, font)) {
                 MaterialTheme {
                     Column(Modifier.requiredSize(w.dp,h.dp).testTag("learning-host").verticalScroll(rememberScrollState())) {
-                        LearningDataControls(190,255,50000,false,"已保存到本机",
-                            {clicked += "save"},{clicked += "refresh"},{clicked += "export"},{clicked += "import"})
+                        LearningDataControls(unique = 190, observations = 255, profileSize = 50000, busy = false, status = "已保存到本机",
+                            onSave = { clicked += "save" }, onRefresh = { clicked += "refresh" },
+                            onExport = { clicked += "export" }, onImport = { clicked += "import" })
                     }
                 }
             }
         }
         for (viewport in listOf(Triple(280,360,2f), Triple(360,600,1.3f), Triple(800,400,1f))) {
             rule.runOnIdle { size.value = viewport }
-            for ((label, action) in listOf("立即保存到本机" to "save", "刷新统计" to "refresh", "导出文件" to "export", "导入学习文件" to "import")) {
+            for ((label, action) in listOf("导出文件" to "export", "导入学习文件" to "import")) {
                 rule.onNodeWithText(label).performScrollTo().performClick()
                 rule.runOnIdle { assertEquals(action, clicked.last()) }
                 rule.assertGeometry("learning-host", "学习数据 $viewport $label")

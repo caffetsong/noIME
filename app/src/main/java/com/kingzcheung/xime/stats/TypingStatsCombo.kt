@@ -48,7 +48,7 @@ data class TypingStatsCombo(val id: String, val label: String) {
         /** 各语言自己的 26 键（qwerty_en、qwerty_spanish……）是同一种布局，合成 qwerty。 */
         private fun normalizeLayout(id: String): String {
             val c = clean(id)
-            return if (c == "qwerty_en" || c == "qwerty_japanese" || c == "qwerty_spanish" || c == "qwerty_cangjie") "qwerty" else c
+            return if (c == "qwerty_en" || c == "qwerty_japanese" || c == "qwerty_spanish" || c == "qwerty_portuguese" || c == "qwerty_cangjie") "qwerty" else c
         }
 
         private fun clean(id: String): String =
@@ -60,6 +60,6 @@ data class TypingStatsCombo(val id: String, val label: String) {
 
         /** 拉丁字母语言的字数其实是字母数，写「字母」；其他写「字」。 */
         fun countUnit(id: String): String =
-            if (id.startsWith("kb/en/") || id.startsWith("kb/es/") || id == "hw/en" || id == "hw/es") "字母" else "字"
+            if (id.startsWith("kb/en/") || id.startsWith("kb/es/") || id.startsWith("kb/pt/") || id == "hw/en" || id == "hw/es" || id == "hw/pt") "字母" else "字"
     }
 }

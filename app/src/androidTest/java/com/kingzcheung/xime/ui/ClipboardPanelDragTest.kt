@@ -183,6 +183,23 @@ class ClipboardPanelDragTest {
         rule.runOnIdle { assertFalse(expanded.value); assertEquals(140f, panel!!.height, 1f) }
     }
 
+    // 他 12-13「剪贴板自定义大小 无效」：慢慢拖到中间停住再松手，就停在那里；收起再展开回到那里。
+    @Test fun slowDragRestsAtTheReleasedHeightAndExpandingReturnsThere() {
+        show()
+        rule.onNodeWithTag("drag-host").performTouchInput {
+            down(Offset(100f, 324f))
+            repeat(16) { moveBy(Offset(0f, -5f), delayMillis = 32) }
+            moveBy(Offset.Zero, delayMillis = 200)
+            up()
+        }
+        rule.waitForIdle()
+        rule.runOnIdle { assertTrue(expanded.value); assertEquals(220f, panel!!.height, 1f); assertEquals(0, clicks); expanded.value = false }
+        rule.waitForIdle()
+        rule.runOnIdle { assertEquals(140f, panel!!.height, 1f); expanded.value = true }
+        rule.waitForIdle()
+        rule.runOnIdle { assertEquals(220f, panel!!.height, 1f) }
+    }
+
     @Test fun cancelledDragAndReopeningReturnToNormalHeight() {
         show()
         rule.onNodeWithTag("drag-host").performTouchInput {

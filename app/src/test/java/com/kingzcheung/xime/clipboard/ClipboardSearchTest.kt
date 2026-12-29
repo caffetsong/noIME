@@ -60,4 +60,9 @@ class ClipboardSearchTest {
         assertEquals("地di'zhi", ClipboardLiveQuery("地", "di'zhi").display)
     }
 
+    @Test fun enterCommitPrefersTopCandidateForDoublePinyinAndShapeSchemas() {
+        assertEquals("时间", com.kingzcheung.xime.service.clipboardSearchEnterCommit("时间", "uj"))
+        assertEquals("dz", com.kingzcheung.xime.service.clipboardSearchEnterCommit(null, "dz"))
+        assertEquals("dz", com.kingzcheung.xime.service.clipboardSearchEnterCommit("", "dz"))
+    }
 }

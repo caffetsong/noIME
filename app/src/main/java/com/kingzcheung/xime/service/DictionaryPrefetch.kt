@@ -274,10 +274,12 @@ internal object DictionaryPrefetch {
         faultsAtShow = -1
     }
 
+    /** 系统真的缺内存；收起界面（UI_HIDDEN）、进后台（BACKGROUND）不算。 */
+    fun isPressure(level: Int): Boolean = level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+        level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL || level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE
+
     fun onTrimMemory(level: Int) {
-        val pressure = level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
-            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL || level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE
-        if (pressure) synchronized(policy) { policy.onMemoryPressure(SystemClock.elapsedRealtime()) }
+        if (isPressure(level)) synchronized(policy) { policy.onMemoryPressure(SystemClock.elapsedRealtime()) }
     }
 
     /** Major page faults of this process so far (field 12 of /proc/self/stat); -1 if unreadable. */

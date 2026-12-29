@@ -56,7 +56,8 @@ internal class JapaneseConversion(private val engine: RimeEngine, val input: Str
             try { boundaries.indexOfLast { engine.japaneseReading(input.take(it)).length <= caretReading }.coerceAtLeast(0) }
             finally { engine.setInput(input) }
         }
-        else -> caretKana?.coerceIn(1, boundaries.lastIndex) ?: boundaries.lastIndex
+        // 下界不超过上界：读音为空时 boundaries 只有 [0]，coerceIn(1, 0) 会抛异常。
+        else -> caretKana?.coerceIn(minOf(1, boundaries.lastIndex), boundaries.lastIndex) ?: boundaries.lastIndex
     }
     var converted = converted
         private set
@@ -83,7 +84,7 @@ internal class JapaneseConversion(private val engine: RimeEngine, val input: Str
     fun convert() { converted = true; if (rangeIndex == 0) rangeIndex = boundaries.lastIndex; refresh() }
     /** 按假名移光标/调转换段；到头不动，返回 false。没转换时光标能挪到读音最前面（好在开头插字）。 */
     fun moveRange(steps: Int): Boolean {
-        val next = (rangeIndex + steps).coerceIn(if (converted) 1 else 0, boundaries.lastIndex)
+        val next = (rangeIndex + steps).coerceIn(minOf(if (converted) 1 else 0, boundaries.lastIndex), boundaries.lastIndex)
         if (next == rangeIndex) return false
         rangeIndex = next
         candidateIndex = 0

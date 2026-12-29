@@ -100,13 +100,21 @@ class CangjieSchemeTest {
         for (format in listOf("preedit_format:", "comment_format:"))
             assertEquals(schema.substringAfter(format).lines()[1], quick.substringAfter(format).lines()[1])
         val dict = repoFile("build/generated/cangjie-assets/rime_chinese/cyime_quick.dict.yaml").readLines()
-        val rows = dict.dropWhile { it.trim() != "..." }.drop(1).filter { it.isNotBlank() && !it.startsWith("#") }.map { it.split('\t') }
+        val all = dict.dropWhile { it.trim() != "..." }.drop(1).filter { it.isNotBlank() && !it.startsWith("#") }.map { it.split('\t') }
+        val rows = all.filter { it[1].isNotEmpty() }
         assertTrue(rows.size > 25000)
         assertTrue(rows.all { it[1].length in 1..2 && it[1][0] !in "xz" })
         fun first(code: String) = rows.filter { it[1] == code }.maxBy { it[2].toLong() }[0]
         assertEquals("日", first("a"))
         assertEquals("的", first("hi")) // 的 hapi
         assertTrue(rows.any { it[0] == "我" && it[1] == "hi" }) // 我 hqi
+        // 连着打出词（#1199）：词不写编码，繁简都有；两码以内只出单字，所以总码长不超过两码的词（日月 ab）不收。
+        val words = all.filter { it[1].isEmpty() }.map { it[0] }.toSet()
+        assertTrue(words.size > 80000)
+        assertTrue(words.containsAll(listOf("我们", "我們", "谢谢", "謝謝", "怎么样")))
+        assertFalse(words.any { it.codePointCount(0, it.length) < 2 } || "人口" in words)
+        assertTrue(dict.contains("      formula: \"AaAzBaBz\"") && dict.contains("      formula: \"AaAzBaBzCaCzDaDzEaEz\""))
+        assertTrue(quick.contains("\n  single_code_length: 2\n"))
     }
 
     /** 单字提前放在去重后面会先取走一批候选，傳、传都转成「传」时去不掉，同一码出两个「传」。 */
@@ -115,7 +123,10 @@ class CangjieSchemeTest {
             val filters = repoFile("src/main/assets/rime_chinese/$file.schema.yaml").readText()
                 .substringAfter("  filters:\n").substringBefore("\n\n").lines().filter { it.trim().startsWith("- ") }.map { it.trim().removePrefix("- ") }
             // 日文汉字、韩文汉字、粤语字的开关（11-20）在最前面，关着时那些字不出。
-            assertEquals(file, listOf("lua_filter@*cyime_char_lists", "simplifier", "single_char_filter", "uniquifier"), filters)
+            // 12-13 起中文输出的时间日期、表情、符号名、化学式也接到仓颉（放在单字提前之后、去重之前）。
+            // 速成两码以内只出单字，不用单字提前；用了会把开头的单字提到词前面（#1199）。
+            assertEquals(file, listOfNotNull("lua_filter@*cyime_char_lists", "simplifier", "single_char_filter".takeIf { file == "cyime_cangjie" },
+                "cyime_datetime", "simplifier@cyime_emoji_all", "simplifier@emoji", "simplifier@cyime_symbols", "simplifier@cyime_chemistry", "uniquifier"), filters)
         }
     }
 }

@@ -43,12 +43,16 @@ internal class KeySpeculation<R>(private val ops: Ops<R>) {
     var reverts = 0L; private set
     var declined = 0L; private set
 
+    /** 最近一次被撤掉的先算键和撤它的调用方；抬手时据此把 spec= 记成 reverted:<谁>，不是 none（12-14）。 */
+    var lastReverted: Pair<Int, String>? = null; private set
+
     /**
      * 按下时调用（已在锁内、已确认可以先算）。[tag] 是先算时的附带条件（邻键表等），抬手时对不上就不取用。
      * 送进去后编码不是「原编码 + 一个字符」、或者顶出了上屏文字，就马上恢复，不挂着。
      */
     fun begin(keycode: Int, tag: String): Boolean {
         revert("superseded")
+        lastReverted = null
         val before = ops.input()
         val revision = ops.revision()
         val result = ops.process(keycode)
@@ -75,6 +79,7 @@ internal class KeySpeculation<R>(private val ops: Ops<R>) {
         if (spec.keycode == keycode && mask == 0 && spec.tag == tag && ops.revision() == spec.revision &&
             ops.input() == spec.after) {
             pending = null
+            lastReverted = null
             hits++
             ops.forget()
             return spec.result
@@ -87,6 +92,7 @@ internal class KeySpeculation<R>(private val ops: Ops<R>) {
     fun revert(reason: String) {
         val spec = pending ?: return
         pending = null
+        lastReverted = spec.keycode to reason
         reverts++
         if (ops.input() != spec.after) ops.report("speculation_input_changed:$reason")
         if (!ops.restore(spec.before)) ops.report("speculation_restore_failed:$reason")
@@ -95,6 +101,7 @@ internal class KeySpeculation<R>(private val ops: Ops<R>) {
     /** 会话没了、部署前：不碰引擎，直接丢掉。 */
     fun drop() {
         if (pending == null) return
+        lastReverted = pending?.let { it.keycode to "drop" }
         pending = null
         ops.forget()
     }
@@ -105,4 +112,10 @@ object KeySpeculationMeter {
     internal val outcome = ThreadLocal<String?>()
     fun clear() = outcome.set(null)
     fun take(): String = (outcome.get() ?: "none").also { outcome.set(null) }
+
+    /** 抬手时没有挂着的先算键：这一键按下时先算过、被别的进锁操作撤掉了就记 reverted:<谁撤的>。 */
+    internal fun <R> noteNotPending(speculation: KeySpeculation<R>, keycode: Int) {
+        val reverted = speculation.lastReverted ?: return
+        if (reverted.first == keycode && outcome.get() == null) outcome.set("reverted:" + reverted.second)
+    }
 }

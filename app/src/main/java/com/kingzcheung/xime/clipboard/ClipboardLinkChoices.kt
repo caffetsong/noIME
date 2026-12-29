@@ -54,7 +54,7 @@ internal object ClipboardLinkChoices {
     }
 
     // 链接到空白、引号、尖括号或中文标点为止；末尾的英文标点（句号、逗号、多出来的右括号）不算链接。
-    private val linkPattern = Regex(
+    internal val linkPattern = Regex(
         "(?:https?://|www\\.|(?<![\\w.])(?:b23\\.tv|bili2233\\.cn)/)[^\\s<>\"'，。、；：！？（）【】「」《》“”‘’]+",
         RegexOption.IGNORE_CASE)
     private const val TRAILING_PUNCTUATION = ".,;:!?"
@@ -67,7 +67,7 @@ internal object ClipboardLinkChoices {
      * 去掉链接末尾的句读。右括号只在比左括号多时才去：维基这类 Mercury_(planet) 的括号是链接的一部分，
      * 原来一律去掉，前面那项「干净链接」就少了结尾（11-18 一加 Ace 5：粘到浏览器只有前半段）。
      */
-    private fun trimTrailing(link: String): String {
+    internal fun trimTrailing(link: String): String {
         var end = link.length
         while (end > 0) {
             val last = link[end - 1]
@@ -104,9 +104,9 @@ internal object ClipboardLinkChoices {
 
     // 隔开的每段至少两位，免得「第 1 2 3 名」这类被连成一串；+ 前面不能紧贴字母数字。
     // 整串一次吃完不回退：「12345678abc」不会退成前几位算一个号码。
-    private val numberPattern = Regex(
+    internal val numberPattern = Regex(
         "(?<![0-9A-Za-z+])(?<![0-9][.,])(?>\\+?[0-9]+(?:[ \\-][0-9]{2,})*)(?![0-9A-Za-z])(?![.,][0-9])")
-    private val datePattern = Regex("(?<![0-9])[0-9]{4}\\s*[-/.年]\\s*[0-9]{1,2}\\s*[-/.月]\\s*[0-9]{1,2}(?![0-9])\\s*日?")
+    internal val datePattern = Regex("(?<![0-9])[0-9]{4}\\s*[-/.年]\\s*[0-9]{1,2}\\s*[-/.月]\\s*[0-9]{1,2}(?![0-9])\\s*日?")
 
     private fun host(url: String): String =
         url.substringAfter("://", url).substringBefore('/').substringBefore('?').substringBefore('#')

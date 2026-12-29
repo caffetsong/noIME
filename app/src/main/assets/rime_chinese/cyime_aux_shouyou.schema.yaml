@@ -1,0 +1,26 @@
+schema:
+  schema_id: cyime_aux_shouyou
+  name: 首右辅助码 2.0
+  version: "2026.12.12"
+  description: |
+    双拼辅助码码表，只供筛选候选用。
+
+engine:
+  processors:
+    - speller
+    - selector
+    - navigator
+    - express_editor
+  segmentors:
+    - abc_segmentor
+  translators:
+    - table_translator
+
+speller:
+  alphabet: zyxwvutsrqponmlkjihgfedcba
+
+translator:
+  dictionary: cyime_aux_shouyou
+  enable_user_dict: false
+  enable_sentence: false
+  enable_completion: true

@@ -30,9 +30,23 @@ internal object RemoteModelVersions {
             if (model.versions.any(::carriesCode)) return@map model
             val known = model.versions.mapTo(HashSet()) { it.version }
             val extra = byId[model.id].orEmpty().flatMap { it.versions }
-                .filter { it.version.isNotBlank() && it.version !in known && pinned(it) && !carriesCode(it) }
+                .filter { it.version.isNotBlank() && it.version !in known && pinned(it) && !carriesCode(it) &&
+                    !coveredByBuiltin(it, model.versions) }
                 .distinctBy { it.version }
             if (extra.isEmpty()) model else model.copy(versions = extra + model.versions)
+        }
+    }
+
+    /**
+     * 网上这一版的文件 App 里某个在用的版本都带着（同名同 sha256）：它不是更新的版本，只是 App 发版前目录里的旧写法。
+     * 1.16.11 内置整句模型 v10d-dr5pro = v10d 的 t9_ngram.lm + 重排两个文件，目录里还只写着 v10d（只有 .lm）：
+     * 不挡的话 v10d 排到最前面成了「最新」，Wi-Fi 下自动把 v10d-dr5pro「更新」成少了重排的 v10d。
+     */
+    internal fun coveredByBuiltin(version: ModelVersion, builtin: List<ModelVersion>): Boolean {
+        if (version.files.isEmpty()) return false
+        val wanted = version.files.map { it.name to it.sha256.lowercase() }
+        return builtin.any { known ->
+            !known.retired && known.files.map { it.name to it.sha256.lowercase() }.toSet().containsAll(wanted)
         }
     }
 

@@ -324,7 +324,10 @@ class SpeechSegmentationTest {
         // The end-of-input re-read covers the same samples in blocks of at most 28 s.
         // The stop region is left to the re-read; earlier regions were each decoded once.
         val reread = engine.refined.drop(stops.count { !it })
-        assertEquals(45 * 16000, reread.sum()); assertTrue(reread.all { it <= WHOLE_SENTENCE_MAX_SEGMENT_MS * 16 })
+        // 假引擎每块都认成「句」，整段结果比显示的少字被拦下；这时收尾补认省掉的最后一段（12-20），一次。
+        val blocks = reread.take(2)
+        assertEquals(45 * 16000, blocks.sum()); assertTrue(blocks.all { it <= WHOLE_SENTENCE_MAX_SEGMENT_MS * 16 })
+        assertEquals(regions.filterIndexed { i, _ -> stops[i] }, reread.drop(2))
     }
 
     @Test fun `whole sentence has no effect without a second pass`() {

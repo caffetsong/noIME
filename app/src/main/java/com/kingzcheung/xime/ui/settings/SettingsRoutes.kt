@@ -10,6 +10,7 @@ object SettingsRoutes {
     const val AuxCode = "aux_code"
     const val ChineseInput = "chinese_input"
     const val EnglishInput = "english_input"
+    const val JapaneseInput = "japanese_input"
     const val Market = "market"
     const val MarketPlugins = "market?tab=2"
     const val ModelLocal = "model_local"

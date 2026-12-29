@@ -74,6 +74,27 @@ class CandidateModelUnknownFileTest {
         assertEquals(emptyList<String>(), ModelManager.unknownRuntimeFiles(context, model))
     }
 
+    /** 自己放的同名模型留着不换：试过一次就不算「还有没装上的」，不然每次冷启动都走不上快路；那份变了再试。 */
+    @Test fun aKeptUserModelIsNotPendingForEver() {
+        val context = Stores(temporary.newFolder()).context()
+        val version = ModelVersion("fixture", files = listOf(ModelFile("t9_kept.lm", "not-a-download-url", hash("model"), 5)))
+        val model = ModelInfo("candidate-kept-${System.nanoTime()}", "fixture", "", ModelCategory.CANDIDATE, listOf(version))
+        val target = File(File(context.filesDir, "rime").apply { mkdirs() }, "t9_kept.lm").apply { writeText("my own") }
+        ModelStorage.getModelDir(context, model.id).apply { mkdirs(); File(this, "t9_kept.lm").writeText("model") }
+
+        assertTrue("没试过之前要完整走一遍", CandidateModelAssets.hasPendingInstall(context, listOf(model)))
+        CandidateModelAssets.installAvailable(context, listOf(model))
+        assertEquals("my own", target.readText())
+        assertFalse(CandidateModelAssets.hasPendingInstall(context, listOf(model)))
+        target.writeText("something else")
+        assertTrue("那份换过了，再试一次", CandidateModelAssets.hasPendingInstall(context, listOf(model)))
+        target.delete()
+        assertTrue(CandidateModelAssets.hasPendingInstall(context, listOf(model)))
+        CandidateModelAssets.installAvailable(context, listOf(model))
+        assertEquals("model", target.readText())
+        assertFalse(CandidateModelAssets.hasPendingInstall(context, listOf(model)))
+    }
+
     @Test fun deletingTheUnknownFileLeavesRecognisedFilesAlone() {
         val context = Stores(temporary.newFolder()).context()
         val version = ModelVersion("fixture", files = listOf(

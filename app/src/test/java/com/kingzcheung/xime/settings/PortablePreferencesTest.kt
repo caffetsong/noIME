@@ -3,6 +3,9 @@ package com.kingzcheung.xime.settings
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.kingzcheung.xime.association.AssociationManager
+import com.kingzcheung.xime.association.PersonalContinuation
+import com.kingzcheung.xime.association.PersonalLearningData
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -59,5 +62,16 @@ class PortablePreferencesTest {
         assertFalse(prefs.getBoolean(KeyboardInputPreferences.CANDIDATE_EMOJI_KEY, true))
         assertEquals("keep", prefs.getString("current_schema", null))
         assertFalse(prefs.contains("backup_include_personal"))
+    }
+
+    // 内存里的学习记录可以暂时超过上限，下次存盘才裁剪。以前备份导出的是没裁剪的，导出成功、恢复时整份被拒。
+    @Test fun learningOverTheStorageLimitStillMakesABackupThatCanBeRestored() = runBlocking {
+        val rows = List(PersonalLearningData.PHRASES_HIGH_WATER + 1) {
+            PersonalContinuation("明天", String(charArrayOf('\u4e00' + it / 200, '\u5200' + it % 200)), 1 + it % 7)
+        }
+        AssociationManager.importLearningData(context, PersonalLearningData(phrases = rows), merge = false)
+        val plan = PortableBackup.decode(PortableBackupIO.build(context, true).bytes.decodeToString())
+        assertEquals(PersonalLearningData.PHRASES_KEPT, plan.learning!!.phrases.size)
+        AssociationManager.importLearningData(context, PersonalLearningData(), merge = false)
     }
 }

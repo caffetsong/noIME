@@ -5,9 +5,22 @@ import android.content.Context
 internal object LetterSwipeBindings {
     const val CHINESE = "letter_swipes_zh"
     const val ENGLISH = "letter_swipes_en"
+    const val MERGED_PREFIX = "merged_swipes_"
     val directions = mapOf("left" to "左滑", "right" to "右滑", "up" to "上滑", "down" to "下滑")
-    val actions = mapOf("undo" to "撤销", "select_all" to "全选", "copy" to "复制", "cut" to "剪切", "paste" to "粘贴",
-        "clipboard" to "剪贴板历史", "home" to "段首", "end" to "段尾")
+    val verticalDirections = setOf("up", "down")
+    val actions = mapOf(
+        "undo" to "撤销",
+        "select_all" to "全选",
+        "copy" to "复制",
+        "cut" to "剪切",
+        "paste" to "粘贴",
+        "clipboard" to "剪贴板",
+        "home" to "段首",
+        "end" to "段尾",
+        "expand_candidates" to "展开候选",
+        "clear_composition" to "清空候选",
+        "hide_keyboard" to "收起键盘",
+    )
 
     /**
      * 原「按键与手势 › Z X C V 角标做撤销、剪切、复制、粘贴」开关（10-31 加，默认关）。11-02 用户：和 Ctrl 的逻辑不搭，
@@ -32,6 +45,45 @@ internal object LetterSwipeBindings {
 
     fun saveT9(context: Context, bindings: Map<String, String>) {
         SettingsPreferences.getPrefsPublic(context).edit().putStringSet(T9, encode(bindings.filterValues { it.isNotEmpty() })).apply()
+    }
+
+    fun mergedPrefKey(layoutId: String): String = "$MERGED_PREFIX$layoutId"
+
+    fun loadMerged(context: Context, layoutId: String): Map<String, String> =
+        parseMerged(SettingsPreferences.getPrefsPublic(context).getStringSet(mergedPrefKey(layoutId), null).orEmpty())
+
+    fun saveMerged(context: Context, layoutId: String, bindings: Map<String, String>, allowedKeys: Collection<String>? = null) {
+        val allowed = allowedKeys?.map { it.lowercase() }?.toSet()
+        val filtered = parseMerged(encode(bindings.filterValues { it.isNotEmpty() })).filterKeys { slot ->
+            allowed == null || slot.substringBefore('.') in allowed
+        }
+        val edit = SettingsPreferences.getPrefsPublic(context).edit()
+        val prefKey = mergedPrefKey(layoutId)
+        if (filtered.isEmpty()) edit.remove(prefKey) else edit.putStringSet(prefKey, encode(filtered))
+        check(edit.commit()) { "无法保存滑动动作设置" }
+    }
+
+    fun clearMerged(context: Context, layoutId: String) {
+        val prefs = SettingsPreferences.getPrefsPublic(context)
+        val prefKey = mergedPrefKey(layoutId)
+        if (prefs.contains(prefKey)) prefs.edit().remove(prefKey).apply()
+    }
+
+    internal fun isValidMergedSlot(slot: String, value: String): Boolean {
+        val dot = slot.indexOf('.')
+        if (dot !in 1..4) return false
+        val cell = slot.substring(0, dot)
+        val dir = slot.substring(dot + 1)
+        return cell.all { it in 'a'..'z' } && dir in verticalDirections &&
+            (value in actions || (value.startsWith("text:") && value.length > 5))
+    }
+
+    internal fun parseMerged(entries: Set<String>): Map<String, String> = buildMap {
+        for (entry in entries) {
+            val slot = entry.substringBefore('\t')
+            val value = entry.substringAfter('\t', "")
+            if (isValidMergedSlot(slot, value)) put(slot, value)
+        }
     }
 
     internal fun parseT9(entries: Set<String>): Map<String, String> = buildMap {

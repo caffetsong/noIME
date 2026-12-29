@@ -72,7 +72,7 @@ class CaptionStatusRenderTest {
                             androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.surface) {
                             Column(Modifier.width(400.dp).padding(vertical = 4.dp)) {
                                 StatusRow("中文", MaterialTheme.colorScheme.primary, text, onPickLanguage = {}) { h ->
-                                    SoundRibbon(bands, true, MaterialTheme.colorScheme.primary, Modifier.fillMaxWidth().height(h))
+                                    SoundRibbon({ bands }, true, MaterialTheme.colorScheme.primary, Modifier.fillMaxWidth().height(h), bandCount = 8)
                                 }
                             }
                             }

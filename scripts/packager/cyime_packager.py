@@ -36,6 +36,8 @@ _spec.loader.exec_module(ad)
 DeliveryError = ad.DeliveryError
 CONFIG_PATH = HERE / "config.json"
 T9_TARGET = "app/src/main/assets/rime_chinese/t9_ngram.lm"
+RERANK_ONNX_TARGET = "app/src/main/assets/rime_chinese/t9_rerank.onnx"
+RERANK_VOCAB_TARGET = "app/src/main/assets/rime_chinese/t9_rerank.vocab"
 # Private gloss add-on (entries chosen from the user's own messages): bundled only into 装到我的设备, never committed, never public.
 GLOSS_TARGET = "app/src/main/assets/gloss/cyime_gloss-private.tsv"
 # CyLM files (config cylm: target name under rime_chinese -> source path): only 装到我的设备 until the user approves more.
@@ -68,6 +70,15 @@ def ime_label_ok(manifest_tree: str) -> bool:
         return False
     service = manifest_tree[:len(part[0])].rsplit("E: service", 1)[-1] + part[1].split("E: ", 1)[0]
     return bool(re.search(r'android:label\([^)]*\)="CyIME"', service))
+
+
+def ime_direct_boot_ok(manifest_tree: str) -> bool:
+    """P0-AND-09: XimeInputMethodService must declare android:directBootAware=true for lockscreen password unlock."""
+    part = manifest_tree.split('XimeInputMethodService"', 1)
+    if len(part) < 2:
+        return False
+    service = manifest_tree[:len(part[0])].rsplit("E: service", 1)[-1] + part[1].split("E: ", 1)[0]
+    return bool(re.search(r"android:directBootAware\([^)]*\)=\(type 0x12\)(?:0xffffffff|0x1)\b", service))
 
 
 def friend_violations(names: list[str], t9_sha256: str | None, public_sha256: str | None,
@@ -226,6 +237,8 @@ def inspect_input_data(archive) -> dict:
     meta = json.loads(archive.read(manifest)) if manifest in names else {}
     return {
         "t9Sha256": asset_hash("assets/rime_chinese/t9_ngram.lm"),
+        "rerankSha256": {n.rsplit("/", 1)[-1]: asset_hash(n) for n in ("assets/rime_chinese/t9_rerank.onnx", "assets/rime_chinese/t9_rerank.vocab")
+                         if n in names},
         "privateGlossSha256": asset_hash("assets/gloss/cyime_gloss-private.tsv"),
         "cylmSha256": {n.rsplit("/", 1)[-1]: asset_hash(n) for n in sorted(names)
                        if n.startswith("assets/rime_chinese/cylm_") and not n.endswith("/")},
@@ -239,9 +252,11 @@ def inspect_input_data(archive) -> dict:
     }
 
 
-def check_input_data(data, t9_sha, gloss_sha, cylm=None):
+def check_input_data(data, t9_sha, gloss_sha, cylm=None, rerank=None):
     if data["t9Sha256"] != t9_sha:
         raise DeliveryError("包内九键模型与选择的文件不一致。")
+    if data.get("rerankSha256", {}) != (rerank or {}):
+        raise DeliveryError("包内神经重排模型（t9_rerank）与所选配置不一致。")
     if data["privateGlossSha256"] != gloss_sha:
         raise DeliveryError("包内私人释义与所选配置不一致。")
     if data["cylmSha256"] != (cylm or {}):
@@ -255,8 +270,9 @@ def check_input_data(data, t9_sha, gloss_sha, cylm=None):
 def size_estimate(root: Path = ROOT) -> dict:
     """Bytes inside the newest built APK, split so the GUI can add the parts it selects."""
     import zipfile
-    receipts = sorted((root / "app/build/outputs/apk/editions").glob("*/*/release/latest.json"),
-                      key=lambda f: f.stat().st_mtime, reverse=True)
+    apk_root = root / "app/build/outputs/apk"
+    candidates = list((apk_root / "editions").glob("*/*/release/latest.json")) + list((apk_root / "personal").glob("*/*/release/latest.json"))
+    receipts = sorted(candidates, key=lambda f: f.stat().st_mtime, reverse=True)
     for receipt in receipts:
         try:
             apk = Path(ad.read_json(receipt)["files"][0]["path"])
@@ -279,10 +295,34 @@ def size_estimate(root: Path = ROOT) -> dict:
     return {"base": 113 * 1024 * 1024, "dicts": {}, "ratios": RATIO, "from": None}
 
 
-def model_status(config: dict) -> dict:
-    """当前最佳 / 已淘汰 T9 models, mirrored from /mnt/project-files/模型总览.md (D:/CyIME-Data/models/model-status.json)."""
+def model_status(config: dict, section: str = "t9") -> dict:
+    """当前最佳 / 已淘汰 T9 & rerank models, mirrored from /mnt/project-files/模型总览.md (D:/CyIME-Data/models/model-status.json)."""
     path = Path(config.get("modelStatus") or Path(config["modelsDir"]) / "model-status.json")
-    return ad.read_json(path).get("t9", {}) if path.is_file() else {}
+    return ad.read_json(path).get(section, {}) if path.is_file() else {}
+
+
+def resolve_rerank(value: str | None, config: dict) -> tuple[Path, Path] | None:
+    if value in (None, "", "none"):
+        return None
+    status = model_status(config, "rerank")
+    if value.startswith("@"):
+        if not status.get(value[1:]):
+            raise DeliveryError(f"模型总览 rerank 里没有 {value[1:]}：请先更新 model-status.json")
+        value = status[value[1:]]
+    path = Path(value)
+    if not path.is_absolute():
+        path = Path(config["modelsDir"]) / value
+    if path.is_dir():
+        onnx, vocab = path / "t9_rerank.onnx", path / "t9_rerank.vocab"
+    elif path.suffix == ".onnx":
+        onnx, vocab = path, path.with_suffix(".vocab")
+    else:
+        onnx, vocab = path.with_name(path.name + ".onnx"), path.with_name(path.name + ".vocab")
+    if not onnx.is_file() or not vocab.is_file():
+        raise DeliveryError(f"找不到神经重排模型文件：{onnx} / {vocab}")
+    if onnx.name in set(status.get("retired", [])) or onnx.parent.name in set(status.get("retired", [])):
+        raise DeliveryError(f"神经重排模型 {onnx} 在模型总览里已淘汰，不能再打包")
+    return onnx.resolve(), vocab.resolve()
 
 
 def resolve_model(value: str | None, config: dict) -> Path | None:
@@ -342,7 +382,7 @@ def list_devices(root: Path = ROOT) -> list[dict]:
 
 class BuildOptions(SimpleNamespace):
     """Everything the GUI can choose. Field names match the CLI flags."""
-    DEFAULTS = dict(build_type="release", offline_models=False, offline_ids=(), t9_model=None, exclude_dicts=(),
+    DEFAULTS = dict(build_type="release", offline_models=False, offline_ids=(), t9_model=None, t9_rerank=None, exclude_dicts=(),
                     install=True, push_banks=False, serial="", rebuild=False, bump="none", publish=False,
                     latest=False, prerelease=False, keep_draft=False, notes="", yes=False, dry_run=False, check=False,
                     audience="",  # "elder" / "friend": a bundled-model package checked against its spec
@@ -352,7 +392,7 @@ class BuildOptions(SimpleNamespace):
 
     def __init__(self, **values):
         merged = dict(self.DEFAULTS)
-        merged.update({k: v for k, v in values.items() if v is not None or k == "t9_model"})
+        merged.update({k: v for k, v in values.items() if v is not None or k in ("t9_model", "t9_rerank")})
         super().__init__(**merged)
         self.exclude_dicts = tuple(sorted(set(self.exclude_dicts)))
         # Choosing individual offline models implies an offline edition; none chosen means all of them.
@@ -416,6 +456,62 @@ class Staging:
                 self.target.unlink()
             self.marker.unlink(missing_ok=True)
             say("[STAGE] 临时九键模型已移除，源码目录恢复原样。")
+        return False
+
+
+class RerankStaging:
+    """Put t9_rerank.onnx + t9_rerank.vocab under assets/rime_chinese and remove them afterwards."""
+
+    def __init__(self, root: Path, pair: tuple[Path, Path] | None, work: Path):
+        self.root, self.work = root, work
+        self.files = {"t9_rerank.onnx": pair[0], "t9_rerank.vocab": pair[1]} if pair else {}
+        self.targets = {"t9_rerank.onnx": root / RERANK_ONNX_TARGET, "t9_rerank.vocab": root / RERANK_VOCAB_TARGET}
+        self.marker = work / "staged-rerank.json"
+        self.created: list[Path] = []
+        self.sha256 = {name: ad.digest(src) for name, src in self.files.items()}
+
+    def cleanup_stale(self):
+        if not self.marker.is_file():
+            return
+        for name, record in ad.read_json(self.marker).items():
+            target = self.targets.get(name)
+            if target and target.is_file() and target.stat().st_size == record.get("size") and ad.digest(target) == record.get("sha256"):
+                target.unlink()
+                say(f"[STAGE] 已移除上次中断时留下的临时重排文件 {name}。")
+        self.marker.unlink()
+
+    def __enter__(self):
+        self.cleanup_stale()
+        if not self.files:
+            existing = [name for name, t in self.targets.items() if t.exists()]
+            if existing:
+                raise DeliveryError(f"rime_chinese 里已有 {'、'.join(existing)}（不是打包器放的）。选“不带重排模型”前请先移走它。")
+            return self
+        self.work.mkdir(parents=True, exist_ok=True)
+        ad.write_json(self.marker, {name: {"sha256": self.sha256[name], "size": src.stat().st_size}
+                                    for name, src in self.files.items()})
+        for name, src in self.files.items():
+            target = self.targets[name]
+            if target.exists():
+                if ad.digest(target) != self.sha256[name]:
+                    raise DeliveryError(f"rime_chinese/{name} 已有另一份文件（不是打包器放的），没有覆盖。")
+                continue
+            try:
+                os.link(src, target)
+            except OSError:
+                shutil.copyfile(src, target)
+            self.created.append(target)
+        say(f"[STAGE] 神经重排模型 {self.files['t9_rerank.onnx'].parent.name}/t9_rerank 已临时放入 assets/rime_chinese")
+        return self
+
+    def __exit__(self, *exc):
+        for target in self.created:
+            with contextlib.suppress(FileNotFoundError):
+                target.unlink()
+        if self.created or self.marker.is_file():
+            self.marker.unlink(missing_ok=True)
+        if self.created:
+            say("[STAGE] 临时神经重排模型已移除，源码目录恢复原样。")
         return False
 
 
@@ -536,6 +632,173 @@ def public_violations(names: list[str], texts: dict[str, bytes]) -> list[str]:
     return problems
 
 
+P0_SAFETY_TEST_CLASSES = (
+    "com.kingzcheung.xime.safety.P0SafetyAuditTest",
+    "com.kingzcheung.xime.service.DirectBootGateTest",
+    "com.kingzcheung.xime.service.HardwareKeyboardSystemGateTest",
+    "com.kingzcheung.xime.ui.render.ExtremeGeometryFuzzTest",
+    "com.kingzcheung.xime.ui.render.OneHandedSideRailRenderTest",
+    "com.kingzcheung.xime.platform.PlatformApiGuardTest",
+)
+
+P1_REGRESSION_TEST_CLASSES = (
+    "com.kingzcheung.xime.settings.LayoutCheckGuardTest",
+    "com.kingzcheung.xime.settings.LayoutFeatureMatrixTest",
+    "com.kingzcheung.xime.ui.keyboard.KeyButtonCrossLayoutSwipeTest",
+    "com.kingzcheung.xime.ui.keyboard.CustomMergedSwipeTest",
+    "com.kingzcheung.xime.rime.AuxCodeSessionTest",
+    "com.kingzcheung.xime.service.DirectAuxCodeTest",
+    "com.kingzcheung.xime.settings.AuxCodeTablesTest",
+    "com.kingzcheung.xime.service.HardwareCandidateNavigationTest",
+    "com.kingzcheung.xime.service.HardwareGamePassthroughTest",
+    "com.kingzcheung.xime.service.InlineSuggestionLifecycleTest",
+    "com.kingzcheung.xime.ui.keyboard.AutofillPagesTest",
+    "com.kingzcheung.xime.settings.BackupManagerTest",
+    "com.kingzcheung.xime.settings.KeySettingsBackupTest",
+    "com.kingzcheung.xime.settings.StorageStatsTest",
+    "com.kingzcheung.xime.clipboard.ClipboardGroupKeepTest",
+    "com.kingzcheung.xime.ui.menubar.ClipboardCardLinesTest",
+    "com.kingzcheung.xime.model.CandidateModelInstallationTest",
+    "com.kingzcheung.xime.ui.settings.SettingsSearchCoverageTest",
+)
+
+# 门禁测试按名字认：*GateTest / *GuardTest / *MatrixTest / *CoverageTest / *MustPassTest。写进仓库就是发版门禁，
+# 不用再记得往上面两张表里加（12-14 审计：18 个门禁只有 6 个在表里，其余 12 个发版时从不跑）。
+GATE_TEST_NAME = re.compile(r"(?:Gate|Guard|Matrix|Coverage|MustPass)Test\.kt$")
+
+
+def discover_gate_tests(root: Path) -> tuple[str, ...]:
+    """Every unit test class under app/src/test/java whose file name marks it as a gate, as a --tests filter."""
+    base = Path(root) / "app/src/test/java"
+    found = []
+    if base.is_dir():
+        for path in sorted(base.rglob("*Test.kt")):
+            if not GATE_TEST_NAME.search(path.name):
+                continue
+            package = re.search(r"(?m)^package\s+([\w.]+)", path.read_text(encoding="utf-8", errors="ignore"))
+            if package:
+                found.append(f"{package.group(1)}.{path.stem}")
+    return tuple(found)
+
+
+def release_test_suite(root: Path, tier: str) -> tuple[str, ...]:
+    listed = P0_SAFETY_TEST_CLASSES + (P1_REGRESSION_TEST_CLASSES if tier == "p1" else ())
+    return tuple(dict.fromkeys(listed + discover_gate_tests(root)))
+
+
+CRITICAL_RELEASE_ARTERIES = {
+    "keyboard_ui": "app/src/main/java/com/kingzcheung/xime/ui/keyboard/",
+    "ime_service": "app/src/main/java/com/kingzcheung/xime/service/",
+    "native_engine": "app/src/main/jni/",
+    "rime_assets": "app/src/main/assets/",
+    "backup_storage": "app/src/main/java/com/kingzcheung/xime/settings/Backup",
+    "glide_decoder": "app/src/main/java/com/kingzcheung/xime/glide/",
+    "speech_asr": "app/src/main/java/com/kingzcheung/xime/speech/",
+}
+
+
+def classify_release_blast_radius(changed_files: list[str]) -> dict:
+    """Risk-tier a release by changed production files & touched critical subsystems (LOW / MEDIUM / HIGH)."""
+    prod = sorted({f.strip() for f in changed_files if f.strip().startswith("app/src/main/")})
+    arteries = sorted(
+        name for name, prefix in CRITICAL_RELEASE_ARTERIES.items() if any(f.startswith(prefix) for f in prod)
+    )
+    n = len(prod)
+    if n > 30 or (n > 20 and len(arteries) >= 2):
+        tier = "HIGH"
+    elif n > 15 or len(arteries) >= 2:
+        tier = "MEDIUM"
+    else:
+        tier = "LOW"
+    return {"tier": tier, "coreFiles": n, "arteries": arteries}
+
+
+def parse_dexdump_registers(dexdump_output: str) -> tuple[int, list[str], list[str]]:
+    """Scan dexdump output for parameterized methods (ins > 0) whose total registers exceed 256 (R8 VerifyError P0)."""
+    max_param_reg = 0
+    fatals: list[str] = []
+    warns: list[str] = []
+    cls_desc = ""
+    method_name = ""
+    registers = -1
+    for line in dexdump_output.splitlines():
+        s = line.strip()
+        if s.startswith("Class descriptor"):
+            cls_desc = s.split(":", 1)[1].strip().strip("'")
+        elif s.startswith("name") and ":" in s:
+            method_name = s.split(":", 1)[1].strip().strip("'")
+        elif s.startswith("registers") and ":" in s:
+            try:
+                registers = int(s.split(":", 1)[1].strip())
+            except ValueError:
+                registers = -1
+        elif s.startswith("ins") and ":" in s and registers >= 0:
+            try:
+                ins = int(s.split(":", 1)[1].strip())
+            except ValueError:
+                ins = 0
+            if ins > 0:
+                if registers > max_param_reg:
+                    max_param_reg = registers
+                label = f"{cls_desc}.{method_name} (registers={registers}, ins={ins})"
+                if registers > 256:
+                    fatals.append(label)
+                elif registers >= 248:
+                    warns.append(label)
+            registers = -1
+    return max_param_reg, fatals, warns
+
+
+def check_apk_r8_registers(dexdump: Path, apk_path: Path, runner) -> tuple[int, list[str]]:
+    """Extract classes*.dex from a Release APK and enforce parameterized method registers <= 256."""
+    import tempfile
+    import zipfile
+
+    max_param_reg = 0
+    fatals: list[str] = []
+    warns: list[str] = []
+    with zipfile.ZipFile(apk_path) as zf, tempfile.TemporaryDirectory(prefix="cyime-dexcheck-") as tmp:
+        dex_names = sorted(n for n in zf.namelist() if re.fullmatch(r"classes\d*\.dex", n))
+        if not dex_names:
+            raise DeliveryError(f"{apk_path.name} 中未找到 classes*.dex。")
+        for dex_name in dex_names:
+            dex_file = Path(tmp) / dex_name
+            dex_file.write_bytes(zf.read(dex_name))
+            out = runner.run([str(dexdump), str(dex_file)], timeout=180)
+            m_reg, f_list, w_list = parse_dexdump_registers(out)
+            if m_reg > max_param_reg:
+                max_param_reg = m_reg
+            fatals.extend(f_list)
+            warns.extend(w_list)
+    if fatals:
+        raise DeliveryError(
+            "R8 寄存器门禁阻断：带参方法总寄存器超过 256（正式包运行必触发 VerifyError 崩溃）：\n  "
+            + "\n  ".join(fatals[:10])
+        )
+    return max_param_reg, warns
+
+
+def is_public_release_options(opts: BuildOptions) -> bool:
+    """True only for clean public release editions (轻量发布包 / 完整发布包); self-use/dev/elder/friend builds use personal/."""
+    if opts.dev_tools or opts.audience or opts.private_gloss or opts.cylm or opts.exclude_dicts:
+        return False
+    if not opts.offline_models:
+        if opts.offline_ids or opts.t9_model not in (None, "", "none") or opts.t9_rerank not in (None, "", "none"):
+            return False
+        return True
+    if opts.t9_model != "@best_public" or opts.t9_rerank != "@best_public":
+        return False
+    return True
+
+
+def output_subdir(version: str, kind: str, opts: BuildOptions, edition: str | None = None) -> str:
+    if is_public_release_options(opts):
+        ed = edition or ("full" if opts.offline_models else "standard")
+        return f"editions/{version}/{ed}/{kind}"
+    slug = opts.audience or ("full" if opts.offline_models else "device")
+    return f"personal/{version}/{slug}/{kind}"
+
+
 class Packager(ad.Delivery):
     def __init__(self, root: Path, opts: BuildOptions, runner=None, config=None):
         self.p = opts
@@ -543,6 +806,7 @@ class Packager(ad.Delivery):
         self.kind = opts.build_type
         self.edition = "full" if opts.offline_models else "standard"
         self.model = resolve_model(opts.t9_model, self.config)
+        self.rerank = resolve_rerank(opts.t9_rerank, self.config)
         known = {d["id"] for d in list_dicts(root)}
         unknown = set(opts.exclude_dicts) - known
         if unknown:
@@ -561,6 +825,10 @@ class Packager(ad.Delivery):
         self.state = ad.read_json(self.state_path) if self.state_path.is_file() else {"builds": {}}
         self.state.setdefault("builds", {})
         self.staging = Staging(self.root, self.model, self.work)
+        self.rerank_staging = RerankStaging(self.root, self.rerank, self.work)
+        # 作者的设备装的就是公开包（11-24）：装到设备的包不带私人九键模型、私人释义。老人包另有规格。
+        if opts.install and not opts.audience and (opts.private_gloss or opts.t9_model == "@best_private"):
+            raise DeliveryError("装到设备的包要和公开包一样：不带私人九键模型（@best_private）和私人释义包。")
         self.gloss = None
         if opts.private_gloss:
             if opts.audience or opts.publish:
@@ -580,11 +848,14 @@ class Packager(ad.Delivery):
         self.cylm_staging = CylmStaging(self.root, self.cylm, self.work)
         if opts.publish and self.kind != "release":
             raise DeliveryError("调试版不能发布到 GitHub Release。")
+        if opts.publish and not is_public_release_options(opts):
+            raise DeliveryError("自用测试包、老人包、朋友包或带非标准内置模型的包不能公开发布；请使用“轻量发布包”或“完整发布包”。")
 
     # -- identity --------------------------------------------------------
     def variant(self) -> dict:
         return {"buildType": self.kind, "offlineModels": self.p.offline_models,
                 "t9Model": {"name": self.model.name, "sha256": self.staging.sha256} if self.model else None,
+                **({"t9Rerank": {"tier": self.rerank[0].parent.name, **self.rerank_staging.sha256}} if self.rerank else {}),
                 "excludedDicts": list(self.p.exclude_dicts),
                 # Only present for a partial offline edition, so earlier build records stay valid.
                 **({"offlineIds": list(self.p.offline_ids)} if self.p.offline_ids else {}),
@@ -603,15 +874,18 @@ class Packager(ad.Delivery):
     def delivered_versions(self):
         return delivered_versions(self.root)
 
-    def receipt_path(self, edition):
-        return self.root / f"app/build/outputs/apk/editions/{self.version}/{edition}/{self.kind}/latest.json"
+    def output_rel(self, edition: str | None = None) -> str:
+        return output_subdir(self.version, self.kind, self.p, edition)
+
+    def receipt_path(self, edition=None):
+        return self.root / f"app/build/outputs/apk/{self.output_rel(edition)}/latest.json"
 
     def require_committed_sources(self):
         # The staged model is a build input, not a source change; it is removed after the run.
-        target = T9_TARGET
+        staged_targets = {T9_TARGET, RERANK_ONNX_TARGET, RERANK_VOCAB_TARGET}
         changes = self.git("diff", "--name-only", "--ignore-submodules=dirty", "HEAD", "--", *ad.SOURCE_PATHS)
         new = self.git("ls-files", "--others", "--exclude-standard", "--", *ad.SOURCE_PATHS)
-        paths = [p for p in (changes + "\n" + new).splitlines() if p and ad.source_input(p) and p != target]
+        paths = [p for p in (changes + "\n" + new).splitlines() if p and ad.source_input(p) and p not in staged_targets]
         if paths:
             raise DeliveryError("发布需要先提交源码改动（本地构建/安装不需要）：\n" + "\n".join(paths[:15]))
 
@@ -619,7 +893,7 @@ class Packager(ad.Delivery):
     def load_artifact(self, edition, require_source=True):
         receipt = ad.read_json(self.receipt_path(edition))
         expected = {"version": self.version, "versionCode": self.code, "buildType": self.kind,
-                    "bundledModels": edition == "full"}
+                    "bundledModels": self.p.offline_models}
         if any(receipt.get(k) != v for k, v in expected.items()):
             raise DeliveryError(f"{edition} 构建回执和本次选项不符，拒绝使用。")
         if receipt.get("packager", {}).get("variant") != self.variant_id():
@@ -714,7 +988,8 @@ class Packager(ad.Delivery):
         return args
 
     def build_parameters(self) -> str:
-        parameters = f"-BuildType {self.kind.capitalize()} -GradleArguments @(" + ",".join(ad.ps_quote(x) for x in self.gradle_arguments()) + ")"
+        parameters = (f"-BuildType {self.kind.capitalize()} -OutputSubdir {ad.ps_quote(self.output_rel(self.edition))}"
+                      f" -GradleArguments @(" + ",".join(ad.ps_quote(x) for x in self.gradle_arguments()) + ")")
         if self.p.offline_models:
             parameters += " -BundleModels"
         return parameters
@@ -735,18 +1010,25 @@ class Packager(ad.Delivery):
         manifest = self.r.run([self.aapt, "dump", "xmltree", path, "AndroidManifest.xml"])
         if not ime_label_ok(manifest):
             raise DeliveryError("输入法服务没有写死的名字“CyIME”，系统设置可能显示成类名。")
+        if not ime_direct_boot_ok(manifest):
+            raise DeliveryError("P0-AND-09：输入法服务缺少 android:directBootAware=true，重启未解锁时无法输入复杂锁屏密码。")
         import zipfile
         with zipfile.ZipFile(path) as apk:
             names = apk.namelist()
             data = inspect_input_data(apk)
             check_input_data(data, self.staging.sha256 if self.model else None,
-                             self.gloss_staging.sha256 if self.gloss else None, self.cylm_staging.sha256)
+                             self.gloss_staging.sha256 if self.gloss else None, self.cylm_staging.sha256,
+                             self.rerank_staging.sha256)
             # Text assets that could point at a gloss file: catalogs, manifests, yaml/json/tsv/txt under assets.
             texts = {n: apk.read(n) for n in names
                      if n.startswith("assets/") and n.rsplit(".", 1)[-1] in ("json", "yaml", "yml", "txt", "tsv", "md", "list")
                      and not n.startswith("assets/gloss/")}
         if not self.gloss and not self.cylm:
             problems = public_violations(names, texts)
+            if is_public_release_options(self.p) and self.model:
+                private_model = resolve_model("@best_private", self.config)
+                if private_model and self.staging.sha256 == ad.digest(private_model):
+                    problems.append("公开完整包打入了私人九键模型（@best_private）")
             if problems:
                 raise DeliveryError("安装包带了不能离开本机的内容：" + "；".join(problems))
             say("[VERIFY] 公开内容检查通过：无私人释义包，无 cyime_gloss-v9 引用。")
@@ -769,6 +1051,18 @@ class Packager(ad.Delivery):
         receipt_path = self.receipt_path(self.edition)
         receipt = ad.read_json(receipt_path)
         receipt["inputData"] = data
+        if self.kind == "release":
+            exe_name = "dexdump.exe" if os.name == "nt" else "dexdump"
+            dexdump = Path(self.aapt).parent / exe_name
+            if not dexdump.is_file():
+                found = shutil.which(exe_name)
+                dexdump = Path(found) if found else dexdump
+            if not dexdump.is_file():
+                raise DeliveryError("SDK build-tools 缺少 dexdump，无法执行正式包 R8 寄存器门禁。")
+            max_reg, warns = check_apk_r8_registers(dexdump, Path(path), self.r)
+            receipt["r8MaxParamRegisters"] = max_reg
+            warn_note = f"（高水位 >=248：{len(warns)} 个）" if warns else ""
+            say(f"[VERIFY] R8 寄存器门禁通过：带参方法峰值寄存器 {max_reg} <= 256{warn_note}。")
         ad.write_json(receipt_path, receipt)
         say(f"[VERIFY] 九键模型：{self.model.name if self.model else '无'}；私人释义：{'有' if self.gloss else '无'}；"
             f"中文联想：公共基础表，分类词库 {len(data['builtinCellDictionaries'])} 个。"
@@ -792,9 +1086,61 @@ class Packager(ad.Delivery):
         return f"手写训练题库已放到设备 {target}：" + "、".join(f.name for f in files)
 
     # -- publication -----------------------------------------------------
+    def release_blast_radius(self) -> dict:
+        try:
+            tags = [t.strip() for t in self.git("tag", "--sort=-creatordate").splitlines() if t.strip() and t.strip() != self.version]
+        except DeliveryError:
+            tags = []
+        base_tag = tags[0] if tags else None
+        if not base_tag:
+            return {"baseTag": None, **classify_release_blast_radius([])}
+        diff = self.git("diff", "--name-only", f"{base_tag}..HEAD", "--", "app/src/main")
+        return {"baseTag": base_tag, **classify_release_blast_radius(diff.splitlines())}
+
+    def p0_safety_gate(self, tier: str = "p1"):
+        suite = release_test_suite(self.root, tier)
+        gate_file = self.work / "p0-safety-gate.json"
+        if gate_file.is_file():
+            try:
+                recorded = ad.read_json(gate_file)
+            except (OSError, ValueError):
+                recorded = {}
+            # 回执要同一个提交、同一组测试：新加的门禁不能借旧回执跳过。
+            if (recorded.get("commit") == self.commit
+                    and recorded.get("passed") is True
+                    and recorded.get("suite") == list(suite)
+                    and (recorded.get("tier") == "p1" or recorded.get("tier") == tier)):
+                say(f"[PUBLISH] P0/P1 发布质量门禁回执已就绪（tier={recorded.get('tier', 'p0')}，commit {self.commit[:8]}）。")
+                return
+        say(f"[PUBLISH] 正在执行公开发版前强制 {tier.upper()} 事前安全与回归单测门禁（共 {len(suite)} 个核心测试类）…")
+        gradlew = self.root / ("gradlew.bat" if os.name == "nt" else "gradlew")
+        cmd = [str(gradlew), ":app:testDebugUnitTest", "--no-daemon", "--max-workers=2"]
+        for cls in suite:
+            cmd.extend(["--tests", cls])
+        self.r.run(cmd, timeout=1800, live=True)
+        self.work.mkdir(parents=True, exist_ok=True)
+        ad.write_json(gate_file, {"commit": self.commit, "version": self.version, "tier": tier, "passed": True,
+                                  "suite": list(suite)})
+        say(f"[PUBLISH] {tier.upper()} 事前安全与回归单测门禁全部通过（commit {self.commit[:8]}）。")
+
+    def publication_gate(self, editions):
+        super().publication_gate(editions)
+        blast = self.release_blast_radius()
+        artery_note = "、".join(blast["arteries"]) if blast["arteries"] else "无核心动脉变更"
+        say(f"[RISK-TIER: {blast['tier']}] 相对 {blast['baseTag'] or '初始'} 改动生产文件 {blast['coreFiles']} 个（触及：{artery_note}）。")
+        if blast["tier"] == "HIGH" and not self.p.prerelease:
+            say("[MANDATE] 高风险变更规模（HIGH）：发布 Latest 前请确认已完成只读 GPT 红队挑刺及测试包/Pre-release 真机缓冲验证。")
+        for edition in editions:
+            receipt = ad.read_json(self.receipt_path(edition))
+            max_reg = receipt.get("r8MaxParamRegisters")
+            if not isinstance(max_reg, int) or max_reg > 256:
+                raise DeliveryError(f"{edition} 构建回执缺少有效的 R8 寄存器门禁记录（r8MaxParamRegisters={max_reg}）。")
+        self.p0_safety_gate(tier="p1")
+
     def publish(self, artifacts):
         self.stage("PUBLISH")
         self.publication_gate([a["edition"] for a in artifacts])
+        self.require_p0_gate(artifacts)
         self.check_remote_tag()
         info = self.release_info()
         if info is None:
@@ -875,6 +1221,9 @@ class Packager(ad.Delivery):
                          f"临时放入 {T9_TARGET}，结束后移除")
         else:
             lines.append("九键模型：不带（九键回到旧算法，用户可在模型管理里下载）")
+        if self.rerank:
+            lines.append(f"神经重排：{self.rerank[0].parent.name}/t9_rerank.onnx（{human(self.rerank[0].stat().st_size)}，"
+                         f"SHA256 {self.rerank_staging.sha256['t9_rerank.onnx'][:16]}…）临时放入 {RERANK_ONNX_TARGET}，结束后移除")
         if self.gloss:
             lines.append(f"私人释义包：{self.gloss.name}（{human(self.gloss.stat().st_size)}，SHA256 {self.gloss_staging.sha256[:16]}…）"
                          f"临时放入 {GLOSS_TARGET}，结束后移除")
@@ -885,6 +1234,7 @@ class Packager(ad.Delivery):
         kept = [d["name"] for d in dicts if d["id"] not in p.exclude_dicts]
         dropped = [d["name"] for d in dicts if d["id"] in p.exclude_dicts]
         lines.append("内置词库：" + ("、".join(kept) or "无") + (f"；去掉 {'、'.join(dropped)}" if dropped else ""))
+        lines.append(f"输出目录：app/build/outputs/apk/{self.output_rel(self.edition)}")
         lines.append("Gradle：build-apk.ps1 " + self.build_parameters())
         if p.install:
             lines.append(f"安装：{p.serial or '唯一已授权设备'}（adb install -r，保留数据，不降级不卸载）")
@@ -912,7 +1262,7 @@ class Packager(ad.Delivery):
             return
         self.check_delivered_version()
         self.dependencies()
-        with self.staging, self.gloss_staging, self.cylm_staging:
+        with self.staging, self.rerank_staging, self.gloss_staging, self.cylm_staging:
             if self.p.publish:
                 self.check_remote_tag()
                 existing = self.release_info()
@@ -1081,6 +1431,8 @@ def build_options_from_args(a, config) -> BuildOptions:
             values[key] = value
     if a.t9_model is not None:
         values["t9_model"] = a.t9_model
+    if getattr(a, "t9_rerank", None) is not None:
+        values["t9_rerank"] = a.t9_rerank
     if a.no_install:
         values["install"] = False
     if getattr(a, "push_banks", None) is False:
@@ -1155,6 +1507,7 @@ def main(argv=None) -> int:
     b.add_argument("--offline-model", dest="offline_ids", action="append", default=[], metavar="ID",
                    help="只放这些离线模型（可重复，ID 见 info 的 offline）；不写则放全部")
     b.add_argument("--t9-model", help="九键词组模型：模型目录里的文件名、完整路径、@best_private／@best_public，或 none")
+    b.add_argument("--t9-rerank", help="全布局神经 KV 重排模型：目录或 .onnx 路径、@best_public／@best_max／@best_lite，或 none")
     b.add_argument("--audience", choices=["elder", "friend"], help="按老人包／朋友包要求构建并检查（一般由预设给出）")
     b.add_argument("--exclude-dict", dest="exclude_dicts", action="append", default=[], metavar="ID",
                    help="去掉某个内置词库（可重复），ID 见 info")

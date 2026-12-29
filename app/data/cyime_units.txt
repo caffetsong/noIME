@@ -1,0 +1,44 @@
+# 大小写混写的单位和缩写（2026-12-26，#1298 同类）：中文 26 键、双拼里按 Shift 打 mL、kW、dB，以前首选是「没L」「看W」「的B」，
+# 要的写法一个都没有。雾凇的英文词表只有 GHz、pH。只进 26 键和双拼查英文的那张表（melt_eng）：
+# 要按这个大小写打（或全大写）才出，小写的 ml、kw、db 照旧是中文，九键、14 键不变。
+# 只收至少有一个大写字母的；全小写的（kg、cm）和拼音简拼分不开，不收。
+# 全大写的只收 MB、GB（以前排在 MBA、GBA 后面）；KB、TB、MW 按大写打，引擎本来就把字母原样排第一，不收。
+mL
+Hz
+kHz
+MHz
+THz
+kW
+kWh
+kWp
+Wh
+Ah
+mAh
+mA
+mV
+kV
+kVA
+eV
+dB
+dBm
+dBi
+Pa
+kPa
+hPa
+MPa
+GPa
+mmHg
+kN
+kJ
+mSv
+MB
+GB
+KiB
+MiB
+GiB
+TiB
+Kbps
+Mbps
+Gbps
+Tbps
+IoT

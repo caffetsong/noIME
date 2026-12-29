@@ -1,5 +1,13 @@
 package com.kingzcheung.xime.ui.keyboard
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -60,12 +68,17 @@ import androidx.compose.ui.platform.LocalContext
 import com.kingzcheung.xime.settings.SettingsPreferences
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.positionInWindow
+import com.kingzcheung.xime.ui.theme.liveWindowPosition
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -75,6 +88,8 @@ import androidx.compose.ui.zIndex
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+
+internal val LocalUnifiedSideBackdropActive = compositionLocalOf { false }
 
 /** 悬浮键盘卡片圆角；调整覆盖层的四角示意与它同心，避免示意被圆角切掉。 */
 internal val FloatingKeyboardCardCorner = 16.dp
@@ -167,6 +182,8 @@ internal fun FloatingKeyboardContainer(
     oneHandedAllowed: Boolean = true,
     /** 「填满留空处」：固定卡片两侧铺了键盘背景，卡片和两侧拼成一整条（全屏手写时两侧不铺）。 */
     sidesFilled: Boolean = false,
+    /** 单手带侧边按钮时外框整宽共用同一份背景修饰，避免卡片与空侧双层叠色或接缝割裂。 */
+    unifiedSideBackdrop: Modifier? = null,
     fixedCutout: WindowInsets = WindowInsets.displayCutout,
     /**
      * 分体显示中：固定卡片两边按屏幕对称留边。横屏挖孔、三键导航只在一边，系统把输入法窗口让开那一边（窗口里量不到挖孔），
@@ -194,7 +211,8 @@ internal fun FloatingKeyboardContainer(
     // Keys, toolbar and the resize frame now use the same geometry before release.
     val previewRect = previewRectState?.value
     val splitJoin = if (previewRect != null) LocalSplitJoinMotion.current else null
-    val geometryLocked = isFloatingMode && rememberFloatingGeometryLocked()
+    val floatingGeometryLocked = rememberFloatingGeometryLocked()
+    val geometryLocked = isFloatingMode && floatingGeometryLocked
     val lockedNow by rememberUpdatedState(geometryLocked)
     val hideDragBar = previewRect != null && LocalKeyboardResizeOpacityEditing.current?.value == true
 
@@ -239,10 +257,13 @@ internal fun FloatingKeyboardContainer(
             val left = leftDp.dp
             val right = rightDp.dp
             // 让开的那条只铺键盘底色；分体挖着中缝时这层底色也挖掉中缝，不然中缝被它填上。
-            var origin by remember { mutableStateOf(Offset.Zero) }
+            val safeLoc = remember { IntArray(2) }
+            var rootOrigin by remember { mutableStateOf(Offset.Zero) }
             if (left > 0.dp || right > 0.dp) Box(Modifier.fillMaxSize()
-                .onGloballyPositioned { origin = it.positionInWindow() }
-                .clipSplitGapColumn(splitGap?.takeIf { it.cutsKeyboard }?.gapX(), splitGap) { origin }
+                .onGloballyPositioned { rootOrigin = it.positionInRoot() }
+                .clipSplitGapColumn(splitGap?.takeIf { it.cutsKeyboard }?.gapX(), splitGap) {
+                    hostView.liveWindowPosition(rootOrigin, safeLoc)
+                }
                 .keyboardPanelBackground(backgroundColor))
             Box(Modifier.fillMaxSize().absolutePadding(left = left, right = right)) { content() }
         }
@@ -251,38 +272,57 @@ internal fun FloatingKeyboardContainer(
                 // 宽度按整 dp 存，屏幕宽多半不是整 dp（1080px / 2.625 = 411.43dp → 411dp = 1079px）：
                 // 差不到 1dp 时卡片居中会把多出的 1px 放在左边，透出后面的应用，看着像左边一条缝、右边没有。
                 // 差不到 1dp 就是要铺满整宽。
-                val width = (resolvedWidthDp.takeIf { it > 0 }
-                    ?: resolvedFixedKeyboardWidth(maxWidth.value.roundToInt(), fixedWidthDp)).dp.coerceAtMost(maxWidth)
-                    .let { if (maxWidth - it < 1.dp) maxWidth else it }
-                val travel = ((maxWidth - width) / 2f).value
-                val shift = fixedOffsetX.toFloat().coerceIn(-travel, travel)
-                val touchesLeft = shift <= -travel + 0.5f
-                val touchesRight = shift >= travel - 0.5f
-                val cardLeft = travel + shift
-                val undockPull = remember { UndockPullState() }
-                Box(Modifier.align(Alignment.TopCenter)
-                    .absoluteOffset(x = shift.dp)
-                    .width(width).fillMaxSize().clip(cardShape(touchesLeft, touchesRight)).testTag("fixed-keyboard-card")
-                    .then(if (onUndock != null) Modifier.undockPull(undockPull, onUndock) else Modifier)
-                    .onGloballyPositioned { coords ->
-                        undockPull.card = coords
-                        val pos = coords.positionInWindow()
-                        onCardPositioned(pos.x.roundToInt(), pos.y.roundToInt(),
-                            (pos.x + coords.size.width).roundToInt(), (pos.y + coords.size.height).roundToInt())
-                    }) {
-                    SafeContent(cardLeft, travel - shift) {
-                        CompositionLocalProvider(LocalKeyboardCardTopCorner provides cardTopCorner(touchesLeft, touchesRight)) {
-                            LanguageMenuPanel { keyboardContent() }
+                val validHost = maxWidth >= 1.dp
+                val hostWidth = maxWidth.coerceAtLeast(1.dp)
+                val targetWidth = (resolvedWidthDp.takeIf { it > 0 }
+                    ?: resolvedFixedKeyboardWidth(hostWidth.value.roundToInt(), fixedWidthDp)).dp.coerceAtMost(hostWidth)
+                    .let { if (hostWidth - it < 1.dp) hostWidth else it }
+                val travel = ((hostWidth - targetWidth) / 2f).value.coerceAtLeast(0f)
+                val targetShift = fixedOffsetX.toFloat().coerceIn(-travel, travel)
+                val targetCardLeft = travel + targetShift
+
+                // 换边、恢复全宽、调节确认回弹使用平滑位移动画；切向/屏幕宽度突变或首帧 0 宽测量时直接对齐，不做跨屏拉伸。
+                val widthAnim = remember { Animatable(targetWidth.value) }
+                val shiftAnim = remember { Animatable(targetShift) }
+                var seeded by remember { mutableStateOf(false) }
+                var lastHostW by remember { mutableFloatStateOf(hostWidth.value) }
+                LaunchedEffect(targetWidth.value, targetShift, hostWidth.value, validHost) {
+                    val hostChanged = kotlin.math.abs(lastHostW - hostWidth.value) > 2f
+                    lastHostW = hostWidth.value
+                    if (!seeded || !validHost || hostChanged) {
+                        seeded = validHost
+                        widthAnim.snapTo(targetWidth.value)
+                        shiftAnim.snapTo(targetShift)
+                    } else {
+                        coroutineScope {
+                            launch {
+                                if (kotlin.math.abs(widthAnim.value - targetWidth.value) > 0.25f) {
+                                    widthAnim.animateTo(targetWidth.value, tween(220, easing = FastOutSlowInEasing))
+                                } else {
+                                    widthAnim.snapTo(targetWidth.value)
+                                }
+                            }
+                            launch {
+                                if (kotlin.math.abs(shiftAnim.value - targetShift) > 0.25f) {
+                                    shiftAnim.animateTo(targetShift, tween(220, easing = FastOutSlowInEasing))
+                                } else {
+                                    shiftAnim.snapTo(targetShift)
+                                }
+                            }
                         }
                     }
-                    if (onUndock != null) UndockHandle(Modifier.align(Alignment.TopCenter), undockPull,
-                        dragIndicatorColor, highlightColor)
                 }
-                val sideState = if (oneHandedAllowed && onOneHandedSwitchSide != null && onOneHandedExpand != null) {
+
+                val curWidth = widthAnim.value.dp.coerceIn(1.dp, hostWidth)
+                val curTravel = ((hostWidth - curWidth) / 2f).value.coerceAtLeast(0f)
+                val curShift = shiftAnim.value.coerceIn(-curTravel, curTravel)
+                val curCardLeft = curTravel + curShift
+
+                val sideState = if (validHost && oneHandedAllowed && onOneHandedSwitchSide != null && onOneHandedExpand != null) {
                     resolveOneHandedSideState(
-                        hostWidthDp = maxWidth.value,
-                        cardLeftDp = cardLeft,
-                        cardRightDp = cardLeft + width.value,
+                        hostWidthDp = hostWidth.value,
+                        cardLeftDp = targetCardLeft,
+                        cardRightDp = targetCardLeft + targetWidth.value,
                         leftCutoutDp = leftInset,
                         rightCutoutDp = rightInset,
                         fold = KeyboardFoldState.fold,
@@ -290,25 +330,113 @@ internal fun FloatingKeyboardContainer(
                 } else {
                     OneHandedSideState(OneHandedEmptySideMode.NONE, null, 0f, 0f)
                 }
-                if (sideState.mode == OneHandedEmptySideMode.SIDE_CONTROLS) {
-                    OneHandedSideRail(
-                        sideState = sideState,
-                        sidesFilled = sidesFilled,
-                        onSwitchSide = onOneHandedSwitchSide!!,
-                        onExpand = onOneHandedExpand!!,
-                        onResize = onOneHandedResize ?: {},
-                        onHapticFeedback = onOneHandedHaptic,
-                        onBoundsPositioned = onSideControlsPositioned,
-                    )
-                } else {
-                    LaunchedEffect(sideState.mode) {
-                        onSideControlsPositioned(emptyList())
+                val isSideControlsTarget = sideState.mode == OneHandedEmptySideMode.SIDE_CONTROLS
+                var keepUnifiedDuringExpand by remember { mutableStateOf(false) }
+                LaunchedEffect(isSideControlsTarget, curWidth.value >= hostWidth.value - 1f, widthAnim.isRunning) {
+                    if (isSideControlsTarget) {
+                        keepUnifiedDuringExpand = true
+                    } else if (curWidth.value >= hostWidth.value - 1f || !widthAnim.isRunning) {
+                        keepUnifiedDuringExpand = false
+                    }
+                }
+                val unifiedSidePanel = isSideControlsTarget || (keepUnifiedDuringExpand && curWidth.value < hostWidth.value - 1f)
+                val showLeftRail = isSideControlsTarget && sideState.dockedSide == OneHandedSide.RIGHT
+                val showRightRail = isSideControlsTarget && sideState.dockedSide == OneHandedSide.LEFT
+                var lastLeftRail by remember { mutableStateOf(sideState) }
+                var lastRightRail by remember { mutableStateOf(sideState) }
+                if (showLeftRail) lastLeftRail = sideState
+                if (showRightRail) lastRightRail = sideState
+
+                val effectiveSidesFilled = sidesFilled || unifiedSidePanel
+                fun effectiveCardShape(tl: Boolean, tr: Boolean) = if (!effectiveSidesFilled) fixedCardShape
+                    else filledSidesCardShape(tl, tr, roundedTop, roundedBottom)
+                fun effectiveTopCorner(tl: Boolean, tr: Boolean) =
+                    if (!effectiveSidesFilled || (tl && tr)) fixedTopCorner else 0.dp
+
+                val touchesLeft = curShift <= -curTravel + 0.5f
+                val touchesRight = curShift >= curTravel - 0.5f
+                val undockPull = remember { UndockPullState() }
+
+                val cardWindowLoc = remember { IntArray(2) }
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .then(
+                            if (unifiedSidePanel) {
+                                Modifier
+                                    .clip(fixedCardShape)
+                                    .then(unifiedSideBackdrop ?: Modifier.keyboardPanelBackground(backgroundColor))
+                            } else Modifier
+                        )
+                ) {
+                    CompositionLocalProvider(
+                        LocalUnifiedSideBackdropActive provides (unifiedSidePanel && unifiedSideBackdrop != null)
+                    ) {
+                        Box(Modifier.align(Alignment.TopCenter)
+                            .absoluteOffset(x = curShift.dp)
+                            .width(curWidth).fillMaxSize()
+                            .clip(effectiveCardShape(touchesLeft, touchesRight))
+                            .testTag("fixed-keyboard-card")
+                            .then(if (onUndock != null) Modifier.undockPull(undockPull, onUndock) else Modifier)
+                            .onGloballyPositioned { coords ->
+                                undockPull.card = coords
+                                val pos = hostView.liveWindowPosition(coords.positionInRoot(), cardWindowLoc)
+                                onCardPositioned(pos.x.roundToInt(), pos.y.roundToInt(),
+                                    (pos.x + coords.size.width).roundToInt(), (pos.y + coords.size.height).roundToInt())
+                            }) {
+                            SafeContent(curCardLeft, curTravel - curShift) {
+                                CompositionLocalProvider(LocalKeyboardCardTopCorner provides effectiveTopCorner(touchesLeft, touchesRight)) {
+                                    LanguageMenuPanel { keyboardContent() }
+                                }
+                            }
+                            if (onUndock != null) UndockHandle(Modifier.align(Alignment.TopCenter), undockPull,
+                                dragIndicatorColor, highlightColor)
+                        }
+                    }
+
+                    AnimatedVisibility(
+                        visible = showLeftRail,
+                        enter = fadeIn(tween(200, delayMillis = 50)) + scaleIn(tween(200, delayMillis = 50), initialScale = 0.88f),
+                        exit = fadeOut(tween(140)) + scaleOut(tween(140), targetScale = 0.88f),
+                    ) {
+                        OneHandedSideRail(
+                            sideState = lastLeftRail,
+                            sidesFilled = effectiveSidesFilled,
+                            onSwitchSide = onOneHandedSwitchSide ?: {},
+                            onExpand = onOneHandedExpand ?: {},
+                            onResize = onOneHandedResize ?: {},
+                            onHapticFeedback = onOneHandedHaptic,
+                            onBoundsPositioned = { rects ->
+                                if (showLeftRail) onSideControlsPositioned(rects)
+                            },
+                        )
+                    }
+                    AnimatedVisibility(
+                        visible = showRightRail,
+                        enter = fadeIn(tween(200, delayMillis = 50)) + scaleIn(tween(200, delayMillis = 50), initialScale = 0.88f),
+                        exit = fadeOut(tween(140)) + scaleOut(tween(140), targetScale = 0.88f),
+                    ) {
+                        OneHandedSideRail(
+                            sideState = lastRightRail,
+                            sidesFilled = effectiveSidesFilled,
+                            onSwitchSide = onOneHandedSwitchSide ?: {},
+                            onExpand = onOneHandedExpand ?: {},
+                            onResize = onOneHandedResize ?: {},
+                            onHapticFeedback = onOneHandedHaptic,
+                            onBoundsPositioned = { rects ->
+                                if (showRightRail) onSideControlsPositioned(rects)
+                            },
+                        )
+                    }
+                    LaunchedEffect(isSideControlsTarget) {
+                        if (!isSideControlsTarget) onSideControlsPositioned(emptyList())
                     }
                 }
             }
         } else {
             val previewWidth = with(density) { previewRect.width.toDp() }
             val previewHeight = with(density) { previewRect.height.toDp() }
+            val resizeWindowLoc = remember { IntArray(2) }
             BoxWithConstraints(modifier = Modifier.fillMaxSize().then(measureHost)) {
                 val touchesLeft = previewRect.left <= 0.5f
                 val touchesRight = previewRect.right >= constraints.maxWidth - 0.5f
@@ -324,7 +452,7 @@ internal fun FloatingKeyboardContainer(
                         .clip(cardShape(touchesLeft, touchesRight))
                         .testTag("fixed-keyboard-resize-preview")
                         .onGloballyPositioned { coords ->
-                            val pos = coords.positionInWindow()
+                            val pos = hostView.liveWindowPosition(coords.positionInRoot(), resizeWindowLoc)
                             val size = coords.size
                             onCardPositioned(
                                 pos.x.roundToInt(),
@@ -385,7 +513,7 @@ internal fun FloatingKeyboardContainer(
         val dragAreaHeight = floatingDragAreaHeightDp((bottomContentPaddingDp * contentScale).roundToInt(),
             bottomKeyClearance?.value ?: 0f, cardTotalHeight.value, footerDp).dp
         val horizontalTravel = ((maxWidth.value - normalRect.width / density.density) / 2f).coerceAtLeast(0f)
-        val minimumY = minOffsetY.coerceIn(0, maxHeight.value.roundToInt()).toFloat()
+        val minimumY = minOffsetY.coerceIn(0, maxHeight.value.roundToInt().coerceAtLeast(0)).toFloat()
         val maxOffsetY = (maxHeight.value - cardTotalHeight.value).coerceAtLeast(minimumY)
         val safeOffsetY = (maxHeight.value - baseRect.bottom / density.density)
         val safeOffsetX = (baseRect.centerX / density.density - maxWidth.value / 2f)
@@ -473,11 +601,13 @@ internal fun FloatingKeyboardContainer(
                 .testTag("floating-position-corners")
                 .semantics { stateDescription = if (cornersLit) "lit" else "off" },
         )
+        val floatingHostView = androidx.compose.ui.platform.LocalView.current
+        val floatingCardLoc = remember { IntArray(2) }
         Box(
             modifier = cardPlacement
                 // 按未旋转的矩形上报；触摸区由后台按角度转过去。
                 .onGloballyPositioned { coords ->
-                    val pos = coords.positionInWindow()
+                    val pos = floatingHostView.liveWindowPosition(coords.positionInRoot(), floatingCardLoc)
                     val size = coords.size
                     onCardPositioned(
                         pos.x.roundToInt(),

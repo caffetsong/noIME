@@ -38,9 +38,10 @@ object CellWordAutoUpdate {
     /** A clock moved backwards also counts as due, so a wrong date cannot stop updates for good. */
     internal fun due(now: Long, checkedAt: Long): Boolean = now < checkedAt || now - checkedAt >= INTERVAL_MS
 
-    /** Apply only a downloaded word revision, never a cell selection the user has not confirmed. */
+    /** Apply only downloaded online word/built-in updates, never a cell selection the user has not confirmed. */
     internal fun shouldApply(state: CellDictionaryState): Boolean =
-        !state.reimportPending && state.downloadedWordRevision != state.appliedWordRevision &&
+        !state.reimportPending &&
+            (state.downloadedWordRevision != state.appliedWordRevision || state.builtinUpdatePending) &&
             state.selected == state.applied && state.selectedEnglish == state.appliedEnglish
 
     /** Called when the keyboard hides. Returns at once; nothing runs while the user types. */

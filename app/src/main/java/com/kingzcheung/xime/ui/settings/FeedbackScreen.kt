@@ -3,6 +3,7 @@ package com.kingzcheung.xime.ui.settings
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,7 +26,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.twotone.BugReport
 import androidx.compose.material.icons.twotone.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -57,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -83,6 +87,8 @@ import java.util.Date
 import java.util.Locale
 
 private const val TAG = "FeedbackScreen"
+private const val GITHUB_ISSUES_URL = "https://github.com/Cyletix/CyIME/issues"
+private const val GITHUB_NEW_ISSUE_URL = "https://github.com/Cyletix/CyIME/issues/new"
 /** 页面里看日志只显示最后这么多字（整份照样发出去）。 */
 private const val PREVIEW_CHARS = 200_000
 
@@ -95,6 +101,7 @@ private const val PREVIEW_CHARS = 200_000
 @Composable
 fun FeedbackScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val app = context.applicationContext
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -115,6 +122,8 @@ fun FeedbackScreen(onBack: () -> Unit) {
     }
 
     fun say(message: String) { scope.launch { snackbar.showSnackbar(UiTexts.text(context, message)) } }
+
+    fun notStarted() = say("没有开始记录，请检查存储空间")
 
     fun finishManual() {
         busy = true
@@ -186,13 +195,22 @@ fun FeedbackScreen(onBack: () -> Unit) {
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
             item {
                 RecordCard(live = live, now = now, busy = busy,
-                    onStart = { Feedbacks.startManual(app) },
+                    onStart = { if (!Feedbacks.startManual(app)) notStarted() },
                     onFinish = { finishManual() },
-                    onAlways = { Feedbacks.startAlways(app) },
+                    onAlways = { if (!Feedbacks.startAlways(app)) notStarted() },
                     onSaveRecent = { saveRecent() },
                     onStopAlways = { Feedbacks.stopAlways(app) })
                 SettingsNote("日志仅记录键盘功能的使用情况、错误信息和所在应用。" +
                     "输入内容会在记录前替换为字数标记（如“〔3字〕”）。无痕模式和密码框中不记录。日志保存在本机，发送前可预览。")
+                SettingsSection(title = "公开问题追踪") {
+                    SettingsItem(
+                        icon = Icons.TwoTone.BugReport,
+                        title = "GitHub Issues",
+                        subtitle = "查看已知问题与修复进度，或直接在 GitHub 提交反馈",
+                        onClick = { uriHandler.openUri(GITHUB_ISSUES_URL) },
+                        showArrow = true,
+                    )
+                }
             }
             if (recordings.isEmpty()) item { DictionaryEmptyLine("暂无日志") }
             else item { SettingsGroupTitle("已保存的日志（已选 ${selected.size} / ${recordings.size} 段）") }
@@ -241,7 +259,7 @@ private fun RecordCard(
                 Text(if (ContribUpload.available())
                     "1. 点击「开始记录」\n2. 重现问题\n3. 返回此页，点击「结束，填写问题」。填写说明后，点击「上传」或「分享」。"
                 else
-                    "1. 点击「开始记录」\n2. 重现问题\n3. 返回此页，点击「结束，填写问题」。填写说明后，点击「分享」并选择发送方式。",
+                    "1. 点击「开始记录」\n2. 重现问题\n3. 返回此页，点击「结束，填写问题」。填写说明后，点击「提 GitHub Issue」或「分享」。",
                     style = MaterialTheme.typography.bodyMedium)
                 Text("也可通过键盘菜单中的「记录日志」开始或停止记录。", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -299,6 +317,7 @@ private fun RecordingRow(rec: Recording, checked: Boolean, enabled: Boolean, onC
 @Composable
 private fun FeedbackForm(initial: List<String>, recordings: List<Recording>, onBack: () -> Unit, onSent: () -> Unit) {
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val app = context.applicationContext
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -361,6 +380,44 @@ private fun FeedbackForm(initial: List<String>, recordings: List<Recording>, onB
                         }
                     }
                 }) { Text("上传") }
+                OutlinedButton(enabled = ready, modifier = Modifier.weight(1f), onClick = {
+                    withConsent {
+                        scope.launch {
+                            try {
+                                val r = report()
+                                if (chosen.isNotEmpty()) {
+                                    clipboard.setText(AnnotatedString(r.toShareText(BuildConfig.VERSION_NAME, System.currentTimeMillis())))
+                                    com.kingzcheung.xime.ui.i18n.UiToast.makeText(
+                                        context, "完整诊断内容已复制到剪贴板，可在 GitHub Issue 中粘贴", android.widget.Toast.LENGTH_LONG,
+                                    ).show()
+                                }
+                                val title = problem.trim().lineSequence().firstOrNull().orEmpty().take(80)
+                                val body = buildString {
+                                    append("### 问题描述\n")
+                                    append(problem.trim()).append("\n\n")
+                                    if (steps.isNotBlank()) {
+                                        append("### 重现步骤\n")
+                                        append(steps.trim()).append("\n\n")
+                                    }
+                                    append("### 环境信息\n")
+                                    append("- CyIME 版本：").append(BuildConfig.VERSION_NAME).append(" (").append(BuildConfig.GIT_HASH).append(")\n")
+                                    if (summary.isNotBlank()) append("- 设备与设置：").append(summary).append('\n')
+                                    if (chosen.isNotEmpty()) append("\n> 脱敏运行日志已复制到剪贴板，可在此粘贴补充。\n")
+                                }
+                                val url = android.net.Uri.parse(GITHUB_NEW_ISSUE_URL).buildUpon()
+                                    .appendQueryParameter("title", title)
+                                    .appendQueryParameter("body", body)
+                                    .build().toString()
+                                uriHandler.openUri(url)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (e: Exception) {
+                                FileLogger.e(TAG, "open github issue failed", e)
+                                snackbar.showSnackbar(UiTexts.text(context, "打开 GitHub 失败：${e.message ?: "未知错误"}"))
+                            }
+                        }
+                    }
+                }) { Text("提 GitHub Issue") }
                 OutlinedButton(enabled = ready, modifier = Modifier.weight(1f), onClick = {
                     withConsent {
                         scope.launch {

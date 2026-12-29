@@ -16,6 +16,7 @@
 #include <cstring>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <queue>
 #include <memory>
@@ -311,23 +312,40 @@ struct Adapt {
     Freeze();
     if (n1 == 0) n1 = 1;
   }
-  // cylm_forget: every trigram with one of `ids` or among `keys` is taken out; the lower orders are rebuilt from the
-  // rest as Decay does. Returns the number taken out.
-  size_t Forget(const std::unordered_set<int32_t>& ids, const std::unordered_set<uint64_t>& keys) {
+  // cylm_forget of one word: every trigram with one of `ids` is taken out; the lower orders are rebuilt from the rest as
+  // Decay does. Returns the number taken out.
+  size_t Forget(const std::unordered_set<int32_t>& ids) {
     std::vector<std::pair<uint64_t, float>> kept;
     size_t removed = 0;
     c3.Each([&](uint64_t k, float c) {
       const int32_t a = int32_t(k >> 42), b = int32_t((k >> 21) & 0x1FFFFF), w = int32_t(k & 0x1FFFFF);
-      if (keys.count(k) || ids.count(a) || ids.count(b) || ids.count(w)) { ++removed; return; }
+      if (ids.count(a) || ids.count(b) || ids.count(w)) { ++removed; return; }
       kept.push_back({k, c});
     });
-    if (!removed) return 0;
+    if (removed) Rebuild(kept);
+    return removed;
+  }
+  // cylm_forget of a sentence (CyIME 2026-12-14): takes back what learning this text added, and nothing else. Each
+  // trigram of the text's path loses `take` (the times the text was learned, as cylm_learn adds them); a trigram
+  // other sentences share (<s> <s> 我, 去 北京 的) keeps their counts. Entries left under 0.5 go, as in Decay.
+  // Returns the number of trigram types changed.
+  size_t Subtract(const std::unordered_map<uint64_t, float>& take) {
+    std::vector<std::pair<uint64_t, float>> kept;
+    size_t changed = 0;
+    c3.Each([&](uint64_t k, float c) {
+      const auto it = take.find(k);
+      if (it != take.end()) { ++changed; c -= it->second; if (c < 0.5f) return; }
+      kept.push_back({k, c});
+    });
+    if (changed) Rebuild(kept);
+    return changed;
+  }
+  void Rebuild(const std::vector<std::pair<uint64_t, float>>& kept) {
     c3.Clear(); h3.Clear(); t3.Clear(); cont2.Clear(); h2.Clear(); t2.Clear(); cont1.Clear(); n1 = 0; vocab = 1;
     for (auto& [k, c] : kept) AddTrigram(int32_t(k >> 42), int32_t((k >> 21) & 0x1FFFFF), int32_t(k & 0x1FFFFF), c);
     Freeze();
     if (n1 == 0) n1 = 1;
     ++version;
-    return removed;
   }
   size_t Trigrams() const { return c3.Size(); }
   bool Save(const char* path) const {  // the counts file Load reads (cylm_adapt)
@@ -613,6 +631,8 @@ struct Reranker {
     OrtSessionOptions* so = nullptr;
     if (api->CreateEnv(ORT_LOGGING_LEVEL_WARNING, "cylm", &env) || api->CreateSessionOptions(&so)) return false;
     api->SetIntraOpNumThreads(so, threads); api->SetSessionGraphOptimizationLevel(so, ORT_ENABLE_ALL);
+    if (OrtStatus* s1 = api->AddSessionConfigEntry(so, "session.intra_op.allow_spinning", "0")) api->ReleaseStatus(s1);
+    if (OrtStatus* s2 = api->AddSessionConfigEntry(so, "session.inter_op.allow_spinning", "0")) api->ReleaseStatus(s2);
     if (lean) { api->DisableCpuMemArena(so); api->DisableMemPattern(so); api->SetInterOpNumThreads(so, 1); }  // the gate: small, rare calls
 #ifdef _WIN32
     std::wstring w(model, model + std::strlen(model));
@@ -1505,22 +1525,54 @@ static size_t ForgetRuns(Adapt& adapt, const std::vector<std::vector<std::string
   if (!adapt.loaded) return 0;
   size_t words = 0;
   for (const auto& run : runs) words += run.size();
-  std::unordered_set<int32_t> ids;
-  std::unordered_set<uint64_t> keys;
+  // One word: forget the word, every trigram it is in (as the user dictionary erases the word's whole record).
+  if (words == 1) {
+    const int32_t x = adapt.Lookup(runs.front().front());
+    return x >= 0 ? adapt.Forget(std::unordered_set<int32_t>{x}) : 0;
+  }
+  // A sentence: only what learning this sentence added (CyIME 2026-12-14). Taking out every trigram with one of its
+  // words wiped the learning of every other sentence with 明天 or 北京 in it: one long press undid unrelated picks.
+  std::unordered_map<uint64_t, float> path;  // the text's trigrams, as cylm_learn adds them, with how often each
   const int32_t start = adapt.Lookup("<s>"), end = adapt.Lookup("</s>");
+  if (start < 0 || end < 0) return 0;
   for (const auto& run : runs) {
     int32_t a = start, b = start;
-    bool known = start >= 0;
     for (const auto& w : run) {
       const int32_t x = adapt.Lookup(w);
-      if (x >= 0 && (words == 1 || Utf8Decode(w).size() >= 2)) ids.insert(x);
-      known = known && x >= 0;
-      if (known) keys.insert(Adapt::K3(a, b, x));
+      if (x < 0) return 0;  // a word never learned: nothing of the text was learned
+      path[Adapt::K3(a, b, x)] += 1;
       a = b; b = x;
     }
-    if (known && end >= 0) keys.insert(Adapt::K3(a, b, end));
+    path[Adapt::K3(a, b, end)] += 1;
   }
-  return adapt.Forget(ids, keys);
+  // How many times the text was learned: the most every trigram of its path can give back.
+  double times = std::numeric_limits<double>::infinity();
+  for (const auto& [k, n] : path) times = std::min(times, double(adapt.c3.Get(k)) / n);
+  if (times > 0 && std::isfinite(times)) {
+    for (auto& [k, n] : path) n = float(n * times);
+    return adapt.Subtract(path);
+  }
+  // Never learned as itself, only inside longer sentences (learned 我明天去北京, forgets the candidate 明天去): take
+  // out what ties its own words together and nothing else, so it ranks as before. Two words: every trigram where
+  // they stand next to each other (… 明天 去, 明天 去 …). Three or more: every trigram that is three words of it in a
+  // row (明天 去 北京); a trigram with only two of them in a row (我 明天 去) may come from another sentence that
+  // shares just those two (我明天去上海), so it stays. Trigrams of other sentences without them are untouched.
+  std::unordered_map<uint64_t, float> take;
+  adapt.c3.Each([&](uint64_t k, float c) {
+    const int32_t t[3] = {int32_t(k >> 42), int32_t((k >> 21) & 0x1FFFFF), int32_t(k & 0x1FFFFF)};
+    for (const auto& run : runs) {
+      if (run.size() < 2) continue;
+      std::vector<int32_t> ids;
+      for (const auto& w : run) ids.push_back(adapt.Lookup(w));
+      const size_t span = std::min<size_t>(run.size(), 3);  // words of the text in a row the trigram must hold
+      bool hit = false;
+      for (size_t i = 0; !hit && i + span <= ids.size(); ++i)        // the text's windows of `span` words
+        for (size_t j = 0; !hit && j + span <= 3; ++j)               // placed at each position of the trigram
+          hit = std::equal(ids.begin() + i, ids.begin() + i + span, t + j);
+      if (hit) { take[k] = c; return; }
+    }
+  });
+  return take.empty() ? 0 : adapt.Subtract(take);
 }
 int cylm_forget(CylmModel* m, const char* text) {
   if (!m || !text) return -1;

@@ -12,9 +12,325 @@ on:
         required: false
         default: false
         type: boolean
+      tests:
+        description: '只跑这些测试类（空格隔开，可用 *），留空跑全部'
+        required: false
+        default: ''
+        type: string
+      ime_tests:
+        description: '只在模拟器里跑这一个仪器测试类（完整类名）'
+        required: false
+        default: ''
+        type: string
+      p0_substitute:
+        description: '只跑 P0 门禁的模拟器替代检查（没有测试设备时用；结果不是发版回执）'
+        required: false
+        default: false
+        type: boolean
+      upgrade_from:
+        description: '只跑升级检查：从这个标签（如 1.16.13）升级到现在的代码，查个人数据还在不在'
+        required: false
+        default: ''
+        type: string
 
 jobs:
+  upgrade-check:
+    if: ${{ github.event.inputs.upgrade_from != '' }}
+    runs-on: ubuntu-latest
+    name: Upgrade check (emulator)
+    timeout-minutes: 180
+    env:
+      OLD_REF: ${{ github.event.inputs.upgrade_from }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
+      - name: Install NDK and build tools
+        run: |
+          sdkmanager "ndk;29.0.14206865" "build-tools;36.0.0"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> $GITHUB_ENV
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build libleveldb-dev
+          pip install --break-system-packages plyvel
+
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Cache native deps
+        uses: actions/cache@v6
+        with:
+          path: |
+            app/src/main/jni/onnxruntime
+            app/src/main/jniLibs/**/libonnxruntime.so
+          key: native-${{ runner.os }}-${{ hashFiles('app/build-logic/tasks-native.gradle.kts') }}
+          restore-keys: |
+            native-${{ runner.os }}-
+
+      - name: Restore the old APK
+        id: old
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/old-apk
+          key: upgrade-old-${{ env.OLD_REF }}-1
+
+      - name: Build the old release from its tag
+        # 正式包的签名只在作者电脑上，装不上另一把钥匙签的新版：从标签原样编一份，两边用同一把临时密钥。
+        # 只借现在的一个构建脚本：模拟器的处理器没有离线翻译的现成库，旧脚本为此不肯编。
+        if: steps.old.outputs.cache-hit != 'true'
+        run: |
+          git worktree add "$RUNNER_TEMP/old" "refs/tags/$OLD_REF"
+          cd "$RUNNER_TEMP/old"
+          git submodule update --init --recursive --depth 1 || git submodule update --init --recursive
+          cp "$GITHUB_WORKSPACE/app/build-logic/tasks-offline-translate.gradle.kts" app/build-logic/
+          chmod +x gradlew
+          ./gradlew downloadOnnx --no-daemon
+          ./gradlew :app:assembleRelease -I "$GITHUB_WORKSPACE/scripts/emulator-release-abi.gradle" -Pcyime.emulatorCheck=true --no-daemon
+          mkdir -p "$RUNNER_TEMP/old-apk"
+          cp app/build/outputs/apk/release/*x86_64*.apk "$RUNNER_TEMP/old-apk/old.apk"
+          cd "$GITHUB_WORKSPACE"
+          git worktree remove --force "$RUNNER_TEMP/old" || rm -rf "$RUNNER_TEMP/old"
+
+      - name: Save the old APK
+        if: steps.old.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/old-apk
+          key: upgrade-old-${{ env.OLD_REF }}-1
+
+      - name: Cache CMake build
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            app/.cxx
+            app/src/main/jni/boost
+            app/src/main/jni/boost-*.tar.xz
+          key: cmake-emulator-${{ runner.os }}-${{ hashFiles('app/src/main/jni/CMakeLists.txt') }}
+
+      - name: Build the current code
+        run: |
+          git config core.fileMode false
+          chmod +x gradlew
+          ./gradlew downloadOnnx --no-daemon
+          ./gradlew :app:assembleRelease -I scripts/emulator-release-abi.gradle -Pcyime.emulatorCheck=true --no-daemon
+          keytool -genkeypair -keystore "$RUNNER_TEMP/throwaway.jks" -storepass throwaway -keypass throwaway \
+            -alias throwaway -keyalg RSA -keysize 2048 -validity 2 -dname "CN=CyIME emulator check"
+          mkdir -p "$RUNNER_TEMP/apk"
+          sign() { "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks "$RUNNER_TEMP/throwaway.jks" --ks-pass pass:throwaway --out "$2" "$1"; }
+          sign "$RUNNER_TEMP/old-apk/old.apk" "$RUNNER_TEMP/apk/old.apk"
+          sign app/build/outputs/apk/release/*x86_64*.apk "$RUNNER_TEMP/apk/new.apk"
+
+      - name: Upgrade on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          disk-size: 8000M
+          script: bash scripts/upgrade-emulator-ci.sh "$RUNNER_TEMP/apk/old.apk" "$RUNNER_TEMP/apk/new.apk" "$OLD_REF"
+
+      - name: Upload the result
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: upgrade-check
+          path: app/build/reports/upgrade-check/
+          retention-days: 14
+
+  ime-tests:
+    if: ${{ github.event.inputs.ime_tests != '' }}
+    runs-on: ubuntu-latest
+    name: IME test (emulator)
+    timeout-minutes: 150
+    env:
+      ONLY: ${{ github.event.inputs.ime_tests }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
+      - name: Install NDK and build tools
+        run: |
+          sdkmanager "ndk;29.0.14206865" "build-tools;36.0.0"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> $GITHUB_ENV
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build
+
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Cache native deps
+        uses: actions/cache@v6
+        with:
+          path: |
+            app/src/main/jni/onnxruntime
+            app/src/main/jniLibs/**/libonnxruntime.so
+          key: native-${{ runner.os }}-${{ hashFiles('app/build-logic/tasks-native.gradle.kts') }}
+          restore-keys: |
+            native-${{ runner.os }}-
+
+      - name: Build
+        run: |
+          chmod +x gradlew
+          ./gradlew downloadOnnx --no-daemon
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -I scripts/emulator-release-abi.gradle --no-daemon
+
+      - name: Run on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          disk-size: 8000M
+          script: bash scripts/ime-test-ci.sh "$ONLY"
+
+      - name: Upload the result
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ime-test
+          path: app/build/reports/ime-test/
+          retention-days: 14
+
+  p0-emulator-substitute:
+    if: ${{ github.event.inputs.p0_substitute == 'true' }}
+    runs-on: ubuntu-latest
+    name: P0 Gate (emulator substitute)
+    timeout-minutes: 150
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
+      - name: Install NDK and build tools
+        run: |
+          sdkmanager "ndk;29.0.14206865" "build-tools;36.0.0"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> $GITHUB_ENV
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build
+
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Cache native deps
+        uses: actions/cache@v6
+        with:
+          path: |
+            app/src/main/jni/onnxruntime
+            app/src/main/jniLibs/**/libonnxruntime.so
+          key: native-${{ runner.os }}-${{ hashFiles('app/build-logic/tasks-native.gradle.kts') }}
+          restore-keys: |
+            native-${{ runner.os }}-
+
+      - name: Cache CMake build
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            app/.cxx
+            app/src/main/jni/boost
+            app/src/main/jni/boost-*.tar.xz
+          key: cmake-emulator-${{ runner.os }}-${{ hashFiles('app/src/main/jni/CMakeLists.txt') }}
+
+      - name: Build the release APK for the emulator
+        # 和要发的包同一份源码、同样压缩混淆，只是编给模拟器的处理器，用当场生成的临时密钥签名，不上传。
+        run: |
+          git config core.fileMode false
+          chmod +x gradlew
+          ./gradlew downloadOnnx --no-daemon
+          ./gradlew :app:assembleRelease -I scripts/emulator-release-abi.gradle -Pcyime.emulatorCheck=true --no-daemon
+          keytool -genkeypair -keystore "$RUNNER_TEMP/throwaway.jks" -storepass throwaway -keypass throwaway \
+            -alias throwaway -keyalg RSA -keysize 2048 -validity 2 -dname "CN=CyIME emulator check"
+          mkdir -p "$RUNNER_TEMP/apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks "$RUNNER_TEMP/throwaway.jks" --ks-pass pass:throwaway \
+            --out "$RUNNER_TEMP/apk/emulator-release.apk" app/build/outputs/apk/release/*x86_64*.apk
+          git status --short --untracked-files=no --ignore-submodules=dirty
+
+      - name: Save CMake build
+        # 检查没过这次运行就算失败，自带的缓存步骤那时不存；编好的原生库先存下来，重跑不用再编。
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            app/.cxx
+            app/src/main/jni/boost
+            app/src/main/jni/boost-*.tar.xz
+          key: cmake-emulator-${{ runner.os }}-${{ hashFiles('app/src/main/jni/CMakeLists.txt') }}
+
+      - name: P0 gate on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          disk-size: 6000M
+          script: bash scripts/p0-emulator-ci.sh "$RUNNER_TEMP/apk/emulator-release.apk"
+
+      - name: Upload the result
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: p0-emulator-substitute
+          path: app/build/reports/p0-gate-substitute/
+          retention-days: 14
+
   unit-tests:
+    if: ${{ github.event.inputs.p0_substitute != 'true' && !github.event.inputs.upgrade_from && !github.event.inputs.ime_tests }}
     runs-on: ubuntu-latest
     name: Unit Tests
     
@@ -74,9 +390,52 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      # Robolectric 每次要从 Maven Central 下约 200 MB 的安卓运行环境，跑得多了会被限流（HTTP 429），一千多项测试一起失败。
+      # 下过一次就留着；第一次从 Google 的 Maven Central 镜像下。
+      - name: Cache Robolectric runtimes
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('app/build.gradle.kts') }}
+          restore-keys: |
+            robolectric-
+
       - name: Run Unit Tests
-        run: ./gradlew :app:testDebugUnitTest :plugin-core:testDebugUnitTest --no-daemon
+        env:
+          ONLY: ${{ github.event.inputs.tests }}
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.id=central-mirror -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
+        run: |
+          # 下载依赖碰上 Maven 限流（429）或它自己出错（5xx）时，一项测试都没跑就整个失败（12-26 一天四次）：等一会儿再来，
+          # 只有下载失败才重试，测试没过的照旧当场失败。
+          run() {
+            for wait in 60 180 300 0; do
+              if ./gradlew "$@" --no-daemon 2>&1 | tee /tmp/gradle.log; then return 0; fi
+              if [ "$wait" = 0 ] || ! grep -qE 'Received status code (429|5[0-9][0-9]) from server' /tmp/gradle.log; then return 1; fi
+              echo "下载被限流，$wait 秒后再试"; sleep "$wait"
+            done
+          }
+          set -o pipefail
+          if [ -z "$ONLY" ]; then
+            # 模拟器测试的代码也编一遍（不跑）：2026-12-25 发现少一个 import，已经几天编不过，没人知道。
+            run :app:testDebugUnitTest :plugin-core:testDebugUnitTest :app:compileDebugAndroidTestKotlin --continue
+          else
+            set -f; args=(); for name in $ONLY; do args+=(--tests "$name"); done
+            run :app:testDebugUnitTest "${args[@]}"
+          fi
         
+      # Gradle 只在日志里写一行「某某异常 at 某文件」，完整堆栈在附件里，有的环境下载不了附件。
+      - name: Print the stack traces of failed tests
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as tree
+          for path in sorted(glob.glob('**/build/test-results/test*UnitTest/*.xml', recursive=True)):
+              for case in tree.parse(path).iter('testcase'):
+                  for failure in case.findall('failure'):
+                      print('====', case.get('classname'), case.get('name'))
+                      print('\n'.join((failure.text or '').splitlines()[:120]))
+          PY
+
       - name: Generate Test Report
         if: always()
         uses: mikepenz/action-junit-report@v6
@@ -172,7 +531,7 @@ jobs:
     runs-on: ubuntu-latest
     name: Test Coverage Report
     needs: [unit-tests]
-    if: always()
+    if: ${{ always() && github.event.inputs.p0_substitute != 'true' && !github.event.inputs.upgrade_from && !github.event.inputs.ime_tests }}
     
     steps:
       - name: Checkout code

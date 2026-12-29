@@ -67,4 +67,5 @@
     <string name="subtype_label_pinyin">ピンイン</string>
     <string name="call_caption_service_label">NoIME 通話字幕</string>
     <string name="call_caption_service_description">電話や WeChat の音声・ビデオ通話中、相手の話した内容を画面下部に字幕で表示し、通話を切ると消えます。スピーカーフォンが必要です。音声はこの端末内だけで認識し、録音・アップロードはせず、画面の内容も読み取りません。</string>
+    <string name="shortcut_restore_keyboard">キーボードを戻す</string>
 </resources>

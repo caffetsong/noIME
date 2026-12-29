@@ -1,11 +1,12 @@
 // Japanese kana-kanji conversion by azooKey (libCyAzooKey.so, loaded at runtime).
 // Rime keeps the romaji, segments, menu and selection; this translator only converts.
-// Schema: translators: [..., cyime_azookey_translator]. Dictionary: <user_data_dir>/azookey/dictionary,
+// Schema: translators: [..., cyime_azookey_translator]. Dictionary: <shared_data_dir>/azookey/dictionary,
 // learning: <user_data_dir>/azookey/memory. The library is the APK's own copy (editions with models),
 // else the one the Japanese plugin downloaded (path in CYIME_AZOOKEY_LIBRARY, set by JapanesePack).
 // Without it (not downloaded yet, or 32-bit x86, which the Swift SDK does not target) the translator
 // gives nothing and the schema's echo shows the romaji.
 #include <dlfcn.h>
+#include <algorithm>
 #include <unistd.h>
 #include <cstdlib>
 #include <atomic>
@@ -100,8 +101,10 @@ AzooKeyApi& Api() {
       return api;
     }
   }
-  path base = Service::instance().deployer().user_data_dir / "azookey";
-  string dictionary = (base / "dictionary").string(), memory = (base / "memory").string();
+  // The dictionary belongs to the deployed set in use (RimePaths.active); the learning is the user's.
+  const Deployer& deployer = Service::instance().deployer();
+  string dictionary = (deployer.shared_data_dir / "azookey" / "dictionary").string();
+  string memory = (deployer.user_data_dir / "azookey" / "memory").string();
   api.ready = api.open(dictionary.c_str(), memory.c_str()) == 0;
   if (api.ready) {
 #ifdef __ANDROID__
@@ -150,6 +153,20 @@ bool ReadInt(const string& s, size_t& i, long& out) {
   while (i < s.size() && isdigit(static_cast<unsigned char>(s[i]))) ++i;
   if (i == start) return false;
   out = std::stol(s.substr(start, i - start));
+  return true;
+}
+
+// A conversion that ends in the romaji letters still being typed, after kana or kanji (良y for yoy): the last syllable
+// is half typed. Words with Latin letters of their own (OK, Tシャツ) are not.
+bool HalfTyped(const string& text, const string& code) {
+  size_t tail = text.size();
+  while (tail > 0 && isalpha(static_cast<unsigned char>(text[tail - 1])) &&
+         static_cast<unsigned char>(text[tail - 1]) < 0x80) --tail;
+  const size_t letters = text.size() - tail;
+  if (letters == 0 || tail == 0 || letters > code.size()) return false;
+  for (size_t i = 0; i < letters; ++i)
+    if (tolower(static_cast<unsigned char>(text[tail + i])) !=
+        tolower(static_cast<unsigned char>(code[code.size() - letters + i]))) return false;
   return true;
 }
 
@@ -249,6 +266,17 @@ class AzooKeyTranslator : public Translator {
     if (katakana) {
       const string kana = ToKatakana(rows.front().reading);
       translation->Append(New<SimpleCandidate>("azookey", segment.start, segment.end, kana, "", kana));
+    }
+    // 2026-12-14 (emulator, yoy): while the last syllable is half typed, azooKey's conversions keep its letter
+    // (ヨy 良y よy 世y 夜y) and its predictions of whole words (余裕 予約) come only after the third of them. A
+    // conversion that ends in the letters still being typed is not a word: such rows follow the last word for the
+    // whole input, in their order; rows for part of the input stay after both, and nothing moves when there is no
+    // such word. Words with Latin letters of their own (OK, Tシャツ) keep their place.
+    {
+      const auto whole_word = [&](const Row& row) { return row.consumed >= code.size() && !HalfTyped(row.text, code); };
+      const auto last = std::find_if(rows.rbegin(), rows.rend(), whole_word);
+      if (last != rows.rend())
+        std::stable_partition(rows.begin(), last.base(), [&](const Row& row) { return !HalfTyped(row.text, code); });
     }
     for (const Row& row : rows) {
       size_t consumed = std::min(row.consumed, code.size());

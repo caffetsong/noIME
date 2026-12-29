@@ -111,4 +111,24 @@ object LetterLayouts {
     internal fun setForTest(language: InputLanguage, layoutId: String?) {
         chosen = if (layoutId == null) chosen - language else chosen + (language to layoutId)
     }
+
+    /** 删除自建布局时，把引用它的语言字母排列清回默认 26 键。 */
+    fun clearIfUsing(context: Context, layoutId: String) {
+        val prefs = SettingsPreferences.getPrefsPublic(context)
+        val affected = InputLanguage.entries.filter { lang ->
+            chosen[lang] == layoutId || prefs.getString(PREFIX + lang.id, null) == layoutId
+        }
+        if (affected.isEmpty()) return
+        prefs.edit().apply { affected.forEach { remove(PREFIX + it.id) } }.apply()
+        chosen = chosen - affected.toSet()
+        KeysConfigHelper.applyLetterLayouts()
+    }
+
+    /** 当前把 [layoutId] 当作字母排列使用的语言列表（用于布局卡片与删除影响提示）。 */
+    fun languagesUsing(context: Context, layoutId: String): List<InputLanguage> {
+        val prefs = SettingsPreferences.getPrefsPublic(context)
+        return InputLanguage.entries.filter { lang ->
+            chosen[lang] == layoutId || prefs.getString(PREFIX + lang.id, null) == layoutId
+        }
+    }
 }

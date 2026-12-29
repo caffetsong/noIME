@@ -17,14 +17,12 @@
 
 local plugin = {}
 
-local KEY_API_KEY = "apiKey"
-local KEY_BASE_URL = "baseUrl"
-local KEY_MODEL = "model"
+-- 接口（服务商、密钥、地址、模型、请求头、出错提示）和翻译、AI 改写共用宿主内置的一份（1.16.12 起）
+local ai = require("cyime_ai")
+
 local KEY_PROMPT = "prompt"
 
 local DEFAULTS = {
-  baseUrl = "https://api.openai.com/v1",
-  model = "gpt-4o-mini",
   prompt = "你是我的智能回复助手。请根据对方消息生成 3~5 条简洁、自然、符合我语气的中文回复候选，每条不超过 30 字。严格按以下格式输出：只输出一个 JSON 对象，格式为 {\"candidates\": [\"好的呀\", \"马上来\", \"稍等片刻\"]}，candidates 是候选文本数组，不要编号、不要解释、不要任何其他文字。对方消息：{context}",
 }
 
@@ -35,46 +33,8 @@ local generating = false
 
 -- ================= 工具函数 =================
 
-local function trim(s)
-  return (s:gsub("^%s+", ""):gsub("%s+$", ""))
-end
-
--- 补默认值：只在没填过（或填的是空）时写。读到 nil 却存着这个键 = 这会儿读不出（系统钥匙一时取不到），
--- 不是没填：以前见 nil 就写默认值，把用户填的接口地址和模型盖掉了（12-01「每次更新都要重填地址和模型」）。
-local function fillDefault(key, value)
-  local v = host.config.get(key)
-  if v ~= nil and trim(v) ~= "" then return end
-  if v == nil then
-    for _, k in ipairs(host.config.keys() or {}) do
-      if k == key then return end
-    end
-  end
-  host.config.set(key, value)
-end
-
-local SPARK = "https://spark-api-open.xf-yun.com/x2"
-local function usesSpark() return host.config.get("provider") == SPARK end
-
--- 自定义请求头（11-16）：设置里每行一个「名字: 值」，加在默认请求头上；同名的（不分大小写）替换默认的，
--- 值留空就不发这个头，# 开头的行不算。只用于自定义兼容接口；值不写进日志和错误提示。
-local KEY_CUSTOM_HEADERS = "customHeaders"
-local function withCustomHeaders(headers)
-  if usesSpark() then return headers end
-  for line in (host.config.get(KEY_CUSTOM_HEADERS) or ""):gmatch("[^\r\n]+") do
-    local name, value = line:match("^%s*([%w!$%%&'*+.^_`|~-][%w!#$%%&'*+.^_`|~-]*)%s*:%s*(.-)%s*$")
-    if name ~= nil then
-      for k in pairs(headers) do
-        if k:lower() == name:lower() then headers[k] = nil end
-      end
-      if value ~= "" then headers[name] = value end
-    end
-  end
-  return headers
-end
-local function providerKey()
-  return trim(host.config.get(usesSpark() and "sparkPassword" or KEY_API_KEY) or "")
-end
-
+local trim = ai.trim
+local providerKey = ai.providerKey
 
 -- 把 LLM 输出的多行文本拆成候选列表（去除编号/引号前缀，JSON 解析失败的兜底）
 local function splitCandidates(text)
@@ -130,14 +90,10 @@ end
 -- ================= 配置 schema（与 manifest 一致，插件中心表单数据源） =================
 
 function plugin.getSettingsSchema()
-  -- 默认地址也写进配置：设置页点「保存」时宿主才会给配置里的域名联网授权
-  fillDefault(KEY_BASE_URL, DEFAULTS.baseUrl)
-  fillDefault(KEY_MODEL, DEFAULTS.model)
+  ai.fillConnectionDefaults()
   local fields = {
     { type = "section", label = "接口" },
-    { key = "provider", label = "服务商", type = "select", options = { "自定义兼容接口", SPARK },
-      helpText = "讯飞星火 X2 对应 spark-api-open.xf-yun.com。",
-      optionLabels = { [SPARK] = "讯飞星火 X2" }, defaultValue = "自定义兼容接口" },
+    ai.providerField(),
     { key = "testConnection", label = "测试接口", type = "button" },
     { type = "section", label = "提示词（清空就恢复默认）" },
     {
@@ -149,49 +105,10 @@ function plugin.getSettingsSchema()
     },
   }
   -- 旧宿主显示全部服务的独立字段；新版按所选服务显示并校验。
-  local providerFields = {
-    { value = "自定义兼容接口", fields = {
-      {
-        key = KEY_API_KEY,
-        label = "API 密钥",
-        type = "secret",
-        placeholder = "sk-…",
-        requiredWhenVisible = true,
-        helpText = "只存在这台手机里，不进备份，只发给下面的接口地址",
-      },
-      {
-        key = KEY_BASE_URL,
-        label = "接口地址",
-        type = "text",
-        defaultValue = DEFAULTS.baseUrl,
-        helpText = "OpenAI 兼容接口，到 /v1 为止。例：https://api.deepseek.com/v1、https://api.siliconflow.cn/v1",
-      },
-      {
-        key = KEY_MODEL,
-        label = "模型",
-        type = "text",
-        defaultValue = DEFAULTS.model,
-        helpText = "例：gpt-4o-mini、deepseek-chat、Qwen/Qwen2.5-7B-Instruct",
-      },
-      {
-        key = KEY_CUSTOM_HEADERS,
-        label = "自定义请求头",
-        type = "textarea",
-        placeholder = "X-Title: CyIME",
-        helpText = "可不填。每行一个「名字: 值」；和默认的同名就替换（如 Authorization），值留空就不发这个头",
-      },
-    } },
-    { value = SPARK, fields = {
-      { key = "sparkPassword", label = "星火 X2 APIPassword", type = "secret", requiredWhenVisible = true, helpText = "选择讯飞星火 X2 时填写，使用星火控制台的 HTTP 凭据" },
-    } },
-  }
   local index = 3
-  for _, group in ipairs(providerFields) do
-    for _, field in ipairs(group.fields) do
-      field.visibleWhen = { key = "provider", value = group.value }
-      table.insert(fields, index, field)
-      index = index + 1
-    end
+  for _, field in ipairs(ai.connectionFields()) do
+    table.insert(fields, index, field)
+    index = index + 1
   end
   return fields
 end
@@ -256,114 +173,20 @@ function plugin.onPanelInput(text)
   lastContext = text or ""
 end
 
--- 服务器在错误回复里说的原因（OpenAI 格式 {"error":{"message":…}}，也认 {"message":…}、{"error":"…"}、
--- {"detail":"…"}，不是 JSON 就取第一行）。只取一行、最多 80 字；回复里万一带了密钥就换成 ***。
-local MAX_SERVER_MESSAGE = 80
-
-local function serverMessage(text, apiKey)
-  text = tostring(text or "")
-  local msg = nil
-  local ok, data = pcall(host.json.decode, text)
-  if ok and type(data) == "table" then
-    local e = data.error
-    if type(e) == "table" and type(e.message) == "string" then msg = e.message
-    elseif type(e) == "string" then msg = e
-    elseif type(data.message) == "string" then msg = data.message
-    elseif type(data.detail) == "string" then msg = data.detail
-    elseif type(data.msg) == "string" then msg = data.msg
-    end
-  elseif text:match("^%s*{") then
-    -- 被截断、解析不了的 JSON：直接找 "message"
-    msg = text:match('"message"%s*:%s*"([^"]*)')
-  elseif not text:match("^%s*[%[<]") then
-    msg = text  -- 纯文字回复；HTML 错误页不显示
-  end
-  if msg == nil then return "" end
-  msg = (msg:match("^[^\r\n]*") or ""):gsub("^%s+", ""):gsub("%s+$", "")
-  if apiKey ~= nil and #apiKey >= 6 then
-    local s, e = msg:find(apiKey, 1, true)
-    while s ~= nil do
-      msg = msg:sub(1, s - 1) .. "***" .. msg:sub(e + 1)
-      s, e = msg:find(apiKey, s + 3, true)
-    end
-  end
-  -- 别家的 sk- 密钥也遮掉（task-1 这类不算）
-  msg = msg:gsub("()(sk%-[A-Za-z0-9_%-]+)", function(pos, key)
-    if pos > 1 and msg:sub(pos - 1, pos - 1):match("^[A-Za-z0-9_]$") then return key end
-    return "sk-***"
-  end)
-  local out, n = {}, 0
-  for ch in msg:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
-    n = n + 1
-    if n > MAX_SERVER_MESSAGE then return table.concat(out) .. "…" end
-    out[#out + 1] = ch
-  end
-  return msg
-end
-
--- 有的模型只接受固定的 temperature（Kimi K2.5 以后的模型、OpenAI 推理模型等），带了就回 400。
--- 遇到这种 400 就不带 temperature 重发一次，并记住这个接口地址 + 模型，之后都不带。
-local noTemperature = {}
-
-local function rejectsTemperature(status, text)
-  return status == 400 and tostring(text or ""):lower():find("temperature", 1, true) ~= nil
-end
-
 -- 调接口给 context 想几条回复。返回 items, err（err 非 nil 时 items 为 nil）
 local function requestReplies(context)
-  local apiKey = providerKey()
-  if apiKey == "" then return nil, "还没填 API 密钥：点下面的「设置」" end
-
-  local function configOr(key, default)
-    local v = trim(host.config.get(key) or "")
-    if v == "" then return default end
-    return v
-  end
-  local baseUrl = usesSpark() and SPARK or configOr(KEY_BASE_URL, DEFAULTS.baseUrl):gsub("/+$", "")
-  local model = usesSpark() and "spark-x" or configOr(KEY_MODEL, DEFAULTS.model)
-  local prompt = configOr(KEY_PROMPT, DEFAULTS.prompt)
+  local prompt = trim(host.config.get(KEY_PROMPT) or "")
+  if prompt == "" then prompt = DEFAULTS.prompt end
   prompt = prompt:gsub("{context}", function() return context end)
-
-  local headers = withCustomHeaders({
-    ["Content-Type"] = "application/json",
-    ["Authorization"] = "Bearer " .. apiKey,
-  })
-  local url = baseUrl .. "/chat/completions"
-  local endpoint = baseUrl .. "|" .. model
-  local function send(withTemperature)
-    local req = {
-      model = model,
-      messages = {
-        { role = "system", content = "你是智能回复助手。严格按格式输出：只输出一个 JSON 对象，格式为 {\"candidates\": [\"回复一\", \"回复二\"]}，不要任何其他文字。" },
-        { role = "user", content = prompt },
-      },
-    }
-    if usesSpark() then req.thinking = { type = "disabled" } end
-    if withTemperature then req.temperature = 0.8 end
-    return host.http.request("POST", url, headers, host.json.encode(req), 60000)
-  end
-
-  local withTemperature = not noTemperature[endpoint]
-  local resp = send(withTemperature)
-  if resp ~= nil and withTemperature and rejectsTemperature(resp.status, resp.text) then
-    noTemperature[endpoint] = true
-    resp = send(false)
-  end
-  if resp == nil then
-    local err = "连不上接口：" .. (host.http.lastError() or "未知错误")
+  local messages = {
+    { role = "system", content = "你是智能回复助手。严格按格式输出：只输出一个 JSON 对象，格式为 {\"candidates\": [\"回复一\", \"回复二\"]}，不要任何其他文字。" },
+    { role = "user", content = prompt },
+  }
+  local _, err, data = ai.chat(messages, 0.8, 60000)
+  if err ~= nil and data == nil then
     host.logError(err)
     return nil, err
   end
-  if resp.status ~= 200 then
-    -- 带上服务器原话，例：400: invalid temperature: only 1 is allowed for this model
-    local detail = serverMessage(resp.text, apiKey)
-    local err = "接口返回 " .. tostring(resp.status)
-    if detail ~= "" then err = tostring(resp.status) .. ": " .. detail end
-    host.logError(err)
-    return nil, err
-  end
-
-  local data = host.json.decode(resp.text or "")
   local items = {}
   if type(data) == "table" and type(data.choices) == "table" then
     for _, choice in ipairs(data.choices) do

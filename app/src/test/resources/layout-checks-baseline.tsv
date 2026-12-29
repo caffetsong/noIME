@@ -7,14 +7,15 @@
 contacts/ContactSuggestions.kt	5	编码换算+待迁移	联系人编码按键换（九键数字、14 键大写、自建合并键代表字母）；17/18 键没有换码，只按全拼查
 keyboard/KeyboardPanelLaunch.kt	6	设置页	设置页预览挑示例键盘（字母/小键盘/双拼）
 model/SetupGuide.kt	4	设置页	新手引导按键盘给说明
-rime/PinyinEditBuffer.kt	2	编码换算	九键编码显示；14 键代表字母分组（电脑 main 12-07 新合入）
+rime/PinyinEditBuffer.kt	3	编码换算	九键编码显示；14 键代表字母分组（电脑 main 12-07 新合入）；删改后按键序列比对（12-17）
 rime/RimeConfigHelper.kt	1	布局专属	手写方案不走引擎
 rime/RimeEngine.kt	4	编码换算	九键、14 键、合并键的编码条读音
 rime/T9DisplayHelper.kt	1	编码换算	九键双拼显示
 service/AuxCodeController.kt	8	编码换算	双拼尾码按合并键组换算与14键大写码区分（开不开在 LayoutFeatures.AUX_CODE）
 service/CustomMergedSwipe.kt	1	布局专属	自建合并键左右滑出第二个字母
+service/HardwareLetterSchema.kt	3	编码换算	实体键盘打字时合并键（九键、14 键、自建合并）换同方案的 26 键方案，字母照字面送（12-17）
 service/ImeDistanceBackspace.kt	1	编码换算	九键数字的拖删
-service/ImeKeyRouter.kt	6	编码换算+待迁移	九键数字是编码不是选词键；按下预计算区分九键与字母键盘（12-08）
+service/ImeKeyRouter.kt	8	编码换算+待迁移	九键数字是编码不是选词键；14 键的落点记在键码（qw→Q）下，取的时候换算（12-22）；按下预计算区分九键与字母键盘（12-08，12-15 按键盘状态认九键）
 service/ImeKeyboardCallbacks.kt	1	编码换算	14 键合并键送大写代表字母
 service/ImePinyinSyllableSelector.kt	4	编码换算+待迁移	左栏「选这个合并键上的哪个字母」只做了 14 键（开不开在 LayoutFeatures.SYLLABLE_RAIL）
 service/ImePreeditEditor.kt	10	编码换算	编码编辑条：14 键大写代表字母、九键数字（电脑 main 12-07 新合入两处：九键双拼编辑条读音）
@@ -24,6 +25,7 @@ service/RawCompositionCommit.kt	2	编码换算	原样上屏时合并键编码换
 service/T9CandidateNavigation.kt	4	布局专属	九键、笔画键盘用方向键选候选
 service/XimeInputMethodService.kt	7	画键盘	键盘尺寸；打字统计按键盘分类；合并键读音（电脑 main 12-07 新合入一处）
 settings/CellDictionaryEnglish.kt	3	编码换算+待迁移	导入词库里的英文词按键盘编码；所有合并键都按 14 键编，17/18/自建合并键上打不出
+settings/ChineseSchemas.kt	1	设置页	方案详情与显示名去掉末尾重复的「九键」后缀
 settings/CyimeInputDefaults.kt	1	编码换算	14 键双拼依赖的方案
 settings/DoublePinyinScheme.kt	1	布局专属	乱序十七自带的键盘段
 settings/DoublePinyinSchemes.kt	1	编码换算	只有小鹤模板 26 键双拼的字母表含大写
@@ -37,10 +39,10 @@ settings/WordLookup.kt	4	设置页	查字结果展示布局与双拼说明（A20
 ui/keyboard/JapaneseChoonpuKey.kt	1	布局专属	日语 26 键的长音键
 ui/keyboard/KeyboardAspectGeometry.kt	8	画键盘	键盘宽高比
 ui/keyboard/KeyboardDefaultGeometry.kt	2	画键盘	字母键盘默认尺寸
-ui/keyboard/KeyboardLayout.kt	5	画键盘	字母键盘排版（14 键行、注音大千/对齐排列）
+ui/keyboard/KeyboardLayout.kt	6	画键盘	字母键盘排版（14 键行、注音大千/对齐排列）；14 键按屏幕上实测的键位算邻键
 ui/keyboard/KeyboardLayoutScreen.kt	3	画键盘	假名、九键页面
 ui/keyboard/KeyboardLayoutState.kt	8	画键盘+待迁移	键盘页面状态；分体键盘只给 26/14 键，17/18/自建合并键没有分体（分体线程在改，改完迁）
-ui/keyboard/KeyboardSquareSnap.kt	2	画键盘	键盘吸附成方
+ui/keyboard/KeyboardSquareSnap.kt	11	画键盘	键盘按各布局实际按键尺寸吸附成方
 ui/keyboard/KeyboardView.kt	19	画键盘	键盘页面、候选栏几何、假名键；14 键合并键送大写（编码换算）；九键滑行菜单
 ui/keyboard/LayoutGestureMenuItems.kt	8	布局专属	布局手势开关（九键上下滑、合并键滑、假名提示）只在有这种键的布局出现
 ui/keyboard/NineKeyFuzzyOptions.kt	1	布局专属	九键模糊音选项
@@ -48,4 +50,5 @@ ui/keyboard/NumberKeyboardLayout.kt	2	画键盘	数字键盘跟随的底层键�
 ui/settings/LayoutInputSettingsScreen.kt	3	设置页	布局与输入页按布局列选项
 ui/settings/LayoutPreviewChoices.kt	8	设置页	布局缩略图
 ui/settings/QwertySymbolEditor.kt	1	设置页	14 键符号编辑
+ui/settings/SchemaSettingsScreen.kt	1	设置页	方案列表判断自定义双拼的九键派生方案
 viewmodel/KeyboardViewModel.kt	7	画键盘	键盘页面状态机

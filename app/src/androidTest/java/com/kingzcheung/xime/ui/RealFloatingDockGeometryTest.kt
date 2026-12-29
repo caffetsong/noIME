@@ -85,7 +85,6 @@ class RealFloatingDockGeometryTest {
             ledger.expect("floating_offset_y$suffix", state.floatingOffsetY)
             if (docking) {
                 ledger.expect("floating_mode$suffix", false)
-                ledger.expect("keyboard_opacity$suffix", 1f)
             }
         }
         fun inject(action: Int, x: Float = pointerX, y: Float = pointerY) {
@@ -131,7 +130,6 @@ class RealFloatingDockGeometryTest {
             for (signedOffset in listOf(-offset, offset)) {
                 assertFalse("activity recreation would invalidate absolute coordinates", initialActivity.isDestroyed)
                 rule.runOnUiThread {
-                    ledger.expect("keyboard_opacity$suffix", 1f)
                     ledger.write(mapOf("fixed_width_dp$suffix" to width, "fixed_offset_x$suffix" to signedOffset,
                         "keyboard_height_dp$suffix" to height, bottomPaddingFixtureKey(landscape) to 48,
                         "floating_width_dp$suffix" to floatWidth, "floating_height_dp$suffix" to 260,
@@ -182,9 +180,16 @@ class RealFloatingDockGeometryTest {
                     maxOf(preview.right, floating.right), maxOf(preview.bottom, floating.bottom)))
                 assertEdges("preview must target saved fixed rectangle", before, preview, density)
                 rule.runOnUiThread { expectDragPersistence(docking = true) }
+                // 固定、悬浮各存一份透明度，拖回固定只换成固定自己的那份，谁都不改写（12-14）。
+                val opacityKeys = listOf("keyboard_opacity$suffix", "floating_keyboard_opacity$suffix")
+                val opacityBefore = SettingsPreferences.getPrefsPublic(actual).all.let { all -> opacityKeys.map { all[it] } }
                 inject(MotionEvent.ACTION_UP)
                 rule.waitUntil(10_000) { !actual.uiState.value.isFloatingMode && exists("fixed-keyboard-card") && !exists("floating-drag-bar") }
                 rule.waitForIdle()
+                assertEquals("docking must not rewrite either mode's opacity", opacityBefore,
+                    SettingsPreferences.getPrefsPublic(actual).all.let { all -> opacityKeys.map { all[it] } })
+                assertEquals(SettingsPreferences.getKeyboardOpacity(actual, false, landscape),
+                    actual.uiState.value.keyboardOpacity, 0f)
                 val restored = screenRect("fixed-keyboard-card")
                 capture("offset-$signedOffset-restored", restored)
                 assertEdges("all four preview edges must match real fixed keyboard", preview, restored, density)

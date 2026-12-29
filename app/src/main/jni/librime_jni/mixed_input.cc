@@ -1,10 +1,12 @@
 // 中英混输: see mixed_input.h.
 #include "mixed_input.h"
 #include "exact_letter_mask.h"
+#include "recent_pronoun.h"
 
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <fstream>
 #include <functional>
@@ -40,6 +42,9 @@
 #include <rime/translation.h>
 #include <rime/translator.h>
 #include <t9_ngram_model.h>
+#include <t9_sentence_scorer.h>
+#include <learned_context.h>
+#include <text_before.h>
 #include <utf8.h>
 
 // cyime_rime/t9_cylm_sentence.h (that header needs CyLM's own include path).
@@ -83,7 +88,10 @@ constexpr double kPieceBehindMerged = 8.0;
 constexpr double kRankSpan = 2.0;
 constexpr double kUnrankedExtra = 3.0;
 // Two-letter words: almost all are abbreviations or pinyin syllables; only these and capitals typed on purpose.
+// (Those with a v, or that begin with i or u, read as no pinyin, not by their initials either: MV 的导演 came out 美V的导演.
+// CD, QQ, HR stay out: cd is 成都 to someone who types common words by their initials.)
 const std::set<std::string> kTwoLetter = {"ok", "hi", "go", "no", "up", "ai", "id", "pk", "ps", "tv", "pc"};
+const std::set<std::string> kNoPinyin = {"mv", "vr", "vs", "ip", "iq", "it", "ui"};  // not in 双拼: 小鹤 ui is 是, vs 中
 
 bool IsLetter(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
 char Lower(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; }
@@ -108,11 +116,10 @@ class Lexicon {
     return lexicon;
   }
   void EnsureLoaded() {
-    const auto& deployer = Service::instance().deployer();
-    const std::string shared = deployer.shared_data_dir.string(), user = deployer.user_data_dir.string();
-    if (loaded_ && shared == shared_ && user == user_) return;
+    // Word tables of the deployed set in use (RimePaths.active), never the files being edited.
+    const std::string shared = Service::instance().deployer().shared_data_dir.string();
+    if (loaded_ && shared == shared_) return;
     shared_ = shared;
-    user_ = user;
     loaded_ = true;
     nodes_.assign(1, Node());
     words_.clear();
@@ -160,7 +167,6 @@ class Lexicon {
   template <class F>
   void ReadDict(const std::string& name, F&& add) {
     std::ifstream in(shared_ + "/" + name);
-    if (!in) in.open(user_ + "/" + name);
     if (!in) return;
     std::string line;
     bool body = false;
@@ -196,7 +202,7 @@ class Lexicon {
   }
 
   bool loaded_ = false;
-  std::string shared_, user_;
+  std::string shared_;
   std::vector<Node> nodes_;
   std::vector<Word> words_;
 };
@@ -245,7 +251,28 @@ size_t HanCount(std::string_view s) {
   return n;
 }
 
-std::vector<WholeSpan> ExtractWholeSpans(const an<Candidate>& cand) {
+// Whether a word the model lacks is priced once, by its own weight: a dictionary word that is used at all, or a name the
+// user picked (two to four characters, none of which make a word of the model together, as in t9_sentence_rescore.cc).
+// Not any other phrase the user picked: the model prices its words, and once whole it cost a tenth of them. After 能帮我找一家
+// was picked once, 能帮我找一家有 came out 能帮我找一家you: the mixed sentence had the phrase at the one price, the
+// pinyin sentence, made of other words, had not (2026-12-23, 9 of 1000 sentences typed one after another).
+bool PricedWhole(const T9NgramModel* model, const DictEntry& word) {
+  const size_t chars = HanCount(word.text);
+  if (chars < 2) return false;
+  if (!(word.commit_count > 0 || word.evidence > 0)) return word.weight >= -13.5;
+  if (word.evidence > 0 && word.sentence_weight - word.evidence_bonus >= -13.5) return true;  // the dictionary's share
+  if (chars > 4 || !model) return false;
+  std::vector<size_t> at;
+  for (size_t i = 0; i < word.text.size(); ++i)
+    if ((static_cast<unsigned char>(word.text[i]) & 0xc0) != 0x80) at.push_back(i);
+  at.push_back(word.text.size());
+  for (size_t i = 0; i + 2 < at.size(); ++i)
+    for (size_t j = i + 2; j < at.size(); ++j)
+      if (model->Id(word.text.substr(at[i], at[j] - at[i])) != T9NgramModel::kUnseen) return false;
+  return true;
+}
+
+std::vector<WholeSpan> ExtractWholeSpans(const T9NgramModel* model, const an<Candidate>& cand) {
   std::vector<WholeSpan> out;
   if (!cand) return out;
   auto genuine = Candidate::GetGenuineCandidate(cand);
@@ -258,18 +285,33 @@ std::vector<WholeSpan> ExtractWholeSpans(const an<Candidate>& cand) {
         out.clear();
         break;
       }
-      if (HanCount(w.text) >= 2 && (w.commit_count > 0 || w.weight >= -13.5)) {
+      if (PricedWhole(model, w)) {
         out.push_back({byte, len, w.weight + kDictionaryToModel});
       }
       byte += len;
     }
   } else if (auto phrase = As<Phrase>(genuine)) {
     const std::string& full = cand->text();
-    if (HanCount(full) >= 2 && phrase->weight() >= -13.5) {
+    if (phrase->entry().text == full ? PricedWhole(model, phrase->entry())
+                                     : HanCount(full) >= 2 && phrase->weight() >= -13.5) {
       out.push_back({0, full.size(), phrase->weight() + kDictionaryToModel});
     }
   }
   return out;
+}
+
+bool Learned(const DictEntry& word) { return word.commit_count > 0 || word.evidence > 0; }
+// A name or a word of the user's own, which the models do not know and would trade for a common one that sounds alike
+// (as T9KeepsLearnedNames). Not every word picked once: after a few days that is most of them.
+bool HoldsLearned(const T9NgramModel* model, const an<Candidate>& cand) {
+  const auto own = [&](const DictEntry& word) {
+    return Learned(word) && HanCount(word.text) >= 2 && model && model->Id(word.text) == T9NgramModel::kUnseen;
+  };
+  const auto genuine = Candidate::GetGenuineCandidate(cand);
+  if (const auto sentence = As<Sentence>(genuine))
+    return std::any_of(sentence->components().begin(), sentence->components().end(), own);
+  const auto phrase = As<Phrase>(genuine);
+  return phrase && own(phrase->entry());
 }
 
 void Tokenize(const T9NgramModel* model, const std::string& text, std::vector<Token>* out,
@@ -419,7 +461,9 @@ an<const T9NgramModel> OpenModel(Engine* engine) {
   if (!engine->schema()->config()->GetString("t9/ngram_model", &model) || model.empty()) return nullptr;
   const ResourceType type{"t9_ngram", "", ".lm"};
   the<ResourceResolver> resolver(Service::instance().CreateResourceResolver(type));
-  return T9NgramModel::Open(resolver->ResolvePath(model).string());
+  auto opened = T9NgramModel::Open(resolver->ResolvePath(model).string());
+  if (!opened) opened = T9NgramModel::Open(resolver->ResolvePath(model + "_builtin").string());
+  return opened;
 }
 
 // The mixed sentence the translator made for the engine's current input. The translator hands it to the order filter
@@ -440,6 +484,7 @@ struct PieceReading {
   bool spelt_in_full = false;
   std::string preedit;
   std::vector<WholeSpan> wholes;
+  bool learned = false;  // HoldsLearned
 };
 using Readings = std::vector<PieceReading>;
 std::map<const Engine*, std::unordered_map<std::string, Readings>>& MenuFirsts() {
@@ -452,7 +497,17 @@ class MixedTranslator : public Translator {
   explicit MixedTranslator(const Ticket& ticket) : Translator(ticket) {
     if (!engine_) return;
     keys_.Read(engine_->schema()->config());
-    double_pinyin_ = engine_->schema()->schema_id().find("double_pinyin") != std::string::npos;
+    // 识别双拼（含用户自建 custom_shuangpin_*，F4）：优先读 schema/input_scheme 与 t9/rescore_keys_per_syllable，schema_id 仅兜底外部导入。
+    std::string input_scheme;
+    int keys_per_syllable = 0;
+    const std::string& id = engine_->schema()->schema_id();
+    double_pinyin_ =
+        (engine_->schema()->config()->GetString("schema/input_scheme", &input_scheme) &&
+         input_scheme == "double_pinyin") ||
+        (engine_->schema()->config()->GetInt("t9/rescore_keys_per_syllable", &keys_per_syllable) &&
+         keys_per_syllable == 2) ||
+        id.find("double_pinyin") != std::string::npos ||
+        id.rfind("custom_shuangpin_", 0) == 0;
     Context* context = engine_->context();
     if (context->get_option(kOption)) MakePinyin();
     // Made when the option is on, so the default (off) costs nothing; never while a key is composed.
@@ -465,9 +520,14 @@ class MixedTranslator : public Translator {
     });
     // Cancelling a composition and moving the caret changes the reading of the same keys
     // without a commit; updating indirect/direct auxiliary code properties also changes piece readings.
-    const bool full_pinyin = engine_->schema()->config()->IsMap("full_pinyin");
-    left_context_ = context->property_update_notifier().connect([this, full_pinyin](Context*, const std::string& name) {
-      if (full_pinyin && name == "cyime_left_context") {
+    double ctx_weight = 0.0;
+    bool learned_ctx = false;
+    const bool uses_left_context =
+        engine_->schema()->config()->IsMap("full_pinyin") ||
+        (engine_->schema()->config()->GetDouble("t9/context_weight", &ctx_weight) && ctx_weight > 0.0) ||
+        (engine_->schema()->config()->GetBool("t9/learned_context", &learned_ctx) && learned_ctx);
+    left_context_ = context->property_update_notifier().connect([this, uses_left_context](Context*, const std::string& name) {
+      if (uses_left_context && name == "cyime_left_context") {
         MenuFirsts().erase(engine_);
       } else if (name == "cyime_aux" || name == "cyime_aux_auto") {
         pieces_.clear();
@@ -572,29 +632,42 @@ class MixedTranslator : public Translator {
     }
     if (!live[state_of(0, false, false)]) return nullptr;
 
-    struct Entry { std::string text; std::string preedit; ChainState chain; double extra; bool partial_tail = false; };
+    const bool pause = model && T9RefiningSentences();
+    struct Part { size_t at, length; bool chinese; PieceReading reading; };
+    struct Entry {
+      std::string text;
+      std::string preedit;
+      ChainState chain;
+      double extra;
+      bool partial_tail = false;
+      std::vector<Part> parts;  // the keys each part was made from, after a pause
+    };
     struct Option {
       std::string text;
       double cost;
       std::string preedit;
       const std::vector<WholeSpan>* wholes = nullptr;
       bool partial_tail = false;
+      bool learned = false;
     };
     auto rank = [](const Entry& e) { return e.chain.score - e.extra; };
     std::vector<std::vector<Entry>> beams((n + 1) * 4);
-    beams[state_of(0, false, false)].push_back({std::string(), std::string(), ChainState(), 0.0, false});
+    beams[state_of(0, false, false)].push_back({std::string(), std::string(), ChainState(), 0.0, false, {}});
     size_t converted = 0;
     auto join_preedit = [](const std::string& a, const std::string& b) {
       if (a.empty()) return b;
       if (b.empty()) return a;
       return a + " " + b;
     };
-    auto add = [&](const std::vector<Entry>& from, const std::vector<Option>& options,
+    auto add = [&](const std::vector<Entry>& from, const std::vector<Option>& options, size_t at, size_t length, bool chinese,
                    std::vector<Entry>* to) {
       for (const auto& e : from) {
         for (const auto& option : options) {
           Entry x{e.text + option.text, join_preedit(e.preedit, option.preedit), e.chain, e.extra + option.cost,
-                  option.partial_tail};
+                  option.partial_tail, e.parts};
+          if (pause)
+            x.parts.push_back({at, length, chinese, {option.text, false, option.preedit,
+                               option.wholes ? *option.wholes : std::vector<WholeSpan>(), option.learned}});
           if (model) {
             std::vector<Token> tokens;
             Tokenize(model, option.text, &tokens, option.wholes);
@@ -623,7 +696,7 @@ class MixedTranslator : public Translator {
             const std::string wt = WordText(input, at, span.first, Lexicon::Get().word(w));
             options.push_back({wt, cost, keys_.merged ? raw_word : wt});
           }
-          add(from, options, &beams[to]);
+          add(from, options, at, span.first - at, false, &beams[to]);
         }
         if (after_piece) continue;
         // Converting the pieces is most of the cost: none after a start already far behind the menu's reading of
@@ -644,9 +717,9 @@ class MixedTranslator : public Translator {
           for (size_t i = 0; i < readings->size(); ++i) {
             const auto& r = (*readings)[i];
             options.push_back({r.text, kReadingRank * i + (end.second ? kPartialTail : r.spelt_in_full ? 0.0 : kInexact),
-                               r.preedit, &r.wholes, end.second});
+                               r.preedit, &r.wholes, end.second, r.learned});
           }
-          add(from, options, &beams[to]);
+          add(from, options, at, len, true, &beams[to]);
         }
       }
     }
@@ -657,11 +730,145 @@ class MixedTranslator : public Translator {
       }
     }
     if (!top) return nullptr;
-    const double top_score = model ? rank(*top) : 0.0;
-    auto candidate = New<MixedCandidate>(segment.start, segment.start + n, top->text, top_score, tail[0],
-                                         model != nullptr, false, false, top->partial_tail);
-    if (!keys_.merged && !top->preedit.empty()) candidate->set_preedit(top->preedit);
+    std::string text = top->text, preedit = top->preedit;
+    bool partial_tail = top->partial_tail;
+    double score = model ? rank(*top) : 0.0;
+    if (pause && Hopeful(input, score, model)) {
+      // The sentences there are to choose from: this one, this one with its Chinese read again, and what else was found.
+      // A name the user picked is not weighed against others: its piece stays, and no other sentence is looked at.
+      struct Read { std::string text; double score; std::string preedit; bool partial_tail; };
+      std::vector<Read> read{{text, score, top->preedit, top->partial_tail}};
+      const std::string shape = Shape(text);
+      const auto wanted = [&](const std::string& t) {
+        return read.size() < 8 && Shape(t) == shape &&
+               std::none_of(read.begin(), read.end(), [&](const Read& x) { return x.text == t; });
+      };
+      Read settled{{}, 0, {}, top->partial_tail};
+      ChainState chain;
+      bool learned = false;
+#if defined(__ANDROID__)
+      const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(200);  // each piece is a search
+#endif
+      for (const auto& part : top->parts) {
+        PieceReading piece = part.reading;
+        learned = learned || piece.learned;
+        bool again = part.chinese && !piece.learned;
+#if defined(__ANDROID__)
+        again = again && std::chrono::steady_clock::now() < until;
+#endif
+        if (again) Settle(input.substr(part.at, part.length), raw.substr(part.at, part.length), part.at, segment, &piece);
+        std::vector<Token> tokens;
+        Tokenize(model, piece.text, &tokens, &piece.wholes);
+        Extend(model, tokens, &chain);
+        settled.text += piece.text;
+        settled.preedit = join_preedit(settled.preedit, piece.preedit);
+      }
+      settled.score = chain.score - top->extra;
+      if (wanted(settled.text)) read.push_back(settled);
+      if (!learned)
+        for (int f : {2 + 1, 0 + 1})
+          for (const auto& e : beams[state_of(n, f & 2, true)])
+            if (wanted(e.text)) read.push_back({e.text, rank(e), e.preedit, e.partial_tail});
+      std::vector<std::string> texts;
+      std::vector<double> scores;
+      for (const auto& r : read) { texts.push_back(r.text); scores.push_back(r.score); }
+      const Read& chosen = read[Choose(texts, scores)];
+      text = chosen.text;
+      preedit = chosen.preedit;
+      partial_tail = chosen.partial_tail;
+      // MixedOrder goes by the word model alone: a sentence both models prefer does not lose the place the first one had.
+      score = std::max(score, chosen.score);
+    }
+    auto candidate = New<MixedCandidate>(segment.start, segment.start + n, text, score, tail[0],
+                                         model != nullptr, false, false, partial_tail);
+    if (!keys_.merged && !preedit.empty()) candidate->set_preedit(preedit);
     return candidate;
+  }
+
+  static constexpr double kHopeful = 12.0;  // kOtherKeep, below
+  // After a pause: whether the sentence may come first (MixedOrder), going by what the menu read the same keys as while
+  // they were typed. Without a reading in Chinese alone it does.
+  bool Hopeful(const std::string& input, double score, const T9NgramModel* model) const {
+    const auto firsts = MenuFirsts().find(engine_);
+    if (firsts == MenuFirsts().end()) return true;
+    const auto menu = firsts->second.find(input);
+    if (menu == firsts->second.end() || menu->second.empty()) return true;
+    const auto& first = menu->second.front();
+    return score > MixedTextLogProb(model, first.text) + (first.spelt_in_full ? 0.0 : -kHopeful);
+  }
+
+  // After a pause: what a piece of Chinese reads as when both models look for it together, as they do for a sentence
+  // without English (T9RefiningSentences). While typing it was read by the word model alone, and kept.
+  void Settle(const std::string& piece, const std::string& raw_piece, size_t offset, const Segment& segment,
+              PieceReading* kept) {
+    // Not while a commit waits for it: each piece is a search of its own.
+    if (HanCount(kept->text) < 3 || !T9SearchMayAdd()) return;
+    const size_t start = segment.start + offset;
+    Segment seg(start, start + piece.size());
+    seg.tags = segment.tags;
+    struct CylmOff {
+      CylmOff() { T9CylmSuspend(true); }
+      ~CylmOff() { T9CylmSuspend(false); }
+    } cylm_off;
+    // What stands after the cursor, or was just deleted before it, says nothing of a piece in the middle.
+    const T9PieceOnly piece_only;
+    auto translation = pinyin_->Query(!auto_aux_.empty() && keys_.merged ? raw_piece : piece, seg);
+    for (int seen = 0; translation && !translation->exhausted() && seen < 3; ++seen, translation->Next()) {
+      auto c = translation->Peek();
+      if (!c || c->start() != start || c->end() != start + piece.size()) continue;
+      const auto phrase = As<Phrase>(Candidate::GetGenuineCandidate(c));
+      const std::string text = c->text();
+      if (!phrase || !phrase->spelt_in_full() || HanCount(text) != HanCount(kept->text) ||
+          std::any_of(text.begin(), text.end(), [](char ch) { return static_cast<unsigned char>(ch) < 0x80; })) continue;
+      if (text != kept->text)
+        *kept = {text, true, c->preedit().empty() ? raw_piece : c->preedit(), ExtractWholeSpans(model_.get(), c)};
+      return;
+    }
+  }
+
+  // The sentence model has no letters: 它 stands for the English, a word that fits most places a name or a thing does.
+  // Only sentences with the same English at the same place and as many characters are compared: it cannot tell what a
+  // word of English is worth against Chinese. 843 clauses with an English word people wrote (build_mixed_set.py, `tune`),
+  // of those this makes a sentence of: 26 keys 459 -> 510 right, 14 keys 287 -> 352; the English left out 502 and 340,
+  // 东西 for it 505 and 340. The schema's own share (26 keys 4) is for sentences weighed by more than this chain: 494 and 335.
+  size_t Choose(const std::vector<std::string>& sentences, const std::vector<double>& scores) const {
+    constexpr double kShare = 1.5, kMargin = 1.0;
+    std::string name;
+    if (sentences.size() < 2 || T9KeyCame() || HanCount(sentences[0]) < 4 || !engine_->schema()->config()->GetString("t9/sentence_model", &name) ||
+        !T9UsesKvScorer(name)) return 0;
+    std::vector<std::string> texts;
+    for (const auto& s : sentences) {
+      std::string han;
+      for (size_t i = 0; i < s.size(); ++i) {
+        if (static_cast<unsigned char>(s[i]) >= 0x80) han += s[i];
+        else if (IsLetter(s[i]) && (!i || !IsLetter(s[i - 1]))) han += "它";
+      }
+      texts.push_back(han);
+    }
+    std::vector<double> neural;
+    // (One character is enough here, it is asked above: from more on 它 would count as the pronoun of the sentence.)
+    const std::string before = cyime::TextRead(engine_->context());
+    if (!T9ScoreSentencesSync(name, before, texts, &neural, 1) || neural.size() != texts.size() || !std::isfinite(neural[0]))
+      return 0;
+    cyime::TypedText::Here().pronoun().Weigh(before, sentences, &neural);
+    double best = kMargin;
+    size_t chosen = 0;
+    for (size_t i = 1; i < texts.size(); ++i) {
+      const double gain = scores[i] - scores[0] + kShare * (neural[i] - neural[0]);
+      if (std::isfinite(neural[i]) && gain > best) { best = gain; chosen = i; }
+    }
+    return chosen;
+  }
+
+  // Everything but the characters of Chinese, which are all alike here: the English of a sentence and where it stands.
+  static std::string Shape(const std::string& text) {
+    std::string out;
+    for (const char c : text) {
+      const auto b = static_cast<unsigned char>(c);
+      if (b < 0x80) out += Lower(c);
+      else if ((b & 0xC0) != 0x80) out += '#';
+    }
+    return out;
   }
 
   // Whether a sentence that has read `prefix` with `score` is kPieceBehindMerged less likely than the menu's first
@@ -848,7 +1055,8 @@ class MixedTranslator : public Translator {
     const bool typed_caps = !keys_.merged && std::all_of(input.begin() + start, input.begin() + end,
                                                          [](char c) { return c >= 'A' && c <= 'Z'; });
     // Merged keys spell several letters per key: two keys spell too many words to count any.
-    if (length == 2) return !keys_.merged && (kTwoLetter.count(LowerOf(word.text)) || (typed_caps && word.caps));
+    if (length == 2) return !keys_.merged && (kTwoLetter.count(LowerOf(word.text)) || (typed_caps && word.caps) ||
+                                                   (!double_pinyin_ && kNoPinyin.count(LowerOf(word.text))));
     if (typed_caps) return true;
     if (!model) return true;
     // A single Shift also signals an English dictionary word (wodeGit). On merged layouts an uppercase
@@ -898,6 +1106,8 @@ class MixedTranslator : public Translator {
       CylmOff() { T9CylmSuspend(true); }
       ~CylmOff() { T9CylmSuspend(false); }
     } cylm_off;
+    // What stands after the cursor, or was just deleted before it, says nothing of a piece in the middle.
+    const T9PieceOnly piece_only;
     const std::string& query_piece = (!auto_aux_.empty() && keys_.merged) ? raw_piece : piece;
     auto translation = pinyin_->Query(query_piece, seg);
     for (int seen = 0; translation && !translation->exhausted() && seen < 12 && readings.size() < kPieceReadings;
@@ -909,7 +1119,7 @@ class MixedTranslator : public Translator {
       if (std::any_of(readings.begin(), readings.end(), [&](const auto& r) { return r.text == text; })) continue;
       auto phrase = As<Phrase>(Candidate::GetGenuineCandidate(c));
       readings.push_back({text, phrase && phrase->spelt_in_full(),
-                          c->preedit().empty() ? raw_piece : c->preedit(), ExtractWholeSpans(c)});
+                          c->preedit().empty() ? raw_piece : c->preedit(), ExtractWholeSpans(model_.get(), c)});
     }
     return readings.empty() ? nullptr : &readings;
   }
@@ -1094,6 +1304,23 @@ bool LostTypedEnglish(std::string_view raw, std::string_view mixed, std::string_
   return false;
 }
 
+// What the letters typed small were made into when the pinyin sentence could not read them: a letter by itself for a
+// word (帮我打开我I放I for wifi; the dictionary has the 26 letters for what Shift types, i and v reach them as an
+// abbreviation), or an abbreviation of letters only (夫人OST等人 for frost). U盘 and B站 are words of their own.
+enum class Letters { kNone, kWord, kAlone };
+Letters LettersAmong(const an<Candidate>& genuine) {
+  const auto sentence = As<Sentence>(genuine);
+  if (!sentence) return Letters::kNone;
+  auto found = Letters::kNone;
+  for (const auto& word : sentence->components()) {
+    if (word.text.empty() || !std::all_of(word.text.begin(), word.text.end(), IsLetter)) continue;
+    if (Learned(word)) return Letters::kNone;
+    if (word.text.size() == 1) return Letters::kAlone;
+    found = Letters::kWord;
+  }
+  return found;
+}
+
 class MixedOrder : public Filter {
  public:
   explicit MixedOrder(const Ticket& ticket) : Filter(ticket) {
@@ -1127,7 +1354,10 @@ class MixedOrder : public Filter {
     auto phrase = As<Phrase>(genuine);
     const bool corrected = genuine && (genuine->type() == "cyime_omission" || genuine->type() == "cyime_spelling_edit" ||
                                        (phrase && (phrase->correction_marks().find('=') != std::string::npos ||
-                                                   phrase->fuzzy_spelling())));
+                                                   // 模糊音 the user turned on: letters that are syllables in full are what
+                                                   // was typed by that accent. Not on merged keys, which read as
+                                                   // syllables whatever was meant (周边酒店you went before 周边酒店有).
+                                                   (phrase->fuzzy_spelling() && (keys_merged_ || mixed->typed_tail() != 0)))));
     const bool spelt_whole = mixed->typed_tail() == 0 && !corrected;
     const bool spelt_partial = mixed->typed_tail() == 1 && !corrected;
     const bool partial_win = spelt_partial && !mixed->partial_tail();
@@ -1146,19 +1376,29 @@ class MixedOrder : public Filter {
         auto raw = input.substr(mixed->start(), mixed->end() - mixed->start());
         if (LostTypedEnglish(raw, mixed->text(), first->text())) place = 0;
       }
-    } else {
-      const auto generation = T9NgramModel::Generation();
-      if (!model_checked_ || generation != model_generation_) {
-        model_ = OpenModel(engine_);
-        model_checked_ = true;
-        model_generation_ = generation;
+      if (place && genuine && genuine->type() == "sentence" && mixed->scored() && mixed->end() <= input.size() && Model() &&
+          input.substr(mixed->start(), mixed->end() - mixed->start()).find_first_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ") ==
+              std::string_view::npos) {
+        const auto letters = LettersAmong(genuine);
+        if (letters != Letters::kNone) {
+          const auto wholes = ExtractWholeSpans(model_.get(), first);
+          std::vector<Token> tokens;
+          Tokenize(model_.get(), first->text(), &tokens, &wholes);
+          ChainState state;
+          Extend(model_.get(), tokens, &state);
+          gap = mixed->score() - state.score;
+          if (gap > (letters == Letters::kAlone ? -kOtherKeep : 0.0)) place = 0;
+        }
       }
-      if (!model_ || !mixed->scored()) {
+    } else {
+      if (!Model() || !mixed->scored()) {
         place = (spelt_whole || (spelt_partial && (mixed->partial_tail() || keys_merged_))) ? 1 : 0;
       } else {
-        const auto first_wholes = ExtractWholeSpans(first);
+        const auto first_wholes = ExtractWholeSpans(model_.get(), first);
         std::vector<Token> first_tokens;
-        Tokenize(model_.get(), first->text(), &first_tokens, &first_wholes);
+        // 她 where the sentence model goes on about her, although the word model finds 他 likelier: that is no reason for a
+        // sentence with letters in it to go first.
+        Tokenize(model_.get(), cyime::PronounAsIn(first->text(), mixed->text()), &first_tokens, &first_wholes);
         ChainState first_state;
         Extend(model_.get(), first_tokens, &first_state);
         gap = mixed->score() - first_state.score;
@@ -1177,11 +1417,38 @@ class MixedOrder : public Filter {
     if (mixed->completion() && first && place == 0) place = 1;
     if (!mixed->completion() && mixed->explicit_word() && genuine && genuine->type() == "sentence" &&
         first->text() != mixed->text()) place = 0;
+    if (place == 0 && covers && !corrected) {
+      const bool explicit_aux = !engine_->context()->get_property("cyime_aux").empty();
+      bool direct_aux_char = false;
+      if (!explicit_aux && !engine_->context()->get_property("cyime_aux_auto").empty() &&
+          first->end() - first->start() >= 3) {
+        const std::string_view all_input = engine_->context()->input();
+        const auto seg_raw = mixed->end() <= all_input.size()
+                                 ? all_input.substr(mixed->start(), mixed->end() - mixed->start())
+                                 : std::string_view();
+        if (seg_raw.find_first_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ") == std::string_view::npos) {
+          size_t codepoints = 0;
+          for (unsigned char b : first->text()) codepoints += (b & 0xC0) != 0x80;
+          direct_aux_char = codepoints == 1;
+        }
+      }
+      if (explicit_aux || direct_aux_char) place = 1;
+    }
     if (place >= 0) head.insert(head.begin() + std::min<size_t>(place, head.size()), mixed);
     return Rejoin(head, translation);
   }
 
  private:
+  const T9NgramModel* Model() {
+    const auto generation = T9NgramModel::Generation();
+    if (!model_checked_ || generation != model_generation_) {
+      model_ = OpenModel(engine_);
+      model_checked_ = true;
+      model_generation_ = generation;
+    }
+    return model_.get();
+  }
+
   // The menu's first candidates for the input typed so far that read all of it in Chinese (MenuFirsts).
   void Remember(const std::vector<an<Candidate>>& head, const Segment& segment) {
     const std::string& input = engine_->context()->input();
@@ -1193,7 +1460,8 @@ class MixedOrder : public Filter {
       if (text.empty() || std::any_of(text.begin(), text.end(), [](char ch) { return static_cast<unsigned char>(ch) < 0x80; }))
         continue;
       auto phrase = As<Phrase>(Candidate::GetGenuineCandidate(c));
-      readings.push_back({text, phrase && phrase->spelt_in_full(), c->preedit(), ExtractWholeSpans(c)});
+      readings.push_back({text, phrase && phrase->spelt_in_full(), c->preedit(), ExtractWholeSpans(Model(), c),
+                          HoldsLearned(Model(), c)});
     }
     if (readings.empty()) return;
     auto& firsts = MenuFirsts()[engine_];

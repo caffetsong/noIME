@@ -12,7 +12,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.positionInRoot
 
 /**
  * Fullscreen handwriting reports its control footer here (window coordinates, null when hidden)
@@ -48,7 +48,7 @@ internal fun Modifier.excludeRevealedKeyboardPanels(
 ): Modifier {
     if (!enabled) return this
     var origin by remember { mutableStateOf(Offset.Zero) }
-    return onGloballyPositioned { origin = it.positionInWindow() }.drawWithContent {
+    return onGloballyPositioned { origin = it.positionInRoot() }.drawWithContent {
         val cover = covering?.progress?.value?.coerceIn(0f, 1f) ?: 0f
         if (cover >= 1f) return@drawWithContent
         fun drawOutside(index: Int) {
@@ -57,7 +57,7 @@ internal fun Modifier.excludeRevealedKeyboardPanels(
                 return
             }
             val panel = panels[index]
-            val bounds = panel.boundsInWindow
+            val bounds = panel.boundsInRoot
             val progress = panel.progress.value.coerceIn(0f, 1f)
             if (panel === covering || progress <= 0f || bounds.width <= 0f || bounds.height <= 0f) {
                 drawOutside(index + 1)

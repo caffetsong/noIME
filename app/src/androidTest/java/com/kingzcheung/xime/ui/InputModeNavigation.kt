@@ -27,7 +27,7 @@ internal fun ComposeTestRule.chooseModeThroughLanguageAndPanel(id: String) {
     }
     waitForIdle()
     if (id != InputModes.ENGLISH && engine.getCurrentSchema() != id) {
-        onNodeWithContentDescription("输入方案").performClick()
+        onNodeWithContentDescription(com.kingzcheung.xime.keyboard.ToolbarButton.SCHEMA.label).performClick()
         try {
             waitUntil(5000) { onAllNodesWithTag("input-profile-panel", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         } catch (failure: Throwable) {

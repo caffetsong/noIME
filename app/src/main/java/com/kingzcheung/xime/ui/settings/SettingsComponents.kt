@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -46,6 +47,8 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kingzcheung.xime.ui.keyboard.preeditTabOutline
@@ -68,15 +71,12 @@ fun SettingsSection(
     title: String,
     /** 设置搜索跳转用的定位名；标题随界面语言翻译时传中文原名，搜索仍能找到这里。 */
     searchKey: String = title,
+    /** 标题右边的小字：这一组管哪个键盘。 */
+    scope: String? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(bottom = 8.dp)
-        )
+        SettingsGroupTitle(title, scope = scope)
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
@@ -113,11 +113,22 @@ internal fun SettingsRowDivider(modifier: Modifier = Modifier) {
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 }
 
-/** 卡片上方的组名，和 [SettingsSection] 的标题同一个样子。 */
+/**
+ * 卡片上方的组名。[SettingsSection] 和各页自己排的组名都走这里，所有设置页的组名同一个样子。
+ * 组名比卡片里的项大一号、加粗，左边一条主题色短竖条，上方多留一点空：滑得快时也一眼分得出哪是组、哪是项
+ * （以前组名是 14sp 主题色小字，比项的标题还小，快速滑动认不出来）。
+ */
 @Composable
-internal fun SettingsGroupTitle(title: String, modifier: Modifier = Modifier) {
-    Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(top = 8.dp, bottom = 8.dp))
+internal fun SettingsGroupTitle(title: String, modifier: Modifier = Modifier, scope: String? = null) {
+    Row(modifier.padding(top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(width = 4.dp, height = 18.dp).clip(RoundedCornerShape(2.dp))
+            .background(MaterialTheme.colorScheme.primary))
+        Spacer(Modifier.width(8.dp))
+        Text(title, style = MaterialTheme.typography.titleMedium, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.semantics { heading() })
+        if (scope != null) Text("· " + com.kingzcheung.xime.ui.i18n.tr(scope), Modifier.padding(start = 6.dp), fontSize = 13.sp, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 /** 卡片下面的一句说明：小字、次要色。提醒色只留给真正的警告。[jumps] 里列出的「」指路点一下跳到那一项（见 [settingsJumpText]）。 */
@@ -609,116 +620,6 @@ fun PreeditStyleCard(
 // ========== Previews ==========
 
 @Composable
-fun CommentDisplayCard(
-    title: String,
-    isSelected: Boolean,
-    showComment: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val primary = MaterialTheme.colorScheme.primary
-    val onSurface = MaterialTheme.colorScheme.onSurface
-
-    Box(modifier = modifier) {
-        Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surface)
-                    .clickable { onClick() }
-                    .then(
-                        if (isSelected) {
-                            Modifier.border(
-                                width = 2.dp,
-                                color = primary,
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                        } else {
-                            Modifier
-                        }
-                    )
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(primary.copy(alpha = 0.15f))
-                                    .padding(horizontal = 6.dp, vertical = 3.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = "输入法",
-                                        fontSize = 14.sp,
-                                        color = primary,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1
-                                    )
-                                    if (showComment) {
-                                        Spacer(modifier = Modifier.width(3.dp))
-                                        Text(
-                                            text = "ltif",
-                                            fontSize = 9.sp,
-                                            color = onSurface.copy(alpha = 0.5f),
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "力学",
-                                fontSize = 14.sp,
-                                color = onSurface,
-                                maxLines = 1
-                            )
-                            if (showComment) {
-                                Spacer(modifier = Modifier.width(3.dp))
-                                Text(
-                                    text = "lixue",
-                                    fontSize = 9.sp,
-                                    color = onSurface.copy(alpha = 0.5f),
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                    color = if (isSelected) primary else onSurface,
-                    maxLines = 1
-                )
-            }
-        }
-    }
-}
-
-
-@Composable
 fun KeyboardThemeCard(
     theme: KeyboardColorScheme,
     glass: com.kingzcheung.xime.settings.FrostedGlassProfiles,
@@ -729,6 +630,9 @@ fun KeyboardThemeCard(
     previewDark: Boolean? = null,
     previewAspectRatio: Float = 1.75f,
 ) {
+    // 扁平主题和玻璃二选一：卡片按这套主题真正的画法预览（[com.kingzcheung.xime.ui.theme.ThemeLook.glass]）。
+    @Suppress("NAME_SHADOWING")
+    val glass = if (theme.look?.glass == false) glass.withEnabled(false) else glass
     val kbColors = KeysConfigHelper.getKeyboardColors()
     val selectionColor = MaterialTheme.colorScheme.primary
     val swatchColor = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) theme.accentDark else theme.accentLight
@@ -779,6 +683,8 @@ fun KeyboardThemeCard(
                         keyColor = globalKeyBgLight,
                         specialKeyColor = com.kingzcheung.xime.ui.theme.resolvedSpecialKeyColor(theme, false, kbColors.specialKeyBgColor?.let(longToColor)),
                         enterKeyColor = KeyboardThemes.getEnterKeyColor(theme.id, false),
+                        deleteKeyColor = KeyboardThemes.getDeleteKeyColor(theme.id, false),
+                        look = theme.look,
                         isLeft = true,
                         single = previewDark != null,
                     )
@@ -795,6 +701,8 @@ fun KeyboardThemeCard(
                         keyColor = globalKeyBgDark,
                         specialKeyColor = com.kingzcheung.xime.ui.theme.resolvedSpecialKeyColor(theme, true, kbColors.specialKeyBgColorDark?.let(longToColor)),
                         enterKeyColor = KeyboardThemes.getEnterKeyColor(theme.id, true),
+                        deleteKeyColor = KeyboardThemes.getDeleteKeyColor(theme.id, true),
+                        look = theme.look,
                         isLeft = false,
                         single = previewDark != null,
                     )
@@ -837,6 +745,8 @@ private fun ThemeHalfPreview(
     keyColor: Color,
     specialKeyColor: Color,
     enterKeyColor: Color,
+    deleteKeyColor: Color = specialKeyColor,
+    look: com.kingzcheung.xime.ui.theme.ThemeLook? = null,
     isLeft: Boolean,
     single: Boolean = false,
 ) {
@@ -845,57 +755,93 @@ private fun ThemeHalfPreview(
         isLeft -> RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp)
         else -> RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp)
     }
+    val miniCorner = when {
+        (look?.cornerRadiusFraction ?: 0f) >= 0.35f -> 3.6.dp
+        (look?.cornerRadiusFraction ?: 0f) >= 0.28f -> 2.6.dp
+        else -> 1.5.dp
+    }
+    val miniGap = if ((look?.visualGapScaleY ?: 1f) > 1.2f) 2.2.dp else 1.5.dp
     Box(
         modifier = modifier
             .clip(shape)
             // 玻璃预览透出同明暗的页面，而不是卡片本身的底色（与键盘实际效果一致）。
             .then(if (glass.enabled) Modifier.background(glassPreviewHost(isDark)) else Modifier)
             .keyboardBackground(keyboardBackground, isDark, fallbackBg, glass)
-            .padding(4.dp)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(12.dp)
-                    .padding(horizontal = 3.dp),
+                    .height(14.dp)
+                    .background(if (!glass.enabled && look?.candidateBarDistinctSurface == true) candidateBarColor else Color.Transparent)
+                    .padding(horizontal = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (isLeft) {
+                val leadingDisc = look?.toolbarLeadingDisc(isDark)
+                if (isLeft && leadingDisc != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 6.0.dp, height = 6.4.dp)
+                            .clip(RoundedCornerShape(2.5.dp))
+                            .background(leadingDisc),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(Modifier.size(1.9.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.95f)))
+                    }
+                    Spacer(modifier = Modifier.width(3.dp))
+                }
+                if (isLeft || look?.candidatePillShape == true) {
+                    val pillFill = look?.candidateSelectedFill(isDark) ?: accentColor
                     Box(
                         modifier = Modifier
                             .width(16.dp)
                             .height(6.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(accentColor)
+                            .clip(if (look?.candidatePillShape == true) CircleShape else RoundedCornerShape(2.dp))
+                            .background(pillFill)
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(2.dp))
-            repeat(3) { rowIndex ->
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(vertical = 1.dp),
-                    horizontalArrangement = Arrangement.spacedBy(1.5.dp)
-                ) {
-                    val keysInRow = if (rowIndex == 2) 2 else 5
-                    repeat(keysInRow) { keyIndex ->
-                        val isSpecial =
-                            (isLeft && rowIndex == 2 && (keyIndex == 0)) || (!isLeft && rowIndex == 2 && keyIndex == 1)
-                        val isSpace = (rowIndex == 2 && keyIndex == if (isLeft) 1 else 0)
-                        Box(
-                            modifier = Modifier
-                                .weight(if (isSpace) 3f else 1f)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(1.5.dp))
-                                .background(com.kingzcheung.xime.ui.keyboard.frostedKeyColor(when {
-                                    !isLeft && rowIndex == 2 && keyIndex == 1 -> enterKeyColor
-                                    isSpecial -> specialKeyColor
-                                    else -> keyColor
-                                }, if (isDark) Color.White else Color.Black, glass))
-                        )
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(start = 4.dp, end = 4.dp, top = 1.dp, bottom = 4.dp),
+            ) {
+                repeat(3) { rowIndex ->
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(vertical = if (miniGap > 2.dp) 1.3.dp else 1.dp),
+                        horizontalArrangement = Arrangement.spacedBy(miniGap)
+                    ) {
+                        val keysInRow = if (rowIndex == 2) 2 else 5
+                        repeat(keysInRow) { keyIndex ->
+                            val isEnter = !isLeft && rowIndex == 2 && keyIndex == 1
+                            val isDelete = !isLeft && rowIndex == 1 && keyIndex == 4
+                            val isSpecial = (isLeft && rowIndex == 2 && keyIndex == 0) || isEnter || isDelete
+                            val isSpace = rowIndex == 2 && keyIndex == if (isLeft) 1 else 0
+                            val useCapsule = (isSpace && look?.spaceStyle != null) ||
+                                (isEnter && look?.enterStyle == com.kingzcheung.xime.ui.theme.ThemeEnterStyle.CAPSULE)
+                            val cellFill = when {
+                                isEnter -> enterKeyColor
+                                isDelete -> deleteKeyColor
+                                isSpecial -> specialKeyColor
+                                else -> look?.varyKeyTone(keyColor, "$rowIndex-$keyIndex") ?: keyColor
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(if (isSpace) 3f else 1f)
+                                    .fillMaxHeight()
+                                    .clip(if (useCapsule) CircleShape else RoundedCornerShape(miniCorner))
+                                    .background(
+                                        com.kingzcheung.xime.ui.keyboard.frostedKeyColor(
+                                            cellFill,
+                                            if (isDark) Color.White else Color.Black,
+                                            glass,
+                                        )
+                                    )
+                            )
+                        }
                     }
                 }
             }

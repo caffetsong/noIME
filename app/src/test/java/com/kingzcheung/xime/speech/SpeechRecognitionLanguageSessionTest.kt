@@ -243,6 +243,48 @@ class SpeechRecognitionLanguageSessionTest {
         assertEquals(listOf(4.toShort(), 7.toShort()), f.backend.audio.map { it.second.toShortSample() })
     }
 
+    /** #1244：麦克风开着却一直给 0（连着车机、被别的应用占着）：换一支接着录，后面说的话照样送去认。 */
+    @Test fun aMicrophoneThatOnlyGivesZerosIsReopenedOnce() = Fixture().use { f ->
+        val notices = CopyOnWriteArrayList<String>()
+        f.manager.noticeCallback = { notices += it }
+        f.manager.startRecognition()
+        f.session()
+        val dead = f.microphones.single()
+        repeat(30) { dead.feed(0) }
+        f.await { f.microphones.size == 2 && f.microphones[1].starts.get() == 1 }
+        assertTrue("旧的先放开", dead.released.get())
+        val next = f.microphones[1]
+        next.feed(9)
+        f.await { f.backend.audio.any { it.second.toShortSample() == 9.toShort() } }
+        // 换过的这支又没声音：只提示，不再换，录音不停。
+        val deadAgain = 30
+        repeat(deadAgain) { next.feed(0) }
+        f.await { next.reads.get() == 1 + deadAgain }
+        assertEquals(2, f.allocations)
+        assertFalse(next.released.get())
+        assertTrue("听到过声音，安静不算坏", notices.isEmpty())
+        assertTrue(f.errors.isEmpty())
+        f.manager.stopRecognition()
+        f.backend.allowClose.countDown()
+        f.await { f.backend.completedStops.get() == 1 }
+        assertTrue(next.released.get())
+    }
+
+    @Test fun aReopenedMicrophoneThatStaysDeadIsReportedWithoutStopping() = Fixture().use { f ->
+        val notices = CopyOnWriteArrayList<String>()
+        f.manager.noticeCallback = { notices += it }
+        f.manager.startRecognition()
+        f.session()
+        repeat(30) { f.microphones.single().feed(0) }
+        f.await { f.microphones.size == 2 }
+        repeat(40) { f.microphones[1].feed(0) }
+        f.await { f.microphones[1].reads.get() == 40 }
+        f.await { notices.isNotEmpty() }
+        assertEquals(listOf(SilentMicWatch.warning(silenced = false, inCall = false)), notices)
+        assertEquals(2, f.allocations)
+        assertTrue(f.errors.isEmpty())
+    }
+
     @Test fun cancellingAShortQuietRecordingDiscardsCapturedSamples() = Fixture().use { f ->
         f.manager.startRecognition()
         f.session()

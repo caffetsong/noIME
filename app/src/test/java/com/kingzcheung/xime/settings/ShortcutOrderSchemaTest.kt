@@ -26,8 +26,8 @@ class ShortcutOrderSchemaTest {
 
     @Test fun onlyShortcutCodesEnterTheFilter() {
         val lua = File("data/cyime_shortcut_order.lua").readText()
-        assertTrue(lua.contains("local LEAD = 1"))
-        assertTrue(lua.contains("local GAP = 3"))
+        assertTrue(lua.contains("local LEAD = 2"))
+        assertTrue(lua.contains("local GAP = 2"))
         for (code in listOf("\"rq\"", "\"sj\"", "\"xq\"", "\"dt\"", "\"ts\"", "\"nl\"")) assertTrue(code, lua.contains(code))
         assertTrue(lua.contains("return { init = init, func = filter, tags_match = tags_match }"))
     }

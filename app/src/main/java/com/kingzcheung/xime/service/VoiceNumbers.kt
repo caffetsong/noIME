@@ -10,6 +10,7 @@ import java.math.BigDecimal
  * - 单个字不转：一个、第一、一点、十分、两个、三心二意；
  * - 约数和读不通的串整串不转：三四百、五六个、一五一十、三七二十一；
  * - 两个数字连读不转(五六、九九)，三个起才逐位转：一九九八 → 1998，幺三八 → 138；AABB(七七八八)不转；
+ *   两个的只有看得出是编号的才转(#1271)：紧跟字母的 K六零 → K60，带零的 九零后 → 90后，见 [twoDigitCode]；
  * - 常见带数字的成语、固定说法整词不转(见 [protectedPhrases])。
  */
 
@@ -88,7 +89,7 @@ private fun convertRun(text: String, start: Int, end: Int, guarded: BooleanArray
     }
     if (run.all { it in BARE_DIGITS }) {
         // 两个连读多是约数(五六个)或叠字(九九)；AABB 是叠词(七七八八)。
-        if (run.length < 3) return null
+        if (run.length < 3 && !twoDigitCode(text, start, end)) return null
         if (run.length == 4 && run[0] == run[1] && run[2] == run[3] && run[0] != run[2]) return null
         return Converted(run.map { digitValues.getValue(it) }.joinToString(""), end)
     }
@@ -96,6 +97,33 @@ private fun convertRun(text: String, start: Int, end: Int, guarded: BooleanArray
     val value = parseInteger(run) ?: return null
     return Converted(format(value, run), end)
 }
+
+/** 带零的两位数后面是这些字(或标点、字母、结尾)时，零不是下一个词的开头(零食、零售、零下)。 */
+private const val AFTER_CODE = "年后号路款"
+/** 带零的两位数前面是这些字时，数字属于前面的词：统一｜零售价、第一｜零食、清零｜一年。 */
+private const val BEFORE_WORD = "统唯第专万清归"
+
+/**
+ * 两个逐位读的数字是不是编号(型号、年代)：识别模型自带的转换有时写 K60、有时写 K六零，这里补上后一种(#1271)。
+ * 紧跟字母的转，相连的两个数除外(APP五六个 是约数)；不跟字母的要带零，前后也得断得开。
+ */
+private fun twoDigitCode(text: String, start: Int, end: Int): Boolean {
+    if (end - start != 2) return false
+    val first = digitValues.getValue(text[start])
+    val second = digitValues.getValue(text[start + 1])
+    val zero = first == 0 || second == 0
+    val before = text.getOrNull(start - 1)
+    val after = text.getOrNull(end)
+    val apart = after == null || !after.isLetterOrDigit() || after.isAsciiLetterOrDigit() || after in AFTER_CODE
+    if (before != null && before.isAsciiLetter()) return if (zero) apart || after !in ZERO_WORD_SECOND else second != first + 1
+    return zero && apart && (before == null || before !in BEFORE_WORD)
+}
+
+/** 「零」开头的常用词的第二个字。 */
+private const val ZERO_WORD_SECOND = "食售件钱碎部头星距花工配散用下点度"
+
+private fun Char.isAsciiLetter() = this in 'a'..'z' || this in 'A'..'Z'
+private fun Char.isAsciiLetterOrDigit() = isAsciiLetter() || this in '0'..'9'
 
 /** 三点五 → 3.5，零点零五 → 0.05，二十点五 → 20.5；三点零五分 → 3点05分(时间)。 */
 private fun decimalAt(text: String, start: Int, end: Int, guarded: BooleanArray): Converted? {

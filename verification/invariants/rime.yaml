@@ -1,0 +1,303 @@
+domain: rime
+description: 第三方 Rime 方案导入、配置隔离、标点隔离、方案切换状态洁净性、导入/卸载容错与角标直出约束（P0 试点领域）
+
+invariants:
+  - id: RIME-001
+    title: 导入第三方方案不得静默修改用户已有配置
+    description: >-
+      导入第三方 Rime 方案包（市场包或本地压缩包）时，不得覆盖受保护系统文件（default.yaml、xime.yaml、custom_phrase.txt）
+      及用户已有数据（default.custom.yaml、.userdb/ 学习库、installation.yaml）；
+      包内包含与现有个人配置（xime.custom.yaml、*.custom.yaml、themes/*）不同内容时，未确认前必须报冲突并拒绝覆盖；
+      用户在 <schema>.custom.yaml 中手写的 punctuator 配置优先于自动生成的包标点补丁。
+    normative_status: confirmed_requirement
+    source: "#1122, #1139, docs/1.16.13.md"
+    priority: P0
+    scope:
+      - com.kingzcheung.xime.settings.SchemaManager
+      - com.kingzcheung.xime.settings.SchemaManifestManager
+      - com.kingzcheung.xime.settings.PackageDefaults
+    preconditions:
+      - rime 用户目录已存在系统基线配置（default.yaml、default.custom.yaml、xime.yaml）及用户个人配置/学习记录
+      - 导入第三方方案包时未授权覆盖个人配置（overwriteUserConfig=false）或未确认冲突（replaceConflictingFiles=false）
+    property: >-
+      导入前后的受保护系统文件与用户已有配置/学习数据字节级 SHA-256 严格一致；
+      任何本地包携带的不同个人配置在 replaceConflictingFiles=false 时必返回非空 conflicts 且不改动磁盘；
+      PackageDefaults.sync 绝不覆盖用户在 <schema>.custom.yaml 块外定义的同名或父级 punctuator 键，亦不改动损坏的用户 YAML。
+    tests:
+      - com.kingzcheung.xime.verification.RimePackageIsolationPropertyTest#rime001_randomPackagesNeverSilentlyModifyProtectedOrUserConfigs
+      - com.kingzcheung.xime.verification.RimePackageIsolationPropertyTest#rime001_userCustomPunctuationAlwaysWinsOverPackageDefaults
+      - com.kingzcheung.xime.verification.RimePackageLifecycleStatefulTest#statefulPackageLifecyclePreservesIsolationAndConsistency
+      - com.kingzcheung.xime.settings.SchemaPackageSafetyTest
+      - com.kingzcheung.xime.settings.PackageDefaultsTest
+    verification_methods:
+      - unit
+      - property_based
+      - stateful
+      - fuzz
+    verification_level: test_verified
+    status: verified
+    ci_tier: fast
+
+  - id: RIME-002
+    title: 第三方标点配置不得影响内置方案
+    description: >-
+      第三方方案包自带的 default.yaml 仅允许抽出自成一体（无外部引用、<= 64 KB、含 half_shape 或 full_shape）的 punctuator 段，
+      另存为独立文件 cyime_pkgdefault_<pkg>.yaml 并仅注入该包独有方案的补丁块；
+      共享 default.yaml、default.custom.yaml 以及内置方案（builtin 清单中的方案）的标点行为不得被任何第三方包污染。
+    normative_status: confirmed_requirement
+    source: "#1139, docs/1.16.13.md, commit 3094c3751"
+    priority: P0
+    scope:
+      - com.kingzcheung.xime.settings.PackageDefaults
+      - com.kingzcheung.xime.settings.SchemaManager
+      - com.kingzcheung.xime.rime.RimeConfigHelper
+    preconditions:
+      - 存在内置方案清单（builtin.json）与基线 default.yaml / default.custom.yaml
+      - 导入携带任意 default.yaml 标点表（或伪造 cyime_pkgdefault_* 文件）的第三方方案包
+    property: >-
+      任意第三方包导入、PackageDefaults.sync 与卸载后：
+      (1) default.yaml 与 default.custom.yaml 内容不变；
+      (2) 内置方案的 <builtin>.custom.yaml 不含第三方 cyime_pkgdefault_* 引用；
+      (3) 包自带伪造的 cyime_pkgdefault_* 文件被拒收；
+      (4) PackageDefaults.extract 输出仅含 punctuator 段且满足幂等性 extract(extract(x)) == extract(x)。
+    tests:
+      - com.kingzcheung.xime.verification.RimePackageIsolationPropertyTest#rime002_thirdPartyPunctuationNeverPollutesBuiltinSchemasOrDefaults
+      - com.kingzcheung.xime.verification.RimePackageIsolationPropertyTest#rime002_extractPunctuatorIsIdempotentAndRejectsUnsafeTables
+      - com.kingzcheung.xime.verification.RimePackageLifecycleStatefulTest#statefulPackageLifecyclePreservesIsolationAndConsistency
+      - com.kingzcheung.xime.settings.PackageDefaultsTest
+      - com.kingzcheung.xime.rime.DefaultCustomYamlTest
+    verification_methods:
+      - unit
+      - property_based
+      - stateful
+      - fuzz
+    verification_level: test_verified
+    status: verified
+    ci_tier: fast
+
+  - id: RIME-003
+    title: 切换方案后不得残留上一方案的标点状态
+    description: >-
+      在中文（内置/第三方）、英文（ASCII / 英文单词方案）、日语方案之间任意切换后，
+      引擎标点宽度相关选项（ascii_punct、full_shape、cyime_full_shape_ascii）必须严格匹配目标语言与用户持久化全半角选择，
+      不得把英文半角或日语全角英数状态泄漏到后续中文方案，也不得被 user.yaml 中的陈旧标点开关覆盖。
+    normative_status: confirmed_requirement
+    source: "#460, ImeSessionController.applyPunctuationWidth, ImeSessionController.restorePersistedSchemaOptions"
+    priority: P0
+    scope:
+      - com.kingzcheung.xime.service.ImeSessionController
+      - com.kingzcheung.xime.service.ImeSchemaController
+      - com.kingzcheung.xime.settings.SettingsPreferences
+    preconditions:
+      - Rime 引擎已初始化并可在多语言/多方案（内置中文、第三方中文、英文、日语）间切换
+      - user.yaml 可能残留此前方案或英文态写下的 ascii_punct / full_shape 状态
+    property: >-
+      任意合法切换序列结束后：
+      (1) 目标为英文（asciiMode=true 或英文单词方案）时，full_shape==false、cyime_full_shape_ascii==false，且用户持久化中文全半角设置不变；
+      (2) 目标为日语时，cyime_full_shape_ascii==true；目标为非日语时，cyime_full_shape_ascii==false；
+      (3) 目标为中文（asciiMode=false）时，若用户设过全半角 P，则 full_shape==P 且 ascii_punct==!P；若用户未设过，则 ascii_punct==false。
+    tests:
+      - com.kingzcheung.xime.verification.RimeSchemaSwitchAndCornerContractTest#rime003_punctuationWidthPreferenceAndSwitchFilteringAcrossRandomSchemas
+    verification_methods:
+      - property_based
+      - stateful
+      - static_lint
+    verification_level: partially_verified
+    status: partial
+    ci_tier: fast
+
+  - id: RIME-004
+    title: 角标直接上屏不得经过 Rime 标点转换（非外部编码键场景）
+    description: >-
+      屏幕中文键盘上通过角标滑动或长按直接上屏的非编码标点符号，必须按键面字符原样上屏，
+      不得送入 Rime 引擎触发 punctuator 转换（如 / 被转为 、 或 ÷），亦不得被标点宽度策略改写；
+      仅外部方案明确声明在 speller/alphabet 或空闲态 recognizer 首字符中的编码触发键按 #87/#118 例外放行。
+    normative_status: confirmed_requirement
+    source: "InputTextPolicy.keyboardLiteralWidth, ImeKeyboardCallbacks.onCommitText, #87, #118"
+    priority: P0
+    scope:
+      - com.kingzcheung.xime.service.ImeTextCommit
+      - com.kingzcheung.xime.service.InputTextPolicy
+      - com.kingzcheung.xime.service.ImeKeyRouter
+      - com.kingzcheung.xime.service.ImeKeyboardCallbacks
+    preconditions:
+      - 屏幕中文键盘（hardware=false, chineseKeyboard=true）经由 onCommitText / onCommitExactText 上屏角标字符
+      - 字符不属于当前方案的特殊编码触发键（双拼辅助码触发符、笔画通配符 *、Unicode 编码数字、外部方案显式编码键）
+    property: >-
+      对所有非编码角标字符 c 与任意全半角/Rime 标点表配置：
+      (1) keyboardLiteralWidth(c, full, japanese=false, chineseKeyboard=true) == c；
+      (2) schemeCodeKey(c) == null；
+      (3) 上屏路由绝不调用 rimeEngine.processKey，输出字符严格等于 c。
+    tests:
+      - com.kingzcheung.xime.verification.RimeSchemaSwitchAndCornerContractTest#rime004_cornerLiteralCommitBypassesRimePunctuationForAllBuiltinAndNonCodeExternalSymbols
+      - com.kingzcheung.xime.verification.RimeSchemaSwitchAndCornerContractTest#rime004_externalRecognizerLeadCharBoundaryIsExplicitlyCharacterized
+      - com.kingzcheung.xime.verification.KnownCounterexamplesWatchTest#ce003_unspecifiedExternalSchemaCommitsSymbolsAsPrinted
+      - com.kingzcheung.xime.service.InputTextPolicyTest
+    verification_methods:
+      - unit
+      - property_based
+    verification_level: partially_verified
+    status: partial
+    ci_tier: fast
+
+  - id: RIME-005
+    title: 导入或卸载失败后原有方案与元数据必须仍然可用
+    description: >-
+      面对损坏归档、非法 YAML、文件名与 schema_id 不一致、zip-slip 越界路径、方案分散在子目录、
+      未确认冲突或卸载备份版本缺失等故障时，安装/卸载必须失败并原子回滚，原有方案、文件、清单与注册表完整可用。
+    normative_status: confirmed_requirement
+    source: "SchemaManager.installPackageFromMarketDir, SchemaManifestManager.installStagedFiles, SchemaManifestManager.uninstallWithManifest"
+    priority: P0
+    scope:
+      - com.kingzcheung.xime.settings.SchemaManager
+      - com.kingzcheung.xime.settings.SchemaManifestManager
+    preconditions:
+      - 系统中已存在可用的内置或已安装第三方方案，且有完整的 .registry.json 与 .manifests/*.json
+      - 触发任意导入故障或卸载恢复文件损坏/缺失故障
+    property: >-
+      操作返回失败（或抛出受控参数异常）后：
+      (1) rime/ 下所有原有文件内容字节级未变且未残留半安装文件；
+      (2) .registry.json 与所有既有 .manifests/*.json 与操作前一致；
+      (3) 原有方案仍可被 SchemaManager.discoverSchemas 完整发现。
+    tests:
+      - com.kingzcheung.xime.verification.RimePackageIsolationPropertyTest#rime005_faultInjectedImportsAndUninstallsPreserveExistingSchemasAtomically
+      - com.kingzcheung.xime.verification.RimePackageLifecycleStatefulTest#statefulPackageLifecyclePreservesIsolationAndConsistency
+      - com.kingzcheung.xime.verification.KnownCounterexamplesWatchTest#ce005_postInstallExceptionRollsBackThePackage
+      - com.kingzcheung.xime.settings.SchemaPackageSafetyTest
+    verification_methods:
+      - unit
+      - property_based
+      - stateful
+      - fault_injection
+      - fuzz
+    verification_level: partially_verified
+    status: partial
+    ci_tier: fast
+
+  - id: RIME-006
+    title: 多包同方案标点冲突须确认且卸载后精确回退无悬空引用
+    description: >-
+      同一第三方方案已由包 A 提供标点表，再导入提供不同标点表的包 B 时必须报告标点冲突而非静默切换；
+      用户确认安装 B 后改用 B 的标点表；卸载 B 后自动切回 A 的标点表；卸载所有提供包后彻底移除补丁段，不留悬空引用。
+    normative_status: confirmed_requirement
+    source: "#1139, commit 499b160ab, docs/1.16.13.md"
+    priority: P0
+    scope:
+      - com.kingzcheung.xime.settings.PackageDefaults
+      - com.kingzcheung.xime.settings.SchemaManager
+    preconditions:
+      - 多个第三方方案包声明同一个非内置 schema_id 并各自携带可用 default.yaml 标点表
+    property: >-
+      任意多包安装/覆盖/卸载顺序结束后，对每个 <schema>.custom.yaml：
+      若包含 BEGIN CYIME PACKAGE PUNCTUATION 块，其引用的 cyime_pkgdefault_*.yaml 必须真实存在且归属当前最新仍已安装的提供包；
+      若已无提供包，则该补丁块不存在且不残留仅含空 patch: 的无效文件。
+    tests:
+      - com.kingzcheung.xime.verification.RimePackageLifecycleStatefulTest#statefulPackageLifecyclePreservesIsolationAndConsistency
+      - com.kingzcheung.xime.settings.PackageDefaultsTest
+      - com.kingzcheung.xime.settings.SchemaPackageSafetyTest
+    verification_methods:
+      - unit
+      - stateful
+    verification_level: test_verified
+    status: verified
+    ci_tier: fast
+
+  - id: RIME-007
+    title: 包标点补丁与拼写补丁相互隔离且同步幂等
+    description: >-
+      PackageDefaults 与 SpellingPatches 在 <schema>.custom.yaml 中各自使用独立起止标记块；
+      开关模糊音/纠错不得误删包标点块，同步包标点不得破坏拼写块；无变更时 PackageDefaults.sync 返回 false 且不重写文件。
+    normative_status: confirmed_requirement
+    source: "#1139, commit 3094c3751"
+    priority: P1
+    scope:
+      - com.kingzcheung.xime.settings.PackageDefaults
+      - com.kingzcheung.xime.settings.SpellingPatches
+    preconditions:
+      - 第三方方案同时存在或交替增删拼写补丁块与包标点补丁块
+    property: >-
+      任意顺序交替执行 SpellingPatches.patch 与 PackageDefaults.sync 后，两块互不侵占；
+      连续两次调用 PackageDefaults.sync 第二次必返回 false 且文件修改时间与字节内容不变。
+    tests:
+      - com.kingzcheung.xime.verification.RimePackageIsolationPropertyTest#rime007_packagePunctuationAndSpellingPatchesStayIndependentAndIdempotent
+      - com.kingzcheung.xime.verification.RimePackageLifecycleStatefulTest#statefulPackageLifecyclePreservesIsolationAndConsistency
+      - com.kingzcheung.xime.verification.KnownCounterexamplesWatchTest#ce004_alternatingSpellingAndPackageSyncDoesNotRewrite
+      - com.kingzcheung.xime.settings.PackageDefaultsTest
+    verification_methods:
+      - unit
+      - property_based
+      - stateful
+    verification_level: test_verified
+    status: verified
+    ci_tier: fast
+
+  - id: RIME-008
+    title: Rime 配置解析与补丁工具对异常/模糊输入永不崩溃
+    description: >-
+      面向不可信第三方压缩包与手写 YAML 的纯解析/修补入口（PackageDefaults.extract/punctuationParts/patchKeys、
+      RimeConfigHelper.patchDefaultCustomContent/migrateLegacySwitcherHotkeys、SchemaManager.findSchemaBaseDir/replaceSchemaListBlock、
+      RimeYamlCheck.problem）在畸形 YAML、控制字符、BOM、CRLF、超大文本下不得抛出未捕获异常。
+    normative_status: confirmed_requirement
+    source: "#844, #1139, #1121"
+    priority: P1
+    scope:
+      - com.kingzcheung.xime.settings.PackageDefaults
+      - com.kingzcheung.xime.rime.RimeConfigHelper
+      - com.kingzcheung.xime.settings.SchemaManager
+      - com.kingzcheung.xime.settings.RimeYamlCheck
+    preconditions:
+      - 任意随机变异的文本或归档路径列表作为输入
+    property: >-
+      所有公开解析/校验/修补函数对随机 fuzz 输入均正常返回结果或受控 null/错误文案，不抛未捕获异常。
+    tests:
+      - com.kingzcheung.xime.verification.RimePackageIsolationPropertyTest#rime008_fuzzMalformedYamlAndPathsNeverCrashParsers
+      - com.kingzcheung.xime.verification.KnownCounterexamplesWatchTest#ce002_rimeYamlCheckReportsControlCharactersInsteadOfThrowing
+    verification_methods:
+      - fuzz
+      - property_based
+    verification_level: test_verified
+    status: verified
+    ci_tier: fast
+
+  - id: RIME-009
+    title: 待确认假设：包 ID 归一化文件名碰撞边界（ASSUMP-RIME-02）
+    description: >-
+      PackageDefaults.fileName(packageId) 将所有非 [A-Za-z0-9_] 替换为下划线，不同 packageId（如 pkg-a 与 pkg_a）
+      会映射到同一文件名 cyime_pkgdefault_pkg_a.yaml。当前作为已知开放假设登记，待确认是否加短哈希防碰撞。
+    normative_status: open_assumption
+    source: "verification/audit.md ASSUMP-RIME-02, PackageDefaults.kt:42"
+    priority: P2
+    scope:
+      - com.kingzcheung.xime.settings.PackageDefaults
+    preconditions:
+      - 同时存在两个仅标点/连字符不同的 packageId（如 a-b 与 a_b）
+    property: >-
+      若要求严格单射，则 packageId1 != packageId2 => fileName(packageId1) != fileName(packageId2)（当前实现不满足，已登记为待确认假设）。
+    tests: []
+    verification_methods:
+      - property_based
+    verification_level: unverified
+    status: blocked_assumption
+    ci_tier: full
+
+  - id: RIME-010
+    title: 端到端真实 librime 编译部署后的标点映射一致性
+    description: >-
+      在真实 native librime/rime_deployer 编译环境下，第三方包注入 cyime_pkgdefault_<pkg> 补丁后，
+      内置方案按 / 仍产出「、」，而携带 '/' : '/' 的第三方包按 / 产出 '/'，且用户 custom.yaml 覆盖仍生效。
+    normative_status: confirmed_requirement
+    source: "#1139, commit 3094c3751"
+    priority: P0
+    scope:
+      - app/src/main/jni/librime
+      - com.kingzcheung.xime.settings.PackageDefaults
+    preconditions:
+      - 可执行真实 librime / rime_deployer 原生编译环境（非纯 JVM 单元测试）
+    property: >-
+      经 librime 编译部署后，内置方案与第三方方案的 build/*.schema.yaml 展开标点表各自满足隔离与优先级规则。
+    tests: []
+    verification_methods:
+      - unit
+    verification_level: unverified
+    status: unverified
+    ci_tier: release_device

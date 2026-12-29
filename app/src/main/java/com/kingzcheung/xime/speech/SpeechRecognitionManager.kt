@@ -2,7 +2,9 @@ package com.kingzcheung.xime.speech
 
 import android.Manifest
 import android.content.Context
+import android.media.AudioDeviceInfo
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Handler
@@ -10,6 +12,7 @@ import android.os.Looper
 import android.util.Log
 
 import androidx.annotation.RequiresPermission
+import com.kingzcheung.xime.platform.AndroidPlatform
 import com.kingzcheung.xime.plugin.ExtensionManager
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.settings.InputLanguage
@@ -533,6 +536,51 @@ class SpeechRecognitionManager(
         }
     }
 
+    /** 系统把麦克风给了别的应用，这段录音收到的是静音。 */
+    private fun isSilenced(record: AudioRecord): Boolean =
+        AndroidPlatform.audioRecordingCallback &&
+            runCatching { record.activeRecordingConfiguration?.isClientSilenced == true }.getOrDefault(false)
+
+    private fun audioManager(): AudioManager? =
+        runCatching { context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }.getOrNull()
+
+    private fun inCall(): Boolean = runCatching {
+        audioManager()?.mode.let { it == AudioManager.MODE_IN_CALL || it == AudioManager.MODE_IN_COMMUNICATION }
+    }.getOrDefault(false)
+
+    /**
+     * 麦克风没给声音时重新开的那支（见 [SilentMicWatch]）：说明不能分给别的应用（安卓 11 起，两个应用同时录时
+     * 系统给说了这句的那个）。[device] 为 null 时由系统选麦克风；带这句开不起来就照平常再开一次。
+     */
+    private fun createExclusiveRecord(device: AudioDeviceInfo?): AudioRecord? {
+        audioRecordFactory?.let { return it() }
+        val exclusive = if (AndroidPlatform.exclusiveRecording) runCatching {
+            AudioRecord.Builder()
+                .setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
+                .setAudioFormat(AudioFormat.Builder().setSampleRate(SAMPLE_RATE)
+                    .setChannelMask(CHANNEL_CONFIG).setEncoding(AUDIO_FORMAT).build())
+                .setBufferSizeInBytes(SAMPLE_RATE * 2 * 2)
+                .setPrivacySensitive(true)
+                .build()
+                .also { record -> device?.let { runCatching { record.setPreferredDevice(it) } } }
+        }.onFailure { FileLogger.w(TAG, "Exclusive microphone unavailable", it) }.getOrNull() else null
+        return exclusive ?: createAudioRecord(preferred = device)
+    }
+
+    private fun builtInMic(): AudioDeviceInfo? = runCatching {
+        audioManager()?.getDevices(AudioManager.GET_DEVICES_INPUTS)?.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }
+    }.getOrNull()
+
+    /**
+     * 录音走的是手机自己的或插线的麦克风（不知道时也算）：全是 0 多半只是安静，见 [SilentMicWatch]。
+     */
+    private fun onOrdinaryMic(record: AudioRecord): Boolean =
+        when (runCatching { record.routedDevice?.type }.getOrNull()) {
+            null, AudioDeviceInfo.TYPE_BUILTIN_MIC, AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET,
+            AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_ACCESSORY -> true
+            else -> false
+        }
+
     private data class CapturedAudio(val pcm: ByteArray, val language: InputLanguage)
 
     private inner class RecordingThread(
@@ -556,6 +604,9 @@ class SpeechRecognitionManager(
 
         // Own the pre-started microphone before Thread.start(): stop may arrive before run().
         private val microphone = RecordingAudioOwner(preStarted)
+        /** 预启动的麦克风里已经存着的采样数：一下子就读完，不能按它算「多久没有声音」。 */
+        private var bufferedSamples = if (preStarted != null && preStartedAtNs != 0L)
+            TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - preStartedAtNs).coerceAtLeast(0L) * SAMPLE_RATE / 1000 else 0L
         // Retain the same owner across handoff so volume changes only once per live capture.
         private val otherAudioOwner = preStarted ?: this
         @Volatile var requestedLanguage = language
@@ -737,9 +788,10 @@ class SpeechRecognitionManager(
         override fun run() {
             var deliveryStarted = false
             var bluetoothRouted = false
+            var headset: AudioDeviceInfo? = null
             try {
-                val audioRecord = microphone.acquire {
-                    val headset = if (bluetoothMicWanted()) bluetoothMic.begin() else null
+                var audioRecord = microphone.acquire {
+                    headset = if (bluetoothMicWanted()) bluetoothMic.begin() else null
                     bluetoothRouted = headset != null
                     createAudioRecord(preferred = headset)
                 }
@@ -769,6 +821,7 @@ class SpeechRecognitionManager(
                 // 避免"你/觉"等弱开头的语音块因音量低于阈值被当作静音丢弃
                 val preSpeechBuffer = ArrayDeque<CapturedAudio>()
                 val maxPreSpeechChunks = 4  // 0.4s 语音前缓冲
+                val silence = SilentMicWatch()
 
                 while (!interrupted() && !stopRequested) {
                     val want = if (draining) minOf(buffer.size.toLong(), (drainBytes - drained) / 2).toInt() else buffer.size
@@ -779,6 +832,35 @@ class SpeechRecognitionManager(
                     if (nread > 0) {
                         drained += nread * 2L
                         levels?.add(buffer, nread)
+                        if (bufferedSamples > 0) bufferedSamples -= nread
+                        else if (!draining) {
+                            val current = audioRecord
+                            when (silence.next(SilentMicWatch.allZero(buffer, nread), nread * 1000 / SAMPLE_RATE,
+                                { isSilenced(current) }, { inCall() }, { headset != null || onOrdinaryMic(current) })) {
+                                SilentMicWatch.Step.NONE -> Unit
+                                SilentMicWatch.Step.RETAKE -> {
+                                    val taken = isSilenced(current)
+                                    FileLogger.w(TAG, "Microphone gives no sound (silenced=$taken), reopening session=$session " +
+                                        runCatching { describeRoute(current) }.getOrElse { "unknown" })
+                                    // 被别的应用占了，或者用的就是普通麦克风：还由系统选原来那支。指到了没在工作的麦（车机、蓝牙）：换手机自己的。
+                                    val device = if (taken) headset else if (headset == null && onOrdinaryMic(current)) null else builtInMic()
+                                    audioRecord = microphone.replace { createExclusiveRecord(device) }
+                                        ?: if (stopRequested) break else error("麦克风打不开：可能被其他应用占用，请关掉它再试")
+                                    FileLogger.w(TAG, "Microphone reopened session=$session " +
+                                        runCatching { describeRoute(audioRecord) }.getOrElse { "unknown" })
+                                    continue
+                                }
+                                SilentMicWatch.Step.WARN -> {
+                                    val taken = isSilenced(current)
+                                    val call = inCall()
+                                    FileLogger.w(TAG, "Microphone still gives no sound session=$session silenced=$taken call=$call " +
+                                        runCatching { describeRoute(current) }.getOrElse { "unknown" })
+                                    postForSession(session) {
+                                        if (!stopRequested) noticeCallback?.invoke(SilentMicWatch.warning(taken, call))
+                                    }
+                                }
+                            }
+                        }
                         var peak = 0
                         for (i in 0 until nread) {
                             val s = buffer[i].toInt()

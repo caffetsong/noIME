@@ -56,6 +56,13 @@ object BundledModelInstaller {
         return { restore(context, entry) }
     }
 
+    /**
+     * 安装包里带着 [model] 的哪一版；不带返回 null。包里带的不一定是目录里的默认版（整句模型 2026-12-22 起默认 r6pro，
+     * 打包时可以选 r5pro）：没指定版本时先用包里的，不为换另一种重排去联网下两百 MB。
+     */
+    internal fun packagedVersion(context: Context, model: ModelInfo): ModelVersion? =
+        model.downloadableVersions.firstOrNull { packagedSource(context, model, it) != null }
+
     /** 从安装包装回一个内置模型，并且之后照常随升级更新。 */
     private suspend fun restore(context: Context, entry: JSONObject) = lock.withLock {
         val id = entry.getString("id")

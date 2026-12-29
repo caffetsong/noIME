@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInWindow
@@ -164,7 +165,7 @@ internal fun computeOneHandedTarget(
     val mode: OneHandedEmptySideMode
     if (usableWidth >= minW + ONE_HANDED_HOST_ZONE_MIN_DP) {
         val maxDockW = (usableWidth - ONE_HANDED_HOST_ZONE_MIN_DP).roundToInt().coerceAtLeast(minW)
-        targetW = ((usableWidth * 0.48f / 10f).roundToInt() * 10).coerceIn(minW, minOf(480, maxDockW))
+        targetW = ((usableWidth * 0.48f / 10f).roundToInt() * 10).coerceIn(minW, minOf(480, maxDockW).coerceAtLeast(minW))
         mode = OneHandedEmptySideMode.HOST_PASSTHROUGH
     } else {
         val desiredSide = (usableWidth * 0.18f).coerceIn(52f, 80f)
@@ -175,6 +176,92 @@ internal fun computeOneHandedTarget(
     val travel = ((availableWidthDp - targetW) / 2f).roundToInt().coerceAtLeast(0)
     val offsetX = if (preferredSide == OneHandedSide.RIGHT) travel else -travel
     return OneHandedTarget(targetW, offsetX, preferredSide, mode)
+}
+
+/**
+ * 菜单「单手模式」打开时优先回到上次调好的单手宽度（[rememberedWidthDp]，0 = 没调过）：
+ * 宽度仍在本窗口的合法范围（不小于最小键宽、另一侧至少留出侧栏宽）时贴 [side] 停靠；否则返回 null，
+ * 交给 [computeOneHandedTarget] 按默认宽度算（转屏、换窗口大小后记的宽度放不下时不硬塞）。
+ */
+internal fun rememberedOneHandedTarget(
+    availableWidthDp: Int,
+    rememberedWidthDp: Int,
+    side: OneHandedSide,
+    fold: KeyboardFold? = null,
+): OneHandedTarget? {
+    if (availableWidthDp <= 0 || rememberedWidthDp <= 0) return null
+    val minW = keyboardWidthBounds(availableWidthDp).first
+    val maxW = (availableWidthDp - ONE_HANDED_MIN_SIDE_RAIL_DP).toInt()
+    if (rememberedWidthDp < minW || rememberedWidthDp > maxW) return null
+    val travel = ((availableWidthDp - rememberedWidthDp) / 2f).roundToInt().coerceAtLeast(0)
+    val offsetX = if (side == OneHandedSide.RIGHT) travel else -travel
+    val cardLeft = travel + offsetX.toFloat()
+    val state = resolveOneHandedSideState(availableWidthDp.toFloat(), cardLeft, cardLeft + rememberedWidthDp, fold = fold)
+    if (state.mode == OneHandedEmptySideMode.NONE) return null
+    return OneHandedTarget(rememberedWidthDp, offsetX, side, state.mode)
+}
+
+/**
+ * 菜单「单手模式」开关亮不亮：固定键盘（非悬浮、非分体、非全屏手写）贴着一侧停靠、另一侧空出来时算开着，
+ * 和侧栏按钮出不出、服务里 toggleOneHandedMode 判断「已是单手」同一条规则（[resolveOneHandedSideState]）。
+ */
+internal fun oneHandedMenuActive(
+    state: com.kingzcheung.xime.viewmodel.KeyboardUiState,
+    hostWidthDp: Int,
+    splitActive: Boolean,
+): Boolean {
+    if (state.isFloatingMode || splitActive || state.handwritingExpanded || hostWidthDp <= 0) return false
+    val w = state.keyboardWidthDp.takeIf { it > 0 } ?: resolvedFixedKeyboardWidth(hostWidthDp, state.fixedWidthDp)
+    val travel = ((hostWidthDp - w) / 2f).coerceAtLeast(0f)
+    val cardLeft = travel + state.fixedOffsetX.toFloat().coerceIn(-travel, travel)
+    return resolveOneHandedSideState(hostWidthDp.toFloat(), cardLeft, cardLeft + w, fold = KeyboardFoldState.fold)
+        .mode != OneHandedEmptySideMode.NONE
+}
+
+/**
+ * 键盘调节面板里的预览矩形（宿主 px）是不是单手停靠：和菜单「单手模式」、侧栏按钮同一条规则
+ * （[resolveOneHandedSideState]），差不到 1dp 的整宽不算。
+ */
+internal fun isOneHandedResizeRect(
+    rect: ResizeRect,
+    hostWidthPx: Float,
+    density: Float,
+    fold: KeyboardFold? = KeyboardFoldState.fold,
+): Boolean {
+    if (hostWidthPx <= 0f || density <= 0f || rect.width >= hostWidthPx - density) return false
+    return resolveOneHandedSideState(hostWidthPx / density, rect.left / density, rect.right / density, fold = fold)
+        .mode != OneHandedEmptySideMode.NONE
+}
+
+/**
+ * 键盘调节面板的「单手」按钮（他 12-13「单手按钮加上吧」）：预览已是单手就回到开单手前的样子 [returnTo]
+ * （没记过才是整宽，见 [OneHandedReturn]）；否则和菜单「单手模式」
+ * 一样，按上次调好的单手宽度（[rememberedWidthDp]，0 = 没调过）贴 [side] 停靠，放不下时用默认单手宽度。
+ * 只改左右，高度和底边不动；点「确认」后由调节确认记下停靠侧和单手宽度。连默认单手宽度都放不下时返回 null。
+ */
+internal fun oneHandedResizeToggleRect(
+    current: ResizeRect,
+    hostWidthPx: Float,
+    density: Float,
+    rememberedWidthDp: Int,
+    side: OneHandedSide,
+    fold: KeyboardFold? = KeyboardFoldState.fold,
+    returnTo: OneHandedReturn = OneHandedReturn.DEFAULT,
+): ResizeRect? {
+    if (hostWidthPx <= 0f || density <= 0f) return null
+    val hostDp = (hostWidthPx / density).roundToInt().coerceAtLeast(1)
+    if (isOneHandedResizeRect(current, hostWidthPx, density, fold)) {
+        // 关单手：回到开单手前的样子（没记过才回铺满），不再一律拉满整宽（12-14 平板）。
+        val (w, x) = oneHandedReturnFixedGeometry(hostDp, returnTo, fold)
+        val width = (resolvedFixedKeyboardWidth(hostDp, w) * density).coerceAtMost(hostWidthPx)
+        val left = (hostWidthPx / 2f + x * density - width / 2f).coerceIn(0f, hostWidthPx - width)
+        return current.copy(left = left, right = left + width)
+    }
+    val target = rememberedOneHandedTarget(hostDp, rememberedWidthDp, side, fold)
+        ?: computeOneHandedTarget(hostDp, side, fold = fold) ?: return null
+    val width = (target.widthDp * density).coerceAtMost(hostWidthPx)
+    val left = (hostWidthPx / 2f + target.offsetXDp * density - width / 2f).coerceIn(0f, hostWidthPx - width)
+    return current.copy(left = left, right = left + width)
 }
 
 /** 镜像切换左右停靠偏移，返回新的 `(offsetXDp, newDockedSide)`。 */
@@ -206,13 +293,36 @@ private fun readableSideTint(container: Color, preferred: Color): Color {
     }
 }
 
+private fun resolveSidePillColors(
+    panelBg: Color?,
+    functionBg: Color,
+    keyBg: Color?,
+    preferredText: Color,
+    fallbackText: Color,
+    borderBase: Color,
+): Triple<Color, Color, Color?> {
+    val bg = (panelBg ?: functionBg).copy(alpha = 1f)
+    val base = (keyBg ?: functionBg).copy(alpha = 1f)
+    val container = if (sideContrast(bg, base) >= 1.25f) base
+    else {
+        val liftTarget = if (bg.luminance() < 0.35f) Color.White else Color.Black
+        lerp(base, liftTarget, if (bg.luminance() < 0.35f) 0.14f else 0.08f)
+    }
+    val tintPreferred = preferredText.copy(alpha = 1f).takeIf { sideContrast(container, it) >= 3.5f }
+        ?: fallbackText.copy(alpha = 1f)
+    val tint = readableSideTint(container, tintPreferred)
+    val border = if (sideContrast(bg, container) < 1.15f) borderBase.copy(alpha = 0.16f) else null
+    return Triple(container, tint, border)
+}
+
 /**
  * Gboard 样式的空侧单手竖排按钮：换边（←/→）、恢复全宽（⤢）、调节尺寸（Tune）。
+ * 按钮使用与键帽一致的实心浮层底色，避免半透明混底发灰或生硬描边。
  */
 @Composable
 internal fun OneHandedSideRail(
     sideState: OneHandedSideState,
-    sidesFilled: Boolean,
+    @Suppress("UNUSED_PARAMETER") sidesFilled: Boolean,
     onSwitchSide: () -> Unit,
     onExpand: () -> Unit,
     onResize: () -> Unit,
@@ -224,19 +334,19 @@ internal fun OneHandedSideRail(
     val baseFn = palette?.function ?: MaterialTheme.colorScheme.surfaceVariant
     val baseText = palette?.functionText ?: MaterialTheme.colorScheme.onSurfaceVariant
     val borderBase = palette?.text ?: MaterialTheme.colorScheme.onSurface
+    val (containerColor, iconTint, borderColor) = resolveSidePillColors(
+        panelBg = palette?.background,
+        functionBg = baseFn,
+        keyBg = palette?.key,
+        preferredText = palette?.text ?: baseText,
+        fallbackText = baseText,
+        borderBase = borderBase,
+    )
 
-    val containerColor = if (sidesFilled) {
-        baseFn.copy(alpha = 0.62f)
-    } else {
-        baseFn.copy(alpha = 0.92f)
-    }
-    val iconTint = readableSideTint(containerColor.copy(alpha = 1f), baseText.copy(alpha = 1f))
-    val borderColor = borderBase.copy(alpha = if (sidesFilled) 0.12f else 0.16f)
-
-    val buttonSizeDp = (sideState.railWidthDp - 10f).coerceIn(32f, 44f)
+    val buttonSizeDp = (sideState.railWidthDp - 12f).coerceIn(34f, 44f)
     val buttonSize = buttonSizeDp.dp
     val iconSize = (buttonSizeDp * 0.52f).dp
-    val gap = if (sideState.railWidthDp >= 56f) 14.dp else 10.dp
+    val gap = if (sideState.railWidthDp >= 56f) 16.dp else 12.dp
 
     val switchIcon = if (sideState.dockedSide == OneHandedSide.RIGHT) {
         Icons.AutoMirrored.Filled.ArrowBack
@@ -276,7 +386,7 @@ internal fun OneHandedSideRail(
                 .size(buttonSize)
                 .clip(CircleShape)
                 .background(containerColor, CircleShape)
-                .border(0.75.dp, borderColor, CircleShape)
+                .then(if (borderColor != null) Modifier.border(0.75.dp, borderColor, CircleShape) else Modifier)
                 .testTag(tag)
                 .semantics { contentDescription = description }
                 .onGloballyPositioned { coords ->

@@ -1,0 +1,53 @@
+name: Rerank Bench
+
+# 整句重排模型：自己算的（t9_rerank_model.cc）和 onnxruntime 在 64 位 ARM 上比耗时和分数。旁支改到它时跑，免费机器约 1 分钟。
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "claude/autodev-*" ]
+    paths: [ "tools/ime_lab/rerank_bench/**", "app/src/main/jni/librime-t9/src/t9_rerank_model.*", ".github/workflows/rerank-bench.yml" ]
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    strategy:
+      fail-fast: false
+      matrix: { os: [ ubuntu-24.04-arm ] }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -e
+          pip3 install --break-system-packages -q onnxruntime==1.28.0 numpy || pip3 install --break-system-packages -q onnxruntime numpy
+          (lscpu 2>/dev/null | grep -E "Model name|Flags" || sysctl -n machdep.cpu.brand_string) | cut -c1-400
+          cd tools/ime_lab/rerank_bench
+          for f in t9_rerank-r6-pro.onnx t9_rerank-dr5-pro.onnx t9_rerank-v1.vocab; do curl -fsSLO "https://github.com/Cyletix/CyIME/releases/download/models/$f"; done
+          python3 groups.py
+          build() { clang++ -O2 -std=c++17 -Wall -Wextra -pthread -I../../../app/src/main/jni/librime-t9/src bench.cc ../../../app/src/main/jni/librime-t9/src/t9_rerank_model.cc "$@"; }
+          build -o bench; build -DCYIME_RERANK_ONE_THREAD -o bench-one; build -DCYIME_RERANK_WITHOUT_MATRIX -o bench-dot; build -DCYIME_RERANK_WITHOUT_MATRIX -DCYIME_RERANK_ONE_THREAD -o bench-dot-one
+          for m in dr5-pro r6-pro; do
+            for i in 1 2; do python3 ort_groups.py t9_rerank-$m.onnx groups.txt ort-$m.txt; for b in bench bench-one bench-dot bench-dot-one; do echo "$b"; ./$b t9_rerank-$m.onnx t9_rerank-v1.vocab groups.txt; done; done
+            ./bench t9_rerank-$m.onnx t9_rerank-v1.vocab groups.txt p > own-$m.txt; ./bench-dot-one t9_rerank-$m.onnx t9_rerank-v1.vocab groups.txt p | cmp - own-$m.txt
+            python3 -c "
+          import numpy as np
+          a,b=[np.array([float(l.split(chr(9))[0]) for l in open(f)]) for f in ('ort-$m.txt','own-$m.txt')]
+          d=a-b; print('$m ort-own mean %.3f std %.3f max %.2f' % (d.mean(), d.std(), abs(d).max()))"
+          done
+          # 第二个模型：一个权重半个字节放（现在的做法）和一个字节放，占多少内存、慢不慢
+          curl -fsSLO "https://github.com/Cyletix/CyIME/releases/download/models/t9_second-v2-orth35.onnx"
+          python3 -c "
+          L=[g.split(chr(10)) for g in open('groups.txt').read().strip().split(chr(10)*2)]
+          open('groups4.txt','w').write((chr(10)*2).join(chr(10).join(g[:4]) for g in L)+chr(10))"
+          for g in groups groups4; do for b in bench bench-one bench-dot bench-dot-one; do for i in 1 2; do
+            echo "second $g $b, a byte a weight"; ./$b t9_second-v2-orth35.onnx t9_rerank-v1.vocab $g.txt
+            echo "second $g $b, half a byte"; HALF=1 ./$b t9_second-v2-orth35.onnx t9_rerank-v1.vocab $g.txt; done; done; done
+          HALF=1 ./bench t9_second-v2-orth35.onnx t9_rerank-v1.vocab groups4.txt p > half.txt; HALF=1 ./bench-dot-one t9_second-v2-orth35.onnx t9_rerank-v1.vocab groups4.txt p | cmp - half.txt
+          python3 ort_ops.py t9_rerank-r6-pro.onnx | tail -1
+          (sudo apt-get install -y -qq linux-tools-generic >/dev/null 2>&1 || true)
+          P=$(ls /usr/lib/linux-tools/*/perf | tail -1)
+          for b in bench-one bench-dot-one; do
+            sudo $P record -e cpu-clock -F 2000 -o p.data ./$b t9_rerank-r6-pro.onnx t9_rerank-v1.vocab groups.txt 2>&1 | tail -1
+            sudo $P report -i p.data --stdio --percent-limit 0.7 2>/dev/null | grep -v "^#" | grep -v "^$" | cut -c1-140 | head -20
+          done

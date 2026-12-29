@@ -88,12 +88,16 @@ BasicParticleChoices::BasicParticleChoices(const Ticket& ticket)
     string previous;
     for (bool initials : {false, true}) {
       string raw;
+      word.exact_letters.clear();
       word.spans = {};
       for (size_t j = 0; j < word.syllables.size(); ++j) {
         const auto& syllable = word.syllables[j];
         const size_t start = raw.size();
         const size_t length = initials || j + 1 == word.syllables.size() ? 1 : syllable.size();
-        for (size_t k = 0; k < length; ++k) raw += alphabet[syllable[k] - 'a'];
+        for (size_t k = 0; k < length; ++k) {
+          raw += alphabet[syllable[k] - 'a'];
+          word.exact_letters += syllable[k];
+        }
         word.spans.AddSpan(start, raw.size());
       }
       if (raw != previous) choices_[raw].push_back(word);
@@ -130,7 +134,8 @@ an<Phrase> BasicParticleChoices::MakePhrase(const Choice& word, size_t end, cons
 }
 
 void BasicParticleChoices::Promote(const string& input, size_t start, CandidateList& head,
-                                   const std::set<string>& hidden, std::set<string>& seen) {
+                                   const std::set<string>& hidden, std::set<string>& seen,
+                                   const string& exact_lookup) {
   const auto found = start ? choices_.find(input.substr(start)) : choices_.find(input);
   if (found == choices_.end() || head.empty()) return;
   const Language* language = nullptr;
@@ -145,6 +150,21 @@ void BasicParticleChoices::Promote(const string& input, size_t start, CandidateL
   size_t slot = std::min<size_t>(2, head.size());
   for (const auto& word : found->second) {
     if (hidden.count(word.text)) continue;
+    // Merged-key exact selection (#1257): when a position is locked to an explicit letter
+    // (left swipe or long-press on WE/SD/BN -> w/s/b), never promote a shortcut whose
+    // underlying syllable uses the merged partner (e/d/n -> 嗯/的/呢).
+    if (!exact_lookup.empty() && exact_lookup.size() == input.size() &&
+        word.exact_letters.size() == input.size() - start) {
+      bool conflicts = false;
+      for (size_t pos = 0; pos < word.exact_letters.size(); ++pos) {
+        if (exact_lookup[start + pos] != input[start + pos] &&
+            word.exact_letters[pos] != input[start + pos]) {
+          conflicts = true;
+          break;
+        }
+      }
+      if (conflicts) continue;
+    }
     auto same = std::find_if(head.begin(), head.end(),
                              [&](const auto& c) { return c->text() == word.text; });
     const bool whole = same != head.end() && (*same)->start() == start && (*same)->end() == input.size();

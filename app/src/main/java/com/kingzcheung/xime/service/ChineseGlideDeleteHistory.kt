@@ -95,6 +95,13 @@ internal class ChineseGlideDeleteHistory {
         else refresh(restored)
     }
 
+    /** 停一下整理换了候选、编码一个没变：版本跟上，不然下一次退格以为内容变过，只删一个字母、不删一个字。[revision] 是整理前的版本。 */
+    fun refined(revision: Long, current: State?) {
+        val previous = entries.lastOrNull() ?: return
+        if (current != null && previous.after.revision == revision && previous.after.sameComposition(current))
+            replaceLast(previous.copy(after = current))
+    }
+
     fun refresh(restored: State?) {
         val previous = entries.lastOrNull() ?: return
         when {

@@ -79,7 +79,7 @@ class FixedKeyboardBottomGoldenTest {
                 SettingsPreferences.setKeyboardBottomAdjustmentDp(activity, adjust)
                 val insets = insetsOf(b)
                 val normal = extractBottomInset(insets, activity.window)
-                val minimum = fixedKeyboardMinimumInsetPx(insets, activity.window, normal)
+                val minimum = fixedKeyboardMinimumInsetPx(insets, activity.window, normal, choice)
                 add(listOf(orientation, choice.name, maker, mode, b.name, adjust, normal, minimum,
                     fixedKeyboardBottomInsetPx(insets, activity.window, normal, minimum)).joinToString(tab))
             }

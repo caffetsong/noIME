@@ -42,16 +42,17 @@ class ImageVeilSliderTest {
                 } }
             }
         }
-        fun restore(label: String) {
-            rule.onNodeWithContentDescription(label).performSemanticsAction(SemanticsActions.SetProgress) { it(0.721f) }
+        fun restore(label: String, target: Float) {
+            rule.onNodeWithContentDescription(label).performSemanticsAction(SemanticsActions.SetProgress) { it(target) }
             rule.waitForIdle()
         }
-        restore("浅色遮罩")
-        rule.onNodeWithText("72%").assertExists()
-        assertEquals(0.72f, CustomImageTheme.veil(context, false), 0.0001f)
+        restore("浅色遮罩", 0.301f)
+        rule.onNodeWithText("30%").assertExists()
+        assertEquals(0.30f, CustomImageTheme.veil(context, false), 0.0001f)
         assertEquals(0.80f, CustomImageTheme.veil(context, true), 0.0001f)
-        restore("深色遮罩")
-        assertEquals(0.72f, CustomImageTheme.veil(context, true), 0.0001f)
+        restore("深色遮罩", 0.701f)
+        rule.onNodeWithText("70%").assertExists()
+        assertEquals(0.70f, CustomImageTheme.veil(context, true), 0.0001f)
         System.getenv("CYIME_RENDER_OUT")?.let { dir ->
             val root = context.window.decorView
             val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)

@@ -34,6 +34,26 @@ internal fun rememberFloatingGeometryLocked(): Boolean =
     rememberBooleanChoice(SettingsPreferences.KEY_FLOATING_GEOMETRY_LOCKED, SettingsPreferences::floatingGeometryLocked)
 
 @Composable
+internal fun rememberJapaneseDirectKana(): Boolean =
+    rememberBooleanChoice(SettingsPreferences.KEY_JAPANESE_DIRECT_KANA, SettingsPreferences::isJapaneseDirectKanaEnabled)
+
+@Composable
+internal fun rememberJapaneseDirectKanaKatakana(): Boolean =
+    rememberBooleanChoice(SettingsPreferences.KEY_JAPANESE_DIRECT_KANA_KATAKANA, SettingsPreferences::isJapaneseDirectKanaKatakana)
+
+@Composable
+internal fun rememberJapaneseHwKeepInk(): Boolean =
+    rememberBooleanChoice(SettingsPreferences.KEY_JAPANESE_HW_KEEP_INK, SettingsPreferences::isJapaneseHandwritingKeepInkEnabled)
+
+@Composable
+internal fun rememberJapaneseHwReadings(): Boolean =
+    rememberBooleanChoice(SettingsPreferences.KEY_JAPANESE_HW_READINGS, SettingsPreferences::isJapaneseHandwritingReadingsEnabled)
+
+@Composable
+internal fun rememberJapaneseCandidateReadings(): Boolean =
+    rememberBooleanChoice(SettingsPreferences.KEY_JAPANESE_CANDIDATE_READINGS, SettingsPreferences::isJapaneseCandidateReadingsEnabled)
+
+@Composable
 private fun rememberBooleanChoice(prefKey: String, read: (android.content.Context) -> Boolean): Boolean {
     val context = LocalContext.current
     var value by remember(context, prefKey) { mutableStateOf(read(context)) }
@@ -52,6 +72,18 @@ private fun rememberBooleanChoice(prefKey: String, read: (android.content.Contex
 
 internal fun useDarkNavigationIcons(rounded: Boolean, systemDark: Boolean, keyTextLuminance: Float): Boolean =
     if (rounded) !systemDark else keyTextLuminance < 0.5f
+
+/**
+ * 依据导航区背后实际落点的底色亮度决定系统手势条/按钮图标明暗：
+ * - 真正透明悬空（悬浮、实体键盘浮条、语音收起条等）：背后是未知宿主内容，跟随系统昼夜；
+ * - 固定键盘：按键盘最底边实际渲染色（含图片裁切与遮罩后的平均色）判断，深底配浅图标、浅底配深图标，
+ *   不再因系统处于浅色模式而给深色皮肤/黑底图套深色图标或白底保护。
+ */
+internal fun useDarkNavigationIconsForBackdrop(
+    transparentHostBackdrop: Boolean,
+    systemDark: Boolean,
+    backdropLuminance: Float,
+): Boolean = if (transparentHostBackdrop) !systemDark else backdropLuminance >= 0.5f
 
 /**
  * 键盘顶部样式三选一（用户 11-01：主题页的「柔化顶部边缘」并进「键盘顶部样式」）。

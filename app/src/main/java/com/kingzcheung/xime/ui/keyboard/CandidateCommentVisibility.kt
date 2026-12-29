@@ -78,6 +78,23 @@ internal fun rememberPreeditLineCorrected(): Boolean {
     return shown
 }
 
+/** 「拼音用分词号分隔」（12-18，默认关）：自动分出的音节显示 '（如 ni'hao）；关掉时自动用空格、手动用 '。 */
+@Composable
+internal fun rememberPreeditApostropheSeparator(): Boolean {
+    val context = LocalContext.current
+    val preferences = remember(context) { SettingsPreferences.getPrefsPublic(context) }
+    var enabled by remember(preferences) { mutableStateOf(SettingsPreferences.preeditApostropheSeparator(context)) }
+    DisposableEffect(preferences) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == null || key == SettingsPreferences.KEY_PREEDIT_APOSTROPHE_SEPARATOR)
+                enabled = SettingsPreferences.preeditApostropheSeparator(context)
+        }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    return enabled
+}
+
 @Composable
 internal fun rememberCorrectionMarksVisible(): Boolean {
     val context = LocalContext.current

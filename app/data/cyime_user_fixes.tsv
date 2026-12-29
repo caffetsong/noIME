@@ -914,3 +914,80 @@
 你带着吧	ni dai zhe ba	297
 和好了吧	he hao le ba	201
 定酒店了吗	ding jiu dian le ma	285
+# 8105 单字被 70/30 聊天语料混合翻转首选（2026-12-11 群友反馈：bin 首选总是 彬）：雾凇原表与白霜字频两份语料均一致高于当前首字
+# （宾 117598 > 彬 60398，白霜 391 > 148；戳 20671 > 龊 7295，白霜 5624 > 15），恢复雾凇原表权重，不超过原权重。
+宾	bin	117598
+戳	chuo	20671
+# 用户实测（2026-12-23，九键 6342 打不出「没啊」）：base 词库 70/30 混合把大批常用「单字+语气词」压到 1～200，
+# 九键下被同键简拼与同音词完全淹没（没啊=65 vs 美啊=17296/妹啊=5456；在呢=1、好啦=32、人吗=26、会吧=1）。
+# 对照万象基础词库（jichu.dict.yaml）：明确高于同音词的提到同音第一名 + 1（没啊/好啦/人吗/人啊/钱啊/没啦/是哦/开吗/高吗/看吗/晕呀），
+# 同码无强敌的给 3000，同码已有更常用词的给 min(3000, 第一名/2) 不抢首词，只恢复可打出性。
+没啊	mei a	17297
+好啦	hao la	4374
+人吗	ren ma	9401
+人啊	ren a	3000
+钱啊	qian a	3000
+没啦	mei la	7308
+是哦	shi o	5908
+开吗	kai ma	5029
+高吗	gao ma	5145
+看吗	kan ma	6342
+晕呀	yun ya	3000
+的吧	de ba	3000
+批吗	pi ma	3000
+在呢	zai ne	3000
+笑啦	xiao la	3000
+书吧	shu ba	3000
+在啊	zai a	3000
+平吧	ping ba	3000
+对呢	dui ne	3000
+删吗	shan ma	3000
+强吗	qiang ma	3000
+完啦	wan la	3000
+快啦	kuai la	3000
+狠啊	hen a	3000
+猛啊	meng a	3000
+点啊	dian a	3000
+比啊	bi a	3000
+配吗	pei ma	3000
+说啦	shuo la	3000
+脸啊	lian a	3000
+练啊	lian a	2500
+看啦	kan la	3000
+走啦	zou la	3000
+爆吧	bao ba	3000
+爽吧	shuang ba	3000
+疼啊	teng a	3000
+惨啊	can a	3000
+了啊	le a	3000
+在吧	zai ba	3000
+下吧	xia ba	3000
+战吗	zhan ma	3000
+上吗	shang ma	3000
+没吧	mei ba	3000
+的嘛	de ma	3000
+话吧	hua ba	3000
+洗吗	xi ma	2700
+忍吧	ren ba	3000
+香吧	xiang ba	3000
+下啊	xia a	2200
+我嘛	wo ma	3000
+啥啦	sha la	3000
+坐啊	zuo a	3000
+股吧	gu ba	3000
+香啊	xiang a	3000
+水啊	shui a	3000
+茶啊	cha a	2800
+咔吧	ka ba	1600
+影吧	ying ba	1700
+卖啊	mai a	3000
+头吧	tou ba	2100
+笑吗	xiao ma	3000
+起吧	qi ba	3000
+爱呀	ai ya	3000
+醒啦	xing la	3000
+没吗	mei ma	3000
+会吧	hui ba	3000
+晚啊	wan a	3000
+稳啊	wen a	3000
+

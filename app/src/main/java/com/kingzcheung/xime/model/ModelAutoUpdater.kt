@@ -61,10 +61,15 @@ object ModelAutoUpdater {
     /** 模型目录里可下载的最新版本（目录里第一个没退役的）。 */
     internal fun latestVersion(model: ModelInfo): ModelVersion? = model.downloadableVersions.firstOrNull()
 
-    /** [candidate] 比 [installed] 新：目录里越靠前越新；认不出的版本不算更新的。 */
+    /**
+     * [candidate] 比 [installed] 新：目录里越靠前越新；认不出的版本不算更新的。
+     * 装着的是另一种选择（[ModelVersion.alternative]）时，按它对应的默认版本（前面最近的一个）比。
+     */
     internal fun isNewer(model: ModelInfo, candidate: ModelVersion, installed: ModelVersion): Boolean {
         val c = model.versions.indexOfFirst { it.version == candidate.version }
-        val i = model.versions.indexOfFirst { it.version == installed.version }
+        val at = model.versions.indexOfFirst { it.version == installed.version }
+        val i = if (at > 0 && model.versions[at].alternative)
+            (at - 1 downTo 0).firstOrNull { !model.versions[it].alternative } ?: at else at
         return c >= 0 && i >= 0 && c < i
     }
 
@@ -115,14 +120,9 @@ object ModelAutoUpdater {
         return when {
             pinnedVersion(context, model.id) == installed.version -> "已锁定当前版本，不再自动更新"
             !isEnabled(context) -> "有新版 ${latest.version}，可在扩展里更新"
-            !allowedForBuild(model) -> "有新版 ${latest.version}，自用版不自动更新"
             else -> "有新版 ${latest.version}，连上 Wi-Fi 后自动更新"
         }
     }
-
-    /** 自用版（打包器「装到我的设备」）带个人九键模型：词组模型不自动换，其他照常。 */
-    private fun allowedForBuild(model: ModelInfo): Boolean =
-        !(com.kingzcheung.xime.BuildConfig.DEV_TOOLS && model.category == ModelCategory.CANDIDATE)
 
     /** 连着不计流量的网络（Wi-Fi、有线）。没联网或按流量计费都不算。 */
     private fun onUnmeteredNetwork(context: Context): Boolean = try {
@@ -166,7 +166,6 @@ object ModelAutoUpdater {
         ModelManager.loadFromRemote(app)
         for (model in ModelManager.getAllModels()) {
             if (!isEnabled(app) || !onUnmeteredNetwork(app)) return
-            if (!allowedForBuild(model)) continue
             if (ModelManager.downloadStates.value[model.id] is ModelDownloadState.Downloading) continue
             val installed = ModelManager.installedVersionOf(app, model)
             val target = pendingUpdate(model, installed, pinnedVersion(app, model.id)) ?: continue

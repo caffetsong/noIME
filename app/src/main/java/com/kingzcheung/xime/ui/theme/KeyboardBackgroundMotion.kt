@@ -248,9 +248,9 @@ class BackgroundImageSlot {
         private set
     private var key: Any? = null
 
-    /** [key] 是这张图本身（位图对象）：同一张图只换画法时不淡入淡出。 */
+    /** [key] 是这张图的逻辑身份（优先图片来源路径）：同一张图重排或按新高度重画时不淡入淡出，避免松手闪白。 */
     fun update(key: Any?, frame: () -> Rect?, draw: (DrawScope.() -> Unit)?) {
-        if (key != null && this.key != null && key !== this.key && this.draw != null) {
+        if (key != null && this.key != null && key != this.key && this.draw != null) {
             previousDraw = this.draw
             fade.floatValue = 0f
             fadeToken++
@@ -374,10 +374,51 @@ internal fun rememberScreenInteractive(): Boolean {
 private fun screenInteractive(context: Context): Boolean =
     runCatching { context.getSystemService(PowerManager::class.java)?.isInteractive != false }.getOrDefault(true)
 
-private fun systemAllowsMotion(context: Context): Boolean {
+internal enum class BackgroundMotionBlockReason { POWER_SAVE, ANIMATIONS_DISABLED }
+
+internal fun backgroundMotionBlockReason(powerSave: Boolean, animationsOn: Boolean): BackgroundMotionBlockReason? = when {
+    powerSave -> BackgroundMotionBlockReason.POWER_SAVE
+    !animationsOn -> BackgroundMotionBlockReason.ANIMATIONS_DISABLED
+    else -> null
+}
+
+internal fun backgroundMotionBlockReason(context: Context): BackgroundMotionBlockReason? {
     val powerSave = runCatching { context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true }.getOrDefault(false)
     val animations = runCatching { ValueAnimator.areAnimatorsEnabled() }.getOrDefault(true)
-    return BackgroundMotionGate.systemAllows(powerSave, animations)
+    return backgroundMotionBlockReason(powerSave, animations)
+}
+
+private fun systemAllowsMotion(context: Context): Boolean = backgroundMotionBlockReason(context) == null
+
+/** 动态背景当前是否被系统省电模式或关闭动画暂停（用于设置页直接提示原因，#1079）。 */
+@Composable
+internal fun rememberBackgroundMotionBlockReason(listen: Boolean): BackgroundMotionBlockReason? {
+    if (!listen) return null
+    val context = LocalContext.current.applicationContext
+    var reason by remember(context) { mutableStateOf(backgroundMotionBlockReason(context)) }
+    DisposableEffect(context) {
+        val update = { reason = backgroundMotionBlockReason(context) }
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) { update() }
+        }
+        val receiverRegistered = runCatching {
+            ContextCompat.registerReceiver(context, receiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
+                ContextCompat.RECEIVER_NOT_EXPORTED)
+        }.isSuccess
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) { update() }
+        }
+        val observerRegistered = runCatching {
+            context.contentResolver.registerContentObserver(
+                Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, observer)
+        }.isSuccess
+        update()
+        onDispose {
+            if (receiverRegistered) runCatching { context.unregisterReceiver(receiver) }
+            if (observerRegistered) runCatching { context.contentResolver.unregisterContentObserver(observer) }
+        }
+    }
+    return reason
 }
 
 /**

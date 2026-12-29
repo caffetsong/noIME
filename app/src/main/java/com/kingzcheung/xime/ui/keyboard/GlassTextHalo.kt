@@ -82,6 +82,7 @@ internal fun glassTextHalo(
 internal fun Modifier.glassTextHalo(halo: GlassTextHalo?): Modifier {
     if (!glassHaloSupported()) return this
     if (halo == null || halo.alpha <= 0f) return this
+    if (glassHaloOffForLatency()) return this
     val corePx = with(LocalDensity.current) { GLASS_HALO_CORE_RADIUS.toPx() }
     val softPx = with(LocalDensity.current) { GLASS_HALO_SOFT_RADIUS.toPx() }
     val layer = rememberGraphicsLayer()
@@ -96,6 +97,12 @@ internal fun Modifier.glassTextHalo(halo: GlassTextHalo?): Modifier {
         drawContent()
     }
 }
+
+/**
+ * 量延迟对比用（不是用户设置）：adb shell setprop log.tag.CyIMENoHalo DEBUG 后，光晕不画，看渲染线程每键少多少。
+ * 每次换候选都要把整条候选栏录一遍、过两次模糊和三次调色，怀疑这是渲染 9–10 ms/键的大头，先量再定改法。
+ */
+internal fun glassHaloOffForLatency(): Boolean = android.util.Log.isLoggable("CyIMENoHalo", android.util.Log.DEBUG)
 
 /** 取字形 → 模糊并取满（连成每个词一块）→ 再模糊（软边）→ 染成光晕色。 */
 @RequiresApi(Build.VERSION_CODES.S)

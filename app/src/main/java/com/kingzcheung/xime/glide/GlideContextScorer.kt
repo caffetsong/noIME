@@ -37,6 +37,56 @@ internal class GlideContextScorer(private val lm: WordLanguageModel, left: Strin
         lattice(word, null).last().values.maxOrNull() ?: UNREACHABLE
     }
 
+    /** 完整独立短语的句子得分（句首有 <s> 时用 <s> 起头并在末尾补 </s>，无前文时区分句首主语与句末语气词）。 */
+    fun utterance(word: String): Double {
+        if (usable) return score(word)
+        val bos = lm.bosId
+        val eos = lm.eosId
+        if (bos < 0) return alone(word)
+        val n = word.length
+        if (n == 0) return 0.0
+        val table = Array(n + 1) { HashMap<Long, Double>() }
+        table[0][pack(START, bos)] = 0.0
+        for (i in 0 until n) {
+            val states = table[i]
+            if (states.isEmpty()) continue
+            prune(states)
+            for (end in i + 1..minOf(n, i + MAX_WORD)) {
+                val piece = word.substring(i, end)
+                val id = lm.id(piece)
+                if (id < 0 && piece.length > 1) continue
+                val next = table[end]
+                for ((key, sc) in states) {
+                    val prev2 = (key ushr 32).toInt(); val prev = key.toInt()
+                    val step = when {
+                        prev < 0 -> lm.unigram(id)
+                        prev2 < 0 -> lm.bigram(prev, id)
+                        else -> lm.trigram(prev2, prev, id)
+                    }
+                    val total = sc + step + (if (id < 0) UNKNOWN_CHAR else 0.0)
+                    val k = pack(prev, id)
+                    val old = next[k]
+                    if (old == null || total > old) next[k] = total
+                }
+            }
+        }
+        val finals = table[n]
+        if (finals.isEmpty()) return UNREACHABLE
+        if (eos < 0) return finals.values.max()
+        var best = Double.NEGATIVE_INFINITY
+        for ((key, sc) in finals) {
+            val prev2 = (key ushr 32).toInt(); val prev = key.toInt()
+            val endStep = when {
+                prev < 0 -> lm.unigram(eos)
+                prev2 < 0 -> lm.bigram(prev, eos)
+                else -> lm.trigram(prev2, prev, eos)
+            }
+            val total = sc + endStep
+            if (total > best) best = total
+        }
+        return best
+    }
+
     /**
      * 每个位置一张「(前前一个词, 前一个词) → 最好分」的表。给了 [prefix]（同一前文的格子）时，前文那段直接沿用，
      * 只补以前文之后为终点的词。

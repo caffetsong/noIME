@@ -19,7 +19,7 @@ class RemoveBuildArtifactsTest {
         listOf("wanxiang.schema.yaml", "wanxiang.prism.bin", "wanxiang.table.bin", "wanxiang.reverse.bin",
             "wanxiang_reverse.schema.yaml", "rime_ice.schema.yaml", "rime_ice.table.bin").forEach { File(build, it).writeText("x") }
         File(rime, "rime_ice.schema.yaml").writeText("x")
-        val removed = SchemaManifestManager.removeBuildArtifacts(rime,
+        val removed = SchemaManifestManager.removeBuildArtifacts(rime, File(rime, "build"),
             listOf("wanxiang.schema.yaml", "dicts/wanxiang.dict.yaml", "wanxiang_reverse.schema.yaml", "lua/wanxiang.lua"))
         assertEquals(5, removed)
         assertFalse(File(build, "wanxiang.table.bin").exists())
@@ -35,7 +35,7 @@ class RemoveBuildArtifactsTest {
         val build = File(rime, "build")
         File(build, "shared.table.bin").writeText("x")
         File(rime, "shared.dict.yaml").writeText("x")
-        assertEquals(0, SchemaManifestManager.removeBuildArtifacts(rime, listOf("shared.schema.yaml", "my.custom.yaml")))
+        assertEquals(0, SchemaManifestManager.removeBuildArtifacts(rime, File(rime, "build"), listOf("shared.schema.yaml", "my.custom.yaml")))
         assertTrue(File(build, "shared.table.bin").exists())
         rime.deleteRecursively()
     }

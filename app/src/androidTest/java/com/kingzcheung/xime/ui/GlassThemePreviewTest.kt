@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -194,15 +195,16 @@ class GlassThemePreviewTest {
             KeyboardThemes.themes.take(4).map { it.id })
         val gradient = KeyboardThemes.getThemeById(TransparentGlassTheme.ID)
         assertEquals(TransparentGlassTheme.ID, gradient.id)
-        assertEquals("iOS 渐变", gradient.name)
+        assertEquals("iOS", gradient.name)
         assertEquals(BackgroundConfig(type = "gradient", angle = 135,
-            colors = listOf(0xB0BDD6L, 0xDEC9D4L, 0x9DCCCCL),
+            colors = listOf(0xD7DAE1L, 0xD1D5DCL, 0xCBD0D8L),
             colorsDark = listOf(0x1F2229L, 0x2B2628L, 0x1B2626L)), gradient.keyboardBackground)
         val blackWhite = KeyboardThemes.getThemeById("pure_black")
         assertNotEquals(blackWhite.keyboardBackground, gradient.keyboardBackground)
-        assertEquals(blackWhite.keyBgLight, gradient.keyBgLight)
-        assertEquals(blackWhite.keyBgDark, gradient.keyBgDark)
-        assertEquals(blackWhite.keyTextColorLight, gradient.keyTextColorLight)
+        assertEquals(Color.White, gradient.keyBgLight)
+        assertEquals(Color(0xFF55555A), gradient.keyBgDark)
+        assertEquals(Color(0xFFAEB4BF), gradient.specialKeyLight)
+        assertEquals(Color(0xFF3A3A3C), gradient.specialKeyDark)
         assertEquals(blackWhite.keyTextColorDark, gradient.keyTextColorDark)
     }
 }

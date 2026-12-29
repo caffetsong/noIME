@@ -1,0 +1,89 @@
+# 整句评测：公开对话语料在真引擎（主机版，不用手机）上量首选，几个版本、几组参数比同一批句子。做法见 tools/ime_lab/public_eval/README.md。
+# 改 tools/ime_lab/public_eval/request.json 并推送就开跑；结果在 score 那一步的日志里，逐句结果在附件 eval-out。
+name: Sentence Eval
+
+permissions:
+  contents: read
+  actions: read  # "models_run": models trained in another run of this repository (rerank-ctx.yml)
+
+on:
+  push:
+    branches: ['claude/autodev-*']
+    paths: ['tools/ime_lab/public_eval/request.json']
+
+env:
+  WORK: /home/runner/ime-eval
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      engines: ${{ steps.plan.outputs.engines }}
+      evals: ${{ steps.plan.outputs.evals }}
+      models_run: ${{ steps.plan.outputs.models_run }}
+      models_pattern: ${{ steps.plan.outputs.models_pattern }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: plan
+        run: python3 -I tools/ime_lab/public_eval/ci.py plan tools/ime_lab/public_eval/request.json "$GITHUB_SHA" | tee -a "$GITHUB_OUTPUT"
+
+  engine:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.engines) }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: tools }
+      - uses: actions/checkout@v7
+        with: { path: repo, ref: '${{ matrix.ref }}', fetch-depth: 1 }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      # 同一份引擎、词库和方案只编一次。
+      - id: key
+        run: |
+          cd repo
+          for p in app/src/main/jni patches app/data app/src/main/assets app/build-logic tools/ime_lab/host_replay tools/ime_lab/android_replay; do git rev-parse "HEAD:$p"; done > /tmp/trees
+          (cd ../tools && for p in tools/ime_lab/public_eval/SentenceEvalProbe.java tools/ime_lab/public_eval/ci_prepare.sh tools/ime_lab/public_eval/build_set.py; do git rev-parse "HEAD:$p"; done) >> /tmp/trees
+          echo "key=eval-engine-$(sha256sum < /tmp/trees | cut -c1-24)" >> "$GITHUB_OUTPUT"
+      - id: cache
+        uses: actions/cache@v6
+        with: { path: /home/runner/engine.tar.zst, key: '${{ steps.key.outputs.key }}' }
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: bash tools/tools/ime_lab/public_eval/ci_prepare.sh repo tools "$WORK" /home/runner/engine.tar.zst
+      - uses: actions/upload-artifact@v7
+        with: { name: 'engine-${{ matrix.name }}', path: /home/runner/engine.tar.zst, retention-days: 3, compression-level: 0 }
+
+  eval:
+    needs: [plan, engine]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.evals) }}
+    steps:
+      - uses: actions/checkout@v7
+      # 同一份句子的几个版本在同一台机器上跑；用例一律用第一个引擎的词库造。
+      - uses: actions/download-artifact@v8
+        with: { pattern: 'engine-*', path: /home/runner/engines }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - if: ${{ needs.plan.outputs.models_run != '' }}
+        uses: actions/download-artifact@v8
+        with: { pattern: '${{ needs.plan.outputs.models_pattern }}', path: /home/runner/local-models, merge-multiple: true, run-id: '${{ needs.plan.outputs.models_run }}', github-token: '${{ github.token }}' }
+      - run: CYIME_LOCAL_MODELS=/home/runner/local-models python3 -I tools/ime_lab/public_eval/ci.py eval tools/ime_lab/public_eval/request.json "$WORK" "${{ matrix.shard }}" /home/runner/out "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v7
+        with: { name: 'out-${{ matrix.shard }}', path: /home/runner/out, retention-days: 30 }
+
+  score:
+    needs: [plan, eval]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { pattern: 'out-*', path: /home/runner/out, merge-multiple: true }
+      - run: python3 -I tools/ime_lab/public_eval/ci.py score tools/ime_lab/public_eval/request.json /home/runner/out

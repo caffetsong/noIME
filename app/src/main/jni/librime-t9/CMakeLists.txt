@@ -66,7 +66,7 @@ if(T9_BUILD_TESTS)
     # 排除 t9_processor.cc / t9_module.cc（依赖 RIME Context/Menu/Candidate 等）
     # t9_filter.cc 保留：通过 T9_ALGO_ONLY_BUILD 编译守卫，仅编译 converter 部分（无 RIME 依赖）
     file(GLOB T9_ALGO_SRC CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cc)
-    list(FILTER T9_ALGO_SRC EXCLUDE REGEX "t9_processor\\.cc$|t9_module\\.cc$|t9_date_translator\\.cc$|t9_digit_userdict\\.cc$")
+    list(FILTER T9_ALGO_SRC EXCLUDE REGEX "t9_processor\\.cc$|t9_module\\.cc$|t9_date_translator\\.cc$")
     add_library(t9-algo-objs OBJECT ${T9_ALGO_SRC})
     target_include_directories(t9-algo-objs PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -84,9 +84,21 @@ if(T9_BUILD_TESTS)
     file(GLOB T9_TEST_SOURCES test/*_test.cc)
     add_executable(t9_test ${T9_TEST_SOURCES} test/t9_test_main.cc)
     target_link_libraries(t9_test PRIVATE gtest t9-algo-objs)
-    target_include_directories(t9_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    # ../librime/include: utf8.h for utf8_safe_test.
+    target_include_directories(t9_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/../librime/include)
     # 测试只测试纯算法层，与 t9-algo-objs 一致使用 T9_ALGO_ONLY_BUILD
     target_compile_definitions(t9_test PRIVATE T9_ALGO_ONLY_BUILD)
+    # learned_spelling_test checks that both copies of the Rime patch apply the rule (run from jni/librime-t9).
+    get_filename_component(CYIME_RIME_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/../cmake/RimeDictionary.patch" ABSOLUTE)
+    get_filename_component(CYIME_RIME_PATCH_TWIN "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../patches/cyime-librime.patch" ABSOLUTE)
+    if(ANDROID)
+      # 在设备上跑（run_t9_tests.sh --android）：测试要读的仓库文件按原来的相对位置推到 T9_DEVICE_DIR/repo。
+      set(T9_DEVICE_DIR "/data/local/tmp/t9_test" CACHE STRING "t9_test 在设备上的目录")
+      target_compile_definitions(t9_test PRIVATE CYIME_RIME_PATCH="${T9_DEVICE_DIR}/repo/app/src/main/jni/cmake/RimeDictionary.patch"
+          CYIME_RIME_PATCH_TWIN="${T9_DEVICE_DIR}/repo/patches/cyime-librime.patch")
+    elseif(EXISTS "${CYIME_RIME_PATCH}" AND EXISTS "${CYIME_RIME_PATCH_TWIN}")
+      target_compile_definitions(t9_test PRIVATE CYIME_RIME_PATCH="${CYIME_RIME_PATCH}" CYIME_RIME_PATCH_TWIN="${CYIME_RIME_PATCH_TWIN}")
+    endif()
 
     # 纯算法测试不需要 RIME 引擎初始化
     add_test(NAME t9_test COMMAND t9_test)

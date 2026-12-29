@@ -59,6 +59,19 @@ internal class CaptionTranscript {
         return moved
     }
 
+    private val corrected = HashSet<Long>()
+
+    /**
+     * 「二次校正」: the large model re-read a closed line. The one exception to "a closed line never
+     * changes", and only once per line. Returns false when it was already corrected.
+     */
+    fun correct(id: Long, text: String): Boolean {
+        val line = entries[id] ?: return false
+        if (!line.confirmed || !corrected.add(id)) return false
+        line.text = text
+        return true
+    }
+
     /** The reader corrected the words of a line (「改字」); the speaker and times stay. */
     fun edit(id: Long, text: String) { entries[id]?.text = text }
 
@@ -70,5 +83,5 @@ internal class CaptionTranscript {
         Entry(id).also { it.text = text; it.startMs = startMs; it.endMs = endMs; it.confirmed = true; it.speakerId = speakerId; entries[id] = it }
 
     fun remove(id: Long) { entries.remove(id) }
-    fun clear() = entries.clear()
+    fun clear() { entries.clear(); corrected.clear() }
 }

@@ -286,13 +286,13 @@ class LuaAiPluginTest {
         assertEquals(null, kotlinx.coroutines.runBlocking { adapter.onAction("testConnection") })
         assertEquals("https://api.example.com/v1/chat/completions", http.lastUrl)
 
-        // 接口报错、回包看不懂、连不上：都给出原因，不算成功
+        // 接口报错、回包看不懂、连不上：都给出原因，不算成功（出错的话和翻译、AI 改写同一套，见 cyime_ai.lua）
         http.response = HttpResponse(status = 401, body = "".toByteArray())
-        assertEquals("接口返回 401", kotlinx.coroutines.runBlocking { adapter.onAction("testConnection") })
+        assertEquals("密钥不对或没有权限（401）", kotlinx.coroutines.runBlocking { adapter.onAction("testConnection") })
         // 带上服务器原话，密钥遮掉
         http.response = HttpResponse(status = 401,
             body = """{"error":{"message":"Incorrect API key provided: sk-abcdef123456","type":"invalid_request_error"}}""".toByteArray())
-        assertEquals("401: Incorrect API key provided: sk-***", kotlinx.coroutines.runBlocking { adapter.onAction("testConnection") })
+        assertEquals("密钥不对或没有权限（401）：Incorrect API key provided: sk-***", kotlinx.coroutines.runBlocking { adapter.onAction("testConnection") })
         http.response = HttpResponse(status = 200, body = "{}".toByteArray())
         assertTrue(kotlinx.coroutines.runBlocking { adapter.onAction("testConnection") }!!.contains("看不懂"))
         http.response = null
@@ -309,7 +309,7 @@ class LuaAiPluginTest {
         val state = adapter.getPanelState("")
         assertTrue(state.items.isEmpty())
         assertFalse(state.loading)
-        assertTrue(state.ui!!.any { it.value == "429: x" })
+        assertTrue(state.ui!!.any { it.value == "请求太多或余额不足（429）：x" })
     }
 
     @Test

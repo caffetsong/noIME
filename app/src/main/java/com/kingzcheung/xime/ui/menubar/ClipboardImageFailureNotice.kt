@@ -100,6 +100,30 @@ internal fun ClipboardScreenshotAccessNotice(onAllow: () -> Unit, onHide: () -> 
     }
 }
 
+/**
+ * 工具栏点「常用语」打开但还没有自定义分组时「全部」顶上的一行提示（#1135）：
+ * 说明常用语以剪贴板分组保存，并提供一键「新建分组」入口，不再让人误以为按钮错开了剪贴板。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ClipboardPhrasesNoGroupNotice(onCreateGroup: (() -> Unit)?) {
+    val colors = MaterialTheme.colorScheme
+    Box(Modifier.fillMaxWidth()) {
+        Row(Modifier.widthIn(max = 480.dp).clip(RoundedCornerShape(8.dp))
+            .keyboardPanelBackground(colors.surfaceContainerHigh)
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .testTag("clipboard-phrases-no-group"), verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("还没有常用语分组，新建分组后点「常用语」会直接打开", color = colors.onSurfaceVariant, fontSize = 12.sp,
+                    lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(vertical = 5.dp))
+                onCreateGroup?.let { NoticeAction("新建分组", "clipboard-phrases-create-group", it) }
+            }
+        }
+    }
+}
+
 @Composable
 private fun NoticeAction(label: String, tag: String, onClick: () -> Unit) {
     Text(label, color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, lineHeight = 18.sp,

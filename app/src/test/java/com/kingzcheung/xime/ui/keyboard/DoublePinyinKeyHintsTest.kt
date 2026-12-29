@@ -47,6 +47,17 @@ class DoublePinyinKeyHintsTest {
         assertEquals(flypy['q']!!.finals + flypy['w']!!.finals, qw.finals)
     }
 
+    /** #1259：14 键没有分号键，微软双拼的 ing 在 L 键上打，L 键提示写上 ing；没有分号的方案不变。 */
+    @Test fun semicolonFinalsMoveToLWithoutASemicolonKey() {
+        val microsoft = doublePinyinKeyHints(DoublePinyinScheme.MICROSOFT)
+        val merged = microsoft.withSemicolonOnL()
+        assertNull(merged[';'])
+        assertEquals(microsoft['l']?.finals.orEmpty() + listOf("ing"), merged['l']!!.finals)
+        assertEquals(microsoft['l']?.initial, merged['l']!!.initial)
+        assertTrue("ing" in merged.forKey("l")!!.finals)
+        assertSame(flypy, flypy.withSemicolonOnL())
+    }
+
     @Test fun everyLetterKeyHidesCornerLabelsEvenWithoutAHint() {
         // 一条规则：开着键位提示时字母键都不画角标，a、e 没有提示也一样；Z X C V 的编辑角标同样不画。
         for (key in listOf("a", "e", "E", "v", "z", "x", "c")) assertTrue(key, flypy.hidesCornerLabels(key))
@@ -149,5 +160,38 @@ class DoublePinyinKeyHintsTest {
             flypyKeys[key]?.finals.orEmpty(), defaultUp[key], "撤", 80f, 58f, 9f, 18f, 1f))
         // 太小的键（短边 20dp）放不下就退回。
         assertNull(fitDoublePinyinWithCorners("zh", listOf("iang", "uang"), "粘贴", "撤销", 20f, 24f, 9f, 18f, 1f))
+    }
+
+    /** #1255：同排带角标键（含小鹤 k/l/s 等双韵母键）的字母字号与竖直偏移完全一致；极矮退回键也不跳回大号字。 */
+    @Test fun siblingKeysKeepUniformLetterSizeIncludingK() {
+        val hints = doublePinyinKeyHints(DoublePinyinScheme.FLYPY)
+        val down = "qwertyuiopasdfghjklzxcvbnm".toList().zip(listOf(
+            "!", "@", "#", "$", "%", "^", "&", "*", "(", ")",
+            "`", "~", ".", "_", "'", "\"", "[", "]", "|",
+            "-", "=", ":", ";", "<", ">", "/")).toMap()
+        for ((w, h, fs) in listOf(Triple(34f, 46f, 1f), Triple(34f, 42f, 1f), Triple(34f, 50f, 1.15f))) {
+            val layouts = ('a'..'z').map { key ->
+                key to checkNotNull(fitDoublePinyinWithCorners(
+                    hints[key]?.initial, hints[key]?.finals.orEmpty(), defaultUp[key], down[key],
+                    w, h, 9f, 18f, fs)) { "$key ${w}x$h fs=$fs 放不下" }
+            }.toMap()
+            val expectedLetterSp = layouts.getValue('a').letterSp
+            val expectedOffset = layouts.getValue('a').letterOffsetDp
+            for ((key, layout) in layouts) {
+                assertEquals("$key letterSp (${w}x$h fs=$fs)", expectedLetterSp, layout.letterSp, 0.001f)
+                assertEquals("$key letterOffset (${w}x$h fs=$fs)", expectedOffset, layout.letterOffsetDp, 0.001f)
+            }
+        }
+        // 极矮数字行键高（34x38）：就算 k 退回不画角标，uniformDoublePinyinCornerLetterSp 也与同排 a 一致。
+        val a38 = checkNotNull(fitDoublePinyinWithCorners(null, emptyList(), defaultUp['a'], down['a'], 34f, 38f, 9f, 18f, 1f))
+        assertEquals(a38.letterSp, checkNotNull(uniformDoublePinyinCornerLetterSp(38f, 9f, 18f, 1f)), 0.001f)
+    }
+
+    /** #1259：14 键或无分号合并键布局上，微软双拼的 ing 提示并到 L 键上，不再因缺分号键而隐藏。 */
+    @Test fun microsoftSemicolonMergedIntoLHintOnFourteenKey() {
+        val ms = DoublePinyinScheme.MICROSOFT
+        val merged = doublePinyinKeyHints(ms, semicolonOnL = true)
+        assertNull(merged[';'])
+        assertEquals(listOf("ai", "ing"), merged['l']?.finals)
     }
 }

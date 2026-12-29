@@ -56,7 +56,11 @@ internal fun CellDictionaryImportGuide(onDismiss: () -> Unit, onImport: () -> Un
             GuideFormat("笔画词库(.txt)", "每行「词 笔画编码」，编码只用 h s p n z(横竖撇点折)，每字首笔、整串笔画或用 ' 隔开都行。" +
                 "这些词只给笔画输入的分词打词用，拼音打不出来。")
             GuideExample("骆驼 zz\n猫娘 pzpshhsszhsh'zphnzhhzpn")
-            GuideFormat("Rime 词典(.dict.yaml)", "每行「词⇥拼音⇥权重」。")
+            GuideFormat("Rime 词典(.dict.yaml)", "表头以 ... 结束，后面每行「词、拼音、权重」用 Tab 键隔开（权重可省略）：")
+            GuideExample("---\nname: my_dict\nversion: \"1\"\n...\n你好\tni hao\t100\n世界\tshi jie")
+            GuideFormat("Rime 用户词典(.userdb.txt)",
+                "小狼毫、鼠须管、同文等导出的 .userdb.txt 可直接导入，不需要改后缀。已删除的词条（c<0）会自动跳过。")
+            GuideExample("# Rime user dictionary\nni hao \t你好\tc=3 d=0.9 t=12\nU盘\tu pan \tc=0 d=0 t=12")
             GuideFormat("Gboard 个人词典(.zip)", "Gboard 导出的压缩包直接导入。")
             GuideFormat("微软拼音(.dctx)", "微软拼音导出的词库文件，声调去掉后导入。")
             GuideText("搜狗 .bin 和微软拼音 .dat 读不了，请先在原输入法里导出成文本。")
@@ -76,8 +80,7 @@ internal fun CellDictionaryImportGuide(onDismiss: () -> Unit, onImport: () -> Un
 
 @Composable
 private fun GuideHeading(text: String) {
-    Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 8.dp))
+    SettingsGroupTitle(text)
 }
 
 @Composable

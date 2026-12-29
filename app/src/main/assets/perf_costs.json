@@ -63,7 +63,7 @@
         "liquid_glass": {"keyMs": 0.8, "memoryMb": 1, "estimated": true},
         "liquid_glass_strong": {"keyMs": 0.4, "memoryMb": 0, "estimated": true},
         "liquid_glass_strongest": {"keyMs": 0.6, "memoryMb": 0, "estimated": true},
-        "press_bubble": {"keyMs": 1.5, "memoryMb": 1, "estimated": true},
+        "press_bubble": {"keyMs": 14.8, "memoryMb": 1, "estimated": true},
         "double_pinyin_key_hints": {"keyMs": 0.3, "memoryMb": 0, "estimated": true},
         "delete_recovery": {"keyMs": 0.0, "memoryMb": 0, "estimated": true},
         "handwriting_recognize_while_writing": {"keyMs": 0.0, "memoryMb": 2, "estimated": true},

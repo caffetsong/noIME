@@ -11,6 +11,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -119,5 +122,47 @@ class SymbolPanelLayoutTest {
 
         tap("symbol-lock")
         rule.runOnIdle { assertFalse(SettingsPreferences.isSymbolReturnAfterPickEnabled(context)) }
+    }
+
+    /** 横滑符号页切到屏幕外的分类时，底栏分类菜单跟着滑进来；滑回常用页时也跟着滑回去。 */
+    @Test fun swipingPagesScrollsCategoryTabIntoView() {
+        show(mutableListOf())
+        val strip = bounds("symbol-category-strip")
+        val panel = bounds("symbols")
+        val y = panel.height * 0.35f
+        val rightX = panel.width * 0.7f
+        val leftX = panel.width * 0.1f
+        // 0=common, 1=recent, 2=punctuation, 3=english, 4=mathematical, 5=greekAlphabet
+        repeat(5) {
+            rule.onNodeWithTag("symbols", useUnmergedTree = true).performTouchInput {
+                swipe(
+                    start = androidx.compose.ui.geometry.Offset(rightX, y),
+                    end = androidx.compose.ui.geometry.Offset(leftX, y),
+                )
+            }
+            rule.waitForIdle()
+        }
+        val selectedForward = rule.onAllNodes(isSelected(), useUnmergedTree = true).onFirst().fetchSemanticsNode()
+        val forwardLeft = selectedForward.positionInRoot.x
+        val forwardRight = forwardLeft + selectedForward.size.width
+        assertTrue("横滑后选中分类超出左边界: $forwardLeft < ${strip.left}", forwardLeft >= strip.left - 1f)
+        assertTrue("横滑后选中分类超出右边界: $forwardRight > ${strip.right}", forwardRight <= strip.right + 1f)
+        val greek = rule.onNodeWithTag("symbol-category:greekAlphabet", useUnmergedTree = true).fetchSemanticsNode()
+        assertEquals(selectedForward.id, greek.id)
+
+        repeat(5) {
+            rule.onNodeWithTag("symbols", useUnmergedTree = true).performTouchInput {
+                swipe(
+                    start = androidx.compose.ui.geometry.Offset(leftX, y),
+                    end = androidx.compose.ui.geometry.Offset(rightX, y),
+                )
+            }
+            rule.waitForIdle()
+        }
+        val common = rule.onNodeWithTag("symbol-category:common", useUnmergedTree = true).fetchSemanticsNode()
+        val commonLeft = common.positionInRoot.x
+        val commonRight = commonLeft + common.size.width
+        assertTrue("滑回常用后左边界超出: $commonLeft < ${strip.left}", commonLeft >= strip.left - 1f)
+        assertTrue("滑回常用后右边界超出: $commonRight > ${strip.right}", commonRight <= strip.right + 1f)
     }
 }

@@ -154,9 +154,11 @@ internal fun PreeditEditorBar(
     val scroll = rememberScrollState()
     val currentCaret by rememberUpdatedState(onCaret)
     val display = remember(session.text, session.isT9, session.protectedText, preedit) { PinyinEditDisplay(session.text, preedit.removePrefix(session.protectedText).trim(), session.isT9, includeAutomaticBoundaries = false) }
-    // 自动分割画成空格（只显示，不在缓冲里，退格删不到）；手动分词号是缓冲里的字，照旧占一次删除（用户 12-06）。
-    val shown = remember(display.text, session.automaticBreaks) {
-        com.kingzcheung.xime.rime.PreeditEditorText(display.text, session.automaticBreaks) }
+    // 自动分割默认画成空格，开启「拼音用分词号分隔」时画成 '（只显示，不在缓冲里，退格删不到）；手动分词号是缓冲里的字，照旧占一次删除。
+    val apostropheSeparator = rememberPreeditApostropheSeparator()
+    val autoSeparator = if (apostropheSeparator && !com.kingzcheung.xime.rime.PinyinEditBuffer.keepsCase(session.schemaId)) '\'' else ' '
+    val shown = remember(display.text, session.automaticBreaks, autoSeparator) {
+        com.kingzcheung.xime.rime.PreeditEditorText(display.text, session.automaticBreaks, autoSeparator) }
     val stroke = remember(session.schemaId) { com.kingzcheung.xime.rime.PinyinEditBuffer.isStrokeCode(session.schemaId) }
     // 笔画编码：组字区显示成笔画时编辑条也显示笔画（一个字母换一个笔画，光标、点按位置不变）。
     val code = (if (stroke) com.kingzcheung.xime.rime.strokeEditorText(shown.text,

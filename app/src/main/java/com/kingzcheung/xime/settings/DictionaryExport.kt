@@ -41,6 +41,11 @@ object DictionaryExport {
     private val pinyin = Regex("[a-z]{1,8}( [a-z]{1,8})*")
     private val gbk: Charset by lazy { Charset.forName("GBK") }
 
+    private val erhua = Regex("(^| )[-=]([a-z]+)(?= |$)")
+
+    /** 照儿化打的词（zher 这儿）在本机词库里的编码是 -zhe，一个音节两个字；给别处用时写回 zhe er。 */
+    fun plainErhua(code: String): String = code.replace(erhua, "$1$2 er")
+
     /** 英文词能写进的格式（见上）。 */
     fun keepsEnglish(format: Format): Boolean = format == Format.TEXT || format == Format.RIME
 
@@ -58,7 +63,7 @@ object DictionaryExport {
                 else skipped++
                 continue
             }
-            val code = entry.code.trim().replace(Regex(" +"), " ")
+            val code = plainErhua(entry.code.trim().replace(Regex(" +"), " "))
             val ok = entry.word.isDictionaryHanWord() && pinyin.matches(code) && code.count { it == ' ' } + 1 == entry.word.codePointLength() &&
                 (format != Format.SOGOU || gbk.newEncoder().canEncode(entry.word))
             if (!ok) { skipped++; continue }

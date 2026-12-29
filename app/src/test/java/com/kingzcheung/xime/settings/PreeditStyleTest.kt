@@ -71,4 +71,17 @@ class PreeditStyleTest {
         SettingsPreferences.setShowCorrectionMarks(app, false)
         assertFalse(SettingsPreferences.showCorrectionMarks(app))
     }
+
+    /** 「拼音用分词号分隔」（12-18）：默认关（自动空格、手动 '），开关可持久化且设置搜索能搜到。 */
+    @Test fun apostropheSeparatorDefaultsOffPersistsAndIsSearchable() {
+        assertFalse(SettingsPreferences.preeditApostropheSeparator(app))
+        SettingsPreferences.setPreeditApostropheSeparator(app, true)
+        assertTrue(SettingsPreferences.preeditApostropheSeparator(app))
+        SettingsPreferences.setPreeditApostropheSeparator(app, false)
+        assertFalse(SettingsPreferences.preeditApostropheSeparator(app))
+        for (query in listOf("分词号", "隔音符", "拼音用分词号分隔")) {
+            assertTrue("搜索「$query」应命中拼音用分词号分隔",
+                com.kingzcheung.xime.ui.settings.searchSettings(query).any { it.title == "拼音用分词号分隔" })
+        }
+    }
 }

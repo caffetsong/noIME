@@ -64,7 +64,7 @@ fun azooKeyZipContentHash(file: File): String {
 // so building from source needs no files that only exist on the maintainer's computer (GitHub #377).
 val azooKeyPublishedDictionaryName = "japanese-dictionary-${azooKeyMergedDictionaryHash.take(8)}.zip"
 fun azooKeyPublishedUrls(name: String) = listOf("https://github.com/Cyletix/CyIME/releases/download/models/$name",
-    "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/$name")
+    "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/models/words/$name")
 val prepareJapaneseDictionaries by tasks.registering {
     group = "build setup"
     description = "Fetch and verify the pinned azooKey dictionary for offline APK assets"
@@ -121,7 +121,7 @@ val prepareJapaneseDictionaries by tasks.registering {
             val louds = localDirs.map { File(it, loudsZipName) }.firstOrNull { it.isFile && sha256(it) == azooKeyLoudsZipHash }
                 ?: File(targetRoot, "$loudsZipName.download").also { pending ->
                     val urls = listOf("https://github.com/Cyletix/CyIME/releases/download/models/$loudsZipName",
-                        "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/$loudsZipName")
+                        "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/models/words/$loudsZipName")
                     val fetched = urls.any { url ->
                         runCatching { download(url, pending, "azooKey dictionary with Mozc words") }.isSuccess &&
                             sha256(pending) == azooKeyLoudsZipHash
@@ -196,7 +196,7 @@ val prepareAzooKeyLibraries by tasks.registering {
             val pending = File(target.parentFile, "$name.download")
             try {
                 val urls = listOf("https://github.com/Cyletix/CyIME/releases/download/models/$name",
-                    "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/$name")
+                    "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/models/words/$name")
                 val fetched = urls.any { url ->
                     runCatching { download(url, pending, "azooKey library $abi") }.isSuccess &&
                         sha256(pending) == hash

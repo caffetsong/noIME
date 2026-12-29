@@ -1,0 +1,303 @@
+# 儿化只打一个 r 的词（词、拼音、权重）。tools/dictionaries/erhua/build_erhua.py 生成，不要手改。-hui 是一个音节，打 huir；=tou 只有 26 键能打。
+一会儿	yi -hui	100000
+哪儿	-na	100000
+这儿	-zhe	100000
+那儿	-na	100000
+会儿	-hui	99999
+点儿	-dian	86405
+花儿	-hua	74455
+半点儿	ban -dian	68645
+一点儿	yi -dian	66005
+鱼儿	=yu	60300
+事儿	-shi	60000
+玩儿	-wan	60000
+从那儿	cong -na	55555
+鸟儿	=niao	54870
+在这儿	zai -zhe	50005
+今儿	-jin	40000
+没事儿	mei -shi	40000
+在哪儿	zai -na	37115
+正事儿	zheng -shi	36015
+在那儿	zai -na	35955
+不一会儿	bu yi -hui	35850
+有点儿	you -dian	35340
+女孩儿	nv -hai	34490
+一块儿	yi -kuai	33345
+劲儿	=jin	31100
+明儿	-ming	30000
+玩意儿	wan -yi	29840
+活儿	=huo	29450
+味儿	-wei	24950
+这会儿	zhe -hui	24320
+头儿	=tou	23985
+哥们儿	ge -men	23185
+人儿	=ren	22660
+大伙儿	da -huo	20890
+好一会儿	hao yi -hui	18860
+猫儿	=mao	18435
+晚点儿	wan -dian	17895
+那会儿	na -hui	17225
+老头儿	lao -tou	15445
+地儿	-di	15000
+自个儿	zi =ge	14385
+水儿	=shui	14185
+样儿	=yang	13820
+这事儿	zhe -shi	13335
+个儿	=ge	12710
+到这儿	dao -zhe	12465
+狗儿	=gou	12075
+待会儿	dai -hui	11930
+份儿	=fen	11680
+到哪儿	dao -na	11445
+男孩儿	nan -hai	11105
+等会儿	deng -hui	11090
+差点儿	cha -dian	11030
+我这儿	wo -zhe	10960
+去哪儿	qu -na	10320
+不对劲儿	bu dui -jin	9999
+京味儿	jing -wei	9999
+倍儿	=bei	9999
+准信儿	zhun -xin	9999
+发小儿	fa -xiao	9999
+变味儿	bian -wei	9999
+多会儿	duo -hui	9999
+天儿	=tian	9999
+娘们儿	niang -men	9999
+打嗝儿	da -ge	9999
+断片儿	duan -pian	9999
+有空儿	you -kong	9999
+注意点儿	zhu yi -dian	9999
+烤串儿	kao -chuan	9999
+皮儿	=pi	9999
+翻篇儿	fan -pian	9999
+范儿	=fan	9999
+逗乐儿	dou -le	9999
+长个儿	zhang -ge	9999
+压根儿	ya -gen	9940
+小孩儿	xiao -hai	9400
+宝贝儿	bao -bei	9300
+托儿	=tuo	8845
+影儿	=ying	8230
+边儿	=bian	8000
+眼儿	=yan	7705
+词儿	=ci	7400
+歌儿	=ge	6910
+圈儿	=quan	6805
+道儿	=dao	6520
+门儿	=men	6420
+从哪儿	cong -na	5555
+名儿	=ming	5230
+根儿	=gen	4980
+豆儿	=dou	4950
+正儿八经	-zheng ba jing	4945
+吊儿郎当	-diao lang dang	4675
+今儿个	-jin ge	4665
+爷们儿	ye -men	4645
+小人儿	xiao -ren	4550
+法儿	=fa	4405
+一股脑儿	yi gu -nao	4365
+画儿	=hua	4265
+字儿	=zi	4155
+底儿	=di	3945
+片儿	=pian	3885
+面儿	=mian	3645
+小玩意儿	xiao wan -yi	3630
+伴儿	=ban	3535
+一丁点儿	yi ding -dian	3345
+肉馅儿	rou -xian	3333
+昨儿	=zuo	3280
+嘴儿	=zui	3150
+模样儿	mu -yang	3015
+心眼儿	xin -yan	2860
+使劲儿	shi -jin	2845
+空儿	=kong	2840
+干活儿	gan =huo	2795
+快点儿	kuai -dian	2780
+摊儿	=tan	2775
+有事儿	you -shi	2705
+腿儿	=tui	2645
+脸蛋儿	lian -dan	2640
+馅儿	=xian	2615
+抽空儿	chou -kong	2500
+一边儿	yi -bian	2360
+串儿	=chuan	2222
+信儿	=xin	2220
+好玩儿	hao -wan	2190
+尖儿	=jian	2115
+高个儿	gao -ge	2115
+老伴儿	lao -ban	2105
+果儿	=guo	2020
+一件事儿	yi jian -shi	2000
+一回事儿	yi hui -shi	2000
+上边儿	shang -bian	2000
+下边儿	xia -bian	2000
+不是事儿	bu shi -shi	2000
+丝儿	=si	2000
+个头儿	ge -tou	2000
+买点儿	mai -dian	2000
+什么事儿	shen me -shi	2000
+什么地儿	shen me -di	2000
+从这儿	cong -zhe	2000
+件儿	=jian	2000
+作伴儿	zuo -ban	2000
+兜儿	=dou	2000
+冰棍儿	bing -gun	2000
+出事儿	chu -shi	2000
+出门儿	chu -men	2000
+刺儿	=ci	2000
+前边儿	qian -bian	2000
+办事儿	ban -shi	2000
+包儿	=bao	2000
+半道儿	ban -dao	2000
+单个儿	dan -ge	2000
+口味儿	kou -wei	2000
+吃点儿	chi -dian	2000
+后儿	=hou	2000
+后边儿	hou -bian	2000
+吱声儿	zi -sheng	2000
+哪块儿	na -kuai	2000
+哪边儿	na -bian	2000
+唱歌儿	chang -ge	2000
+啥事儿	sha -shi	2000
+啥地儿	sha -di	2000
+喝点儿	he -dian	2000
+嗓门儿	sang -men	2000
+坏事儿	huai -shi	2000
+坡儿	=po	2000
+声儿	=sheng	2000
+外边儿	wai -bian	2000
+多点儿	duo -dian	2000
+够味儿	gou -wei	2000
+大事儿	da -shi	2000
+大冷天儿	da leng -tian	2000
+大块儿	da -kuai	2000
+大声儿	da -sheng	2000
+大点儿	da -dian	2000
+大牌儿	da -pai	2000
+大腕儿	da -wan	2000
+好事儿	hao -shi	2000
+好好儿	hao -hao	2000
+好点儿	hao -dian	2000
+姐们儿	jie -men	2000
+对劲儿	dui -jin	2000
+小不点儿	xiao bu -dian	2000
+小事儿	xiao -shi	2000
+小区儿	xiao -qu	2000
+小名儿	xiao -ming	2000
+小嘴儿	xiao -zui	2000
+小块儿	xiao -kuai	2000
+小声儿	xiao -sheng	2000
+小心点儿	xiao xin -dian	2000
+小心眼儿	xiao xin -yan	2000
+小曲儿	xiao -qu	2000
+小点儿	xiao -dian	2000
+少点儿	shao -dian	2000
+差一点儿	cha yi -dian	2000
+带劲儿	dai -jin	2000
+干点儿	gan -dian	2000
+座儿	=zuo	2000
+弄点儿	nong -dian	2000
+弯儿	=wan	2000
+当回事儿	dang hui -shi	2000
+怎么回事儿	zen me hui -shi	2000
+悄悄儿	qiao -qiao	2000
+慢慢儿	man -man	2000
+慢点儿	man -dian	2000
+懂事儿	dong -shi	2000
+我们这儿	wo men -zhe	2000
+打盹儿	da -dun	2000
+找事儿	zhao -shi	2000
+找地儿	zhao -di	2000
+找茬儿	zhao -cha	2000
+拐弯儿	guai -wan	2000
+拔尖儿	ba -jian	2000
+挑刺儿	tiao -ci	2000
+挑点儿	tiao -dian	2000
+挨个儿	ai =ge	2000
+数儿	=shu	2000
+整点儿	zheng -dian	2000
+旁边儿	pang -bian	2000
+早早儿	zao -zao	2000
+早点儿	zao -dian	2000
+明儿个	-ming ge	2000
+昨儿个	-zuo ge	2000
+有味儿	you -wei	2000
+有意思点儿	you yi si -dian	2000
+有数儿	you -shu	2000
+有点事儿	you dian -shi	2000
+朋友圈儿	peng you -quan	2000
+本儿	=ben	2000
+条儿	=tiao	2000
+来劲儿	lai -jin	2000
+来点儿	lai -dian	2000
+杯儿	=bei	2000
+棍儿	=gun	2000
+死心眼儿	si xin -yan	2000
+死理儿	si -li	2000
+毛线儿	mao -xian	2000
+气儿	=qi	2000
+汤儿	=tang	2000
+没劲儿	mei -jin	2000
+没地儿	mei -di	2000
+没影儿	mei -ying	2000
+没数儿	mei -shu	2000
+没法儿	mei -fa	2000
+没空儿	mei -kong	2000
+没门儿	mei -men	2000
+消气儿	xiao -qi	2000
+牌儿	=pai	2000
+牙签儿	ya -qian	2000
+猫腻儿	mao -ni	2000
+理儿	=li	2000
+瓶儿	=ping	2000
+瓶盖儿	ping -gai	2000
+的事儿	de -shi	2000
+盖儿	=gai	2000
+省点儿	sheng -dian	2000
+离远点儿	li yuan -dian	2000
+签儿	=qian	2000
+篇儿	=pian	2000
+纳闷儿	na -men	2000
+纸条儿	zhi -tiao	2000
+线儿	=xian	2000
+绕弯儿	rao -wan	2000
+绝活儿	jue -huo	2000
+缝儿	=feng	2000
+缺心眼儿	que xin -yan	2000
+罐儿	=guan	2000
+羊肉串儿	yang rou -chuan	2000
+聊天儿	liao -tian	2000
+肚儿	=du	2000
+胡同儿	hu -tong	2000
+脑门儿	nao -men	2000
+花样儿	hua -yang	2000
+茬儿	=cha	2000
+袋儿	=dai	2000
+话茬儿	hua -cha	2000
+说点儿	shuo -dian	2000
+豆腐脑儿	dou fu -nao	2000
+费劲儿	fei -jin	2000
+走道儿	zou -dao	2000
+赶紧点儿	gan jin -dian	2000
+起劲儿	qi -jin	2000
+跑腿儿	pao -tui	2000
+轻点儿	qing -dian	2000
+较真儿	jiao -zhen	2000
+这么回事儿	zhe me hui -shi	2000
+这件事儿	zhe jian -shi	2000
+这地儿	zhe -di	2000
+这块儿	zhe -kuai	2000
+这边儿	zhe -bian	2000
+遛弯儿	liu -wan	2000
+那事儿	na -shi	2000
+那件事儿	na jian -shi	2000
+那块儿	na -kuai	2000
+那边儿	na -bian	2000
+里边儿	li -bian	2000
+门口儿	men -kou	2000
+闹着玩儿	nao zhe -wan	2000
+露馅儿	lou -xian	2000
+靠谱点儿	kao pu -dian	2000
+靠边儿	kao -bian	2000
+面条儿	mian -tiao	2000
+香味儿	xiang -wei	2000

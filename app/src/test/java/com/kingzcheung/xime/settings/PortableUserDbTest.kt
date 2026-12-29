@@ -31,4 +31,25 @@ class PortableUserDbTest {
             assertThrows(IllegalArgumentException::class.java) { PortableUserDb.validate(listOf(other, valid)) }
         }
     }
+
+    // 五笔、仓颉、速成会自动造词组，引擎存的时候在编码前加 DEL + enc + US。以前有一条就整份备份不了，电脑的也恢复不进来。
+    @Test fun phrasesMadeByTableSchemasAreKept() {
+        val head = "# Rime user dictionary\n#@/db_name\twubi86\n#@/db_type\tuserdb\n#@/tick\t20\n"
+        val made = PortableUserDb("wubi86", head + "\u007Fenc\u001Fdftr \t砖鹅\tc=1 d=1 t=18 l=1\nwqvb \t你好\tc=3 d=1 t=18\n")
+        assertEquals(listOf(made), PortableUserDb.validate(listOf(made)))
+        assertEquals(made.snapshot to 0, PortableUserDb.readable(made.snapshot))
+        for (code in listOf("\u007Fenc\u001F", "\u007Fenc\u001F \u001F", "\u007Fabc\u001Fdftr ", "a\u007Fenc\u001Fdftr ")) {
+            val bad = made.copy(snapshot = "$head$code\t砖鹅\tc=1 d=1 t=18\n")
+            assertThrows(IllegalArgumentException::class.java) { PortableUserDb.validate(listOf(bad)) }
+        }
+    }
+
+    @Test fun oneUnreadableRowIsLeftOutOfTheExportInsteadOfFailingIt() {
+        val good = db()
+        val rows = listOf("ni \t\uFFFD\tc=1 d=1 t=1", "ni \t你\tc=1 d=inf t=1", "ni hao", "", "\u0001x \t你\tc=1", "ni \t你\r\tc=1")
+        val (text, skipped) = PortableUserDb.readable(good.snapshot + rows.joinToString("\n", postfix = "\n"))
+        assertEquals(good.snapshot, text)
+        assertEquals(rows.size, skipped)
+        assertEquals(listOf(good), PortableUserDb.validate(listOf(good.copy(snapshot = text))))
+    }
 }

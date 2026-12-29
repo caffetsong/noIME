@@ -9,7 +9,7 @@ package com.kingzcheung.xime.settings
  * - 搜狗、QQ 拼音的自定义短语（`编码,位置=短语`，例如 `dh,1=电话`）：位置当「固定在第几位」；
  * - 其他：每行「短语 Tab 编码 Tab 排序 Tab 固定在第几位」，后两列可不填（和 Rime 的 custom_phrase.txt 前三列一样），
  *   不用 Tab 时用逗号隔开。只填固定位置时排序那一列留空：`短语 Tab 编码 Tab Tab 3`。
- * 编码只收字母（可带空格、隔音符 '），转成小写；没有编码或编码里有别的字符的行跳过，并列出来。
+ * 编码只收字母（可带空格、隔音符 '），转成小写；没有编码或编码里有别的字符的行跳过，并列出来。自己导出的文件不挑编码。
  * 固定位置只认 1–[MAX_PLACE]，其它数字这条照样导入，只是不固定。
  * [export] 写出的就是第三种，再导入原样还原（排序、固定位置都在）。
  */
@@ -49,9 +49,14 @@ object PhraseImport {
             if (text?.isNotBlank() == true && (number == null || number !in 1..MAX_PLACE)) badPlaces++
             return number?.takeIf { it in 1..MAX_PLACE }
         }
-        for (line in lines) {
-            // # 是注释；; 是搜狗短语文件的注释。
-            if (line.isBlank() || line.startsWith("#") || line.startsWith(";")) continue
+        // 自己导出的文件：第一行以后全是短语，照原样收回来（#话题#、;-) 这类短语，dz1、34 这类编码）。
+        val exported = lines.firstOrNull()?.trim() == EXPORT_HEADER
+        var comments = !exported
+        for ((number, line) in lines.withIndex()) {
+            if (line.isBlank() || exported && number == 0) continue
+            // # 是注释，Rime 短语表里写了「# no comment」以后就不是；; 是搜狗短语文件的注释。
+            if (line.trim() == PersonalDictManager.NO_COMMENT) { comments = false; continue }
+            if (comments && line.startsWith("#") || !exported && line.startsWith(";")) continue
             if (!gboard && '\t' !in line) {
                 val sogou = sogouPattern.matchEntire(line.trim())
                 if (sogou != null) {
@@ -62,8 +67,9 @@ object PhraseImport {
             }
             val cols = if ('\t' in line) line.split('\t') else line.split(',')
             val word = (if (gboard) cols.getOrNull(1) else cols.getOrNull(0))?.trim().orEmpty()
-            val code = (if (gboard) cols.getOrNull(0) else cols.getOrNull(1))?.trim()?.lowercase().orEmpty()
-            if (word.isEmpty() || !codePattern.matches(code)) { skipped += line.trim(); continue }
+            val written = (if (gboard) cols.getOrNull(0) else cols.getOrNull(1))?.trim().orEmpty()
+            val code = if (exported) written else written.lowercase()
+            if (word.isEmpty() || code.isEmpty() || !exported && !codePattern.matches(code)) { skipped += line.trim(); continue }
             val weight = if (gboard) null else cols.getOrNull(2)?.trim()?.toIntOrNull()
             parsed += Line(DictEntry(PhraseLineBreaks.stored(word), code.trim(), weight), if (gboard) null else place(cols.getOrNull(3)))
         }

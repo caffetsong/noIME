@@ -9,6 +9,7 @@ import com.kingzcheung.xime.clipboard.ClipboardManager
 import com.kingzcheung.xime.plugin.SecureValueCipher
 import com.kingzcheung.xime.plugin.core.api.ClipboardProfile
 import com.kingzcheung.xime.webdav.WebDav
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -102,8 +103,9 @@ object ClipboardRelayChannel {
     /**
      * 用「WebDAV 同步与备份」里的网盘账号开始同步（填了同步码就加入那个组，否则沿用或新建一个组），
      * 先连一次确认能读写，再开始。失败抛 [IllegalArgumentException] 或 [RelayFailure]，消息可以直接给用户看。
+     * 要新建组而网盘里已有别的组时抛 [RelayGroupExists]，除非 [newGroup]（用户看过提示、确定要另起一组）。
      */
-    suspend fun configure(context: Context, code: String) {
+    suspend fun configure(context: Context, code: String, newGroup: Boolean = false) {
         initialize(context)
         val account = WebDav.config(context)
         val address = account.url.trim()
@@ -112,15 +114,24 @@ object ClipboardRelayChannel {
         if (!address.startsWith("https://", ignoreCase = true))
             throw IllegalArgumentException("网盘地址要以 https:// 开头，在「WebDAV 同步与备份」里改。")
         val joined = code.trim().takeIf { it.isNotEmpty() }?.let(RelayCode::parse)
+        // 同步码来自另一个网盘地址：两边各写各的网盘，永远互不相通。
+        if (joined != null && joined.url.isNotBlank() && !sameStorage(address, joined.url))
+            throw IllegalArgumentException("这个同步码来自另一个网盘地址（${joined.url}）。两台设备要填同一个网盘地址和账号才能互通，在「WebDAV 同步与备份」里改。")
         val group: String
         val key: ByteArray
+        var making = false
         if (joined != null) { group = joined.groupId; key = joined.key }
         else {
             val keep = openKey()?.takeIf { prefs.getString(KEY_GROUP, "").orEmpty().isNotEmpty() }
+            making = keep == null
             group = if (keep != null) prefs.getString(KEY_GROUP, "").orEmpty() else UUID.randomUUID().toString()
             key = keep ?: ByteArray(RelayEnvelope.KEY_SIZE).also(SecureRandom()::nextBytes)
         }
         val store = WebDavRelayStore(address, group, account.user, account.password)
+        if (making && !newGroup) {
+            val existing = store.listGroups()
+            if (existing.isNotEmpty()) throw RelayGroupExists(existing.size)
+        }
         store.ensureFolder()
         store.list()
         lock.withLock {
@@ -223,6 +234,30 @@ object ClipboardRelayChannel {
                 succeed("已上传到网盘")
             } catch (e: RelayFailure) { fail(e.message ?: "上传失败") }
             catch (e: IllegalArgumentException) { fail(e.message ?: "上传失败") }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { failed(e, "上传失败") }
+        }
+    }
+
+    /** 本机复制了非敏感图片：以不可变 CYB1 加密块先传 .blob 再更新 .cyr；收到的图片不再回传。 */
+    fun localCopiedImage(hash: String, mimeType: String, bytes: ByteArray, copiedAt: Long) {
+        val current = sync ?: return
+        if (bytes.isEmpty() || bytes.size > RelayItem.MAX_IMAGE_BYTES || ClipboardClock.isReceived(hash)) return
+        val mime = when (mimeType) {
+            "image/jpeg" -> "image/jpeg"
+            "image/webp" -> "image/webp"
+            else -> "image/png"
+        }
+        val stamp = ClipboardClock.stampOf(hash) ?: ClipboardClock.noteLocal(hash, copiedAt)
+        if (stamp <= current.seen) return
+        val item = RelayItem.fromImage(hash, bytes.size.toLong(), stamp, DeviceHost.deviceName().ifBlank { Build.MODEL }, deviceId(), mime)
+        scope.launch {
+            try {
+                lock.withLock { current.upload(item, bytes) }
+                saveSeen(current)
+                succeed("图片已上传到网盘")
+            } catch (e: RelayFailure) { fail(e.message ?: "图片上传失败") }
+            catch (e: IllegalArgumentException) { fail(e.message ?: "图片上传失败") }
         }
     }
 
@@ -232,17 +267,62 @@ object ClipboardRelayChannel {
         if (retryAt != Long.MIN_VALUE && now < retryAt) return
         lastPollAt = now
         try {
-            val item = lock.withLock { current.poll() }
+            // 先写进剪贴板再记「看过」：写不进去时这条留到下一轮再取，不会就此再也收不到。
+            var receivedKind: String? = null
+            val got = lock.withLock {
+                current.pollWithBlob { entry ->
+                    val item = entry.item
+                    if (item.type == "image" && entry.blobBytes != null) {
+                        val dataName = when (item.mime) {
+                            "image/jpeg" -> "clipboard.jpg"
+                            "image/webp" -> "clipboard.webp"
+                            else -> "clipboard.png"
+                        }
+                        val outcome = ClipboardClock.receiveChecked(item.hash, item.stamp) {
+                            val mgr = clipboard ?: return@receiveChecked false
+                            mgr.receiveSyncedImage(entry.blobBytes, dataName, item.hash)
+                        }
+                        when (outcome) {
+                            ClipboardClock.ReceiveOutcome.ACCEPTED -> receivedKind = "image"
+                            ClipboardClock.ReceiveOutcome.IGNORED_STALE -> Unit
+                            ClipboardClock.ReceiveOutcome.WRITE_FAILED ->
+                                throw IllegalStateException("synced image receive failed")
+                        }
+                    } else if (item.type == "text") {
+                        val accepted = ClipboardClock.receive(item.hash, item.stamp) {
+                            val mgr = clipboard ?: throw IllegalStateException("clipboard manager unavailable")
+                            mgr.copyReceivedToSystemClipboard(item.text)
+                        }
+                        if (accepted) receivedKind = "text"
+                    }
+                }
+            }
             saveSeen(current)
-            if (item != null && ClipboardClock.accept(item.hash, item.stamp)) {
-                clipboard?.copyReceivedToSystemClipboard(item.text)
-                succeed("已从网盘取回新内容")
-            } else succeed("网盘已连通")
+            when (if (got != null) receivedKind else null) {
+                "image" -> succeed("已从网盘取回新图片")
+                "text" -> succeed("已从网盘取回新内容")
+                else -> {
+                    // 说出同组还有没有别人：两台设备各建一组时，以前两边都只写「网盘已连通」。
+                    val peers = current.peers
+                    succeed(if (peers == 0) "网盘已连通 · 这组同步里还没有别的设备传过内容" else "网盘已连通 · 同组另有 $peers 台设备")
+                }
+            }
         } catch (e: RelayFailure) {
             // 不记 URL、账号和内容。
             Log.w(TAG, "relay poll failed (HTTP-${e.status})")
             fail(e.message ?: "读取失败")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // 比如取回来了、系统剪贴板不让写。没有人接的话键盘会退出，还每弹一次键盘来一回。
+            failed(e, "读取失败")
         }
+    }
+
+    private fun failed(e: Exception, text: String) {
+        // 只记类型：异常文字可能带网址、账号或内容。
+        Log.w(TAG, "relay failed: ${e.javaClass.simpleName}")
+        fail(text)
     }
 
     private fun saveSeen(current: RelaySync) {

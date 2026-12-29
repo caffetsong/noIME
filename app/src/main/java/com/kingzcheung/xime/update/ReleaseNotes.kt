@@ -60,8 +60,8 @@ object ReleaseNotes {
         prefs(context).edit().putString(KEY_SEEN, version).apply()
     }
 
-    /** 「更新后提示更新内容」：默认开；自用版天天装包，默认关。 */
-    fun isPromptEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_PROMPT, !BuildConfig.DEV_TOOLS)
+    /** 「更新后提示更新内容」：默认开，自用版也一样（作者的设备和公开版一样，11-24）。 */
+    fun isPromptEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_PROMPT, true)
 
     fun setPromptEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_PROMPT, enabled).apply()

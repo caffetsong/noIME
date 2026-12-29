@@ -286,4 +286,107 @@ class SplitJoinRenderTest {
             assertFalse(ImeHighRefresh.active)
         }
     }
+
+    @Test fun narrowGapSlightInwardAdjustmentDoesNotJumpToMiddleOrTriggerMerge() {
+        // 窄缝（如 12% 自动最小缝）长按内侧边向内微调 24dp（过触摸阈值且 < SPLIT_JOIN_MIN_DRAG_DP，即使缝宽已压到 <= 0.08）
+        // 应平滑缩窄中缝，不能一碰就跳到中间触发吸合合并。
+        gap.value = 0.12f
+        val narrow = full.copy(left = 220f, right = 740f)
+        show(target = narrow)
+        start(left = true)
+        frame.performTouchInput { moveBy(Offset(18f, 0f)); moveBy(Offset(24f, 0f)); up() }
+        rule.runOnIdle {
+            assertNull("微调窄缝不应触发吸合合并", motion.active)
+            assertTrue("分体状态必须保留", split.value)
+            assertTrue("不应回调关闭分体", changes.isEmpty())
+            assertEquals("不应跳到中间窄键盘", full, rect.value)
+            assertTrue("缝宽应正常缩窄: ${gap.value}", gap.value!! in SplitKeyboardGeometry.MIN_GAP_FRACTION..0.11f)
+        }
+    }
+
+    @Test fun tabletPortraitWithSplitPreferenceOnShowsNormalResizeWithoutSplitBoundaries() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        KeysConfigHelper.loadConfig(app)
+        KeyboardThemes.initFromConfig(app)
+        AppFonts.initialize(app)
+        com.kingzcheung.xime.settings.SettingsPreferences.setSplitKeyboardEnabled(app, true)
+        KeyboardFoldState.fold = null
+        val vm = KeyboardViewModel(app)
+        val portraitRect = mutableStateOf(ResizeRect(0f, 120f, 800f, 460f))
+        val portraitBounds = ResizeRect(0f, 0f, 800f, 460f)
+        rule.setContent {
+            val portraitConfig = android.content.res.Configuration(androidx.compose.ui.platform.LocalConfiguration.current).apply {
+                screenWidthDp = 800
+                screenHeightDp = 1280
+                smallestScreenWidthDp = 800
+                orientation = android.content.res.Configuration.ORIENTATION_PORTRAIT
+            }
+            val palette = resolveKeyboardPalette("soft_blue", false)
+            val splitSupported = SplitKeyboardGeometry.fitsScreen(portraitConfig, null)
+            val splitShown = com.kingzcheung.xime.settings.SettingsPreferences.isSplitKeyboardShown(app, 800, 1280, 800)
+            val preview = KeyboardResizePreviewState(
+                rect = portraitRect.value,
+                initialRect = ResizeRect(0f, 120f, 800f, 460f),
+                bounds = portraitBounds,
+                onRectChange = { portraitRect.value = it },
+            )
+            CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalConfiguration provides portraitConfig,
+                LocalDensity provides Density(1f),
+                LocalKeyboardPalette provides palette,
+                LocalKeyboardResizePreviewState provides preview,
+                LocalSplitJoinMotion provides motion,
+                LocalSplitKeyboardGap provides measured,
+                LocalKeyboardInputPreferences provides KeyboardInputPreferences(splitKeyboardEnabled = splitShown),
+            ) {
+                MaterialTheme {
+                    Box(Modifier.size(800.dp, 460.dp).background(Color.DarkGray).testTag("portrait-board")) {
+                        FloatingKeyboardContainer(false, 1f, offsetX = 0, offsetY = 0, contentHeightDp = 340,
+                            onDrag = { _, _ -> }, onDragEnd = {}, previewRectState = portraitRect) {
+                            Column(Modifier.fillMaxSize().background(palette.background)) {
+                                CandidateBar(CandidateBarState.Idle,
+                                    toolbarActions = listOf(ToolbarButton.EMOJI, ToolbarButton.EDIT, ToolbarButton.CLIPBOARD,
+                                        ToolbarButton.VOICE).map { ToolbarAction(ToolbarButtonItem.Builtin(it)) {} },
+                                    visuals = CandidateBarVisuals(palette.background, palette.text, palette.function,
+                                        palette.accent, isDarkTheme = false), callbacks = CandidateBarCallbacks({}))
+                                KeyboardLayout({}, vm, KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {}),
+                                    KeyboardUiState(currentSchemaId = "double_pinyin_flypy", themeId = "soft_blue"),
+                                    false, Modifier.fillMaxSize())
+                            }
+                        }
+                        KeyboardResizeOverlay(340, 340, 0, false, onHeightChange = {}, onBottomPaddingChange = {},
+                            onOpacityChange = {}, onReset = {}, onConfirm = { _, _, _, _ -> },
+                            onCancel = {}, isSplitKeyboard = splitShown, splitKeyboardSupported = splitSupported,
+                            onSplitKeyboardChange = { changes += it })
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        System.getenv("CYIME_RENDER_OUT")?.let { dir ->
+            File(dir).mkdirs()
+            val board = rule.onNodeWithTag("portrait-board").fetchSemanticsNode().boundsInRoot
+            val image = Bitmap.createBitmap(800, 460, Bitmap.Config.ARGB_8888)
+            rule.runOnIdle {
+                rule.activity.window.decorView.draw(Canvas(image).apply { translate(-board.left, -board.top) })
+            }
+            File(dir, "tablet-portrait-no-split-resize.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        // 平板竖屏不得出现分体中缝与分体边界调整提示，应显示常规固定键盘调节框，拖左边只是缩窄左边界（不触发分体合并）。
+        assertEquals(0, rule.onAllNodes(androidx.compose.ui.test.hasTestTag("split-keyboard-gap"), true).fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodes(androidx.compose.ui.test.hasTestTag("keyboard-resize-split-hint"), true).fetchSemanticsNodes().size)
+        assertEquals(1, rule.onAllNodes(androidx.compose.ui.test.hasTestTag("keyboard-resize-fixed-move-bar"), true).fetchSemanticsNodes().size)
+        frame.performTouchInput {
+            down(Offset(4f, 260f))
+            moveBy(Offset(140f, 0f))
+            up()
+        }
+        rule.runOnIdle {
+            assertNull(motion.active)
+            assertTrue(changes.isEmpty())
+            assertTrue("左边界应向内收窄供单手停靠，右边界保持贴右", portraitRect.value.left > 100f && portraitRect.value.right == 800f)
+            assertTrue("存着的横屏分体开关保持不变", com.kingzcheung.xime.settings.SettingsPreferences.isSplitKeyboardEnabled(app))
+        }
+        com.kingzcheung.xime.settings.SettingsPreferences.setSplitKeyboardEnabled(app, false)
+    }
 }

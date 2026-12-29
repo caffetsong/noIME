@@ -23,6 +23,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -114,6 +115,45 @@ class PreeditTabTest {
         rule.onNodeWithTag("visible", true).assertExists()
         assertEquals(2, opened)
     }
+
+    /** #1182：打过字、气泡窗口还留着时去编辑剪贴板：要换新的气泡窗口，不然编辑框一直压在拼音上面。 */
+    @Test fun bubbleWindowOpenedBeforeTheClipboardEditorIsNotReusedUnderIt() {
+        val composing = mutableStateOf(true)
+        val editing = mutableStateOf<Any?>(null)
+        val windows = mutableListOf<String>()
+        rule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.kingzcheung.xime.ui.keyboard.LocalPreeditBelowWindow provides editing.value) {
+                // 编辑框在候选栏前面组合，和键盘里一样。
+                if (editing.value != null) DisposableEffect(Unit) {
+                    windows += "editor"
+                    onDispose { windows -= "editor" }
+                }
+                PreeditBubbleHost(composing.value) { _ ->
+                    DisposableEffect(Unit) {
+                        windows += "bubble"
+                        onDispose { windows -= "bubble" }
+                    }
+                }
+            }
+        }
+        rule.runOnIdle { assertEquals(listOf("bubble"), windows); editing.value = 7L }
+        rule.runOnIdle { assertEquals("正打着拼音时打开编辑框", listOf("editor", "bubble"), windows); editing.value = null }
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        fun change(ms: Long, block: () -> Unit) {
+            rule.runOnUiThread { block(); androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications() }
+            rule.mainClock.advanceTimeBy(ms)
+            rule.waitForIdle()
+        }
+        change(1_000) { composing.value = false }
+        assertEquals("上屏后气泡窗口留着", listOf("bubble"), windows)
+        change(100) { editing.value = 8L }
+        assertEquals("编辑框打开，留着的旧窗口拆掉", listOf("editor"), windows)
+        change(100) { composing.value = true }
+        assertEquals("接着打的拼音在编辑框上面", listOf("editor", "bubble"), windows)
+    }
+
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
     private val typing = CandidateBarState.ChineseCandidates(listOf("我们是好朋友", "我们", "我"),
         inputText = "womenshihaopengyou", preeditText = "wo men shi hao peng you", hasMore = true)
@@ -335,6 +375,88 @@ class PreeditTabTest {
         rule.runOnIdle { reading.value = "ni hao'ma'" }
         label.assert(hasShown("ni hao'ma'"))
         render("preedit-manual-mixed.png")
+    }
+
+    /** 开启「拼音用分词号分隔」后，贴边纠错读音和拼音编辑条里的自动分割同步改画成 '，关闭恢复空格。 */
+    @Test fun apostropheSeparatorUpdatesCorrectedTabAndEditorBarLive() {
+        KeyboardThemes.initFromConfig(context)
+        SettingsPreferences.setPreeditApostropheSeparator(context, false)
+        val palette = resolveKeyboardPalette("soft_blue", false)
+        val session = com.kingzcheung.xime.rime.PinyinEditSession(
+            inputSessionId = 1L,
+            schemaId = "rime_ice",
+            expectedInput = "zheduima",
+            protectedInput = "",
+            protectedText = "",
+            text = "zheduima",
+            caret = 6,
+            isT9 = false,
+            automaticBreaks = listOf(3, 6),
+        )
+        rule.setContent {
+            Column(Modifier.width(400.dp).background(Color.White)) {
+                Box(Modifier.fillMaxWidth().height(80.dp))
+                Box(Modifier.fillMaxWidth().height(44.dp)) {
+                    CompositionLocalProvider(
+                        LocalKeyboardPalette provides palette,
+                        LocalKeyboardInputPreferences provides KeyboardInputPreferences(preeditStyle = SettingsPreferences.PREEDIT_STYLE_LINE),
+                        LocalPreeditLineCorrections provides mapOf("你好" to "ni ha=hao"),
+                    ) {
+                        CandidateBar(
+                            state = CandidateBarState.ChineseCandidates(listOf("你好"), inputText = "niha", preeditText = "ni ha", hasMore = false),
+                            visuals = CandidateBarVisuals(Color.Transparent, palette.candidateText, Color.Gray, palette.accent, palette.selectedText),
+                            callbacks = CandidateBarCallbacks(onCandidateSelect = {}, onCancelInput = {}, onShowMoreCandidates = {}),
+                            onEditPreedit = {},
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+                com.kingzcheung.xime.ui.keyboard.PreeditEditorBar(
+                    session = session,
+                    keyColor = palette.key,
+                    textColor = palette.candidateText,
+                    accentColor = palette.accent,
+                    onClose = {},
+                    onCaret = {},
+                    onReplace = {},
+                    preedit = "zhe dui ma",
+                    inline = true,
+                )
+            }
+        }
+        rule.onNodeWithTag("preedit-tab-correction", true).assert(hasShown("ni hao"))
+        rule.onNodeWithTag("preedit-editor-code", true).assert(hasShown("zhe dui ma"))
+
+        rule.runOnIdle { SettingsPreferences.setPreeditApostropheSeparator(context, true) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("preedit-tab-correction", true).assert(hasShown("ni'hao"))
+        rule.onNodeWithTag("preedit-editor-code", true).assert(hasShown("zhe'dui'ma"))
+        render("preedit-apostrophe-separator.png")
+
+        rule.runOnIdle { SettingsPreferences.setPreeditApostropheSeparator(context, false) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("preedit-tab-correction", true).assert(hasShown("ni hao"))
+        rule.onNodeWithTag("preedit-editor-code", true).assert(hasShown("zhe dui ma"))
+    }
+
+    /** 设置页「拼音用分词号分隔」在「显示在输入框」与「显示在候选栏」两种编码位置下均可见且点击即切换。 */
+    @Test fun apostropheSeparatorToggleIsVisibleInBothCodeDisplayModes() {
+        SettingsPreferences.setPreeditApostropheSeparator(context, false)
+        SettingsPreferences.setInputTextLocation(context, SettingsPreferences.INPUT_TEXT_INPUT_BOX)
+        rule.setContent {
+            com.kingzcheung.xime.ui.theme.XimeTheme {
+                com.kingzcheung.xime.ui.settings.LayoutDisplaySettingsContent(onBack = {}, initialPage = "candidates")
+            }
+        }
+        rule.onNodeWithText("拼音用分词号分隔").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertTrue(SettingsPreferences.preeditApostropheSeparator(context))
+        render("preedit-apostrophe-setting.png")
+        rule.onNodeWithText("显示在候选栏").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("拼音用分词号分隔").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertEquals(false, SettingsPreferences.preeditApostropheSeparator(context))
     }
 
     /** 气泡多行时会在 ' 后插零宽空格方便折行（U+200B），比的是去掉它之后的显示串。 */

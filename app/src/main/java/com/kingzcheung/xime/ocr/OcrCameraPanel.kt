@@ -17,8 +17,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.*
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import com.kingzcheung.xime.ui.i18n.ProvideUiTranslations
+import com.kingzcheung.xime.ui.i18n.Text
+import com.kingzcheung.xime.ui.i18n.tr
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -101,9 +109,10 @@ internal fun OcrCameraPanel(
         liveText = ""; capturing = false; loadingImage = true
         try {
             galleryImage = withContext(Dispatchers.IO) { loadOcrGalleryImage(context, uri) }
+            OcrGallerySelection.unreadSince = null
             message = "移动或缩放图片，将文字放入中间框"
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { message = "无法读取图片，请重新选择" }
+        catch (_: Exception) { OcrGallerySelection.unreadSince = null; message = "无法读取图片，请重新选择" }
         finally { loadingImage = false }
     }
     val frameSize = remember { AtomicReference(IntSize.Zero) }
@@ -180,6 +189,7 @@ internal fun OcrCameraPanel(
             camera.close(); job?.cancel(); client.close()
         }
     }
+    ProvideUiTranslations {
     Box(modifier.fillMaxSize().background(background).testTag("ocr-camera-panel")) {
         Box(Modifier.fillMaxSize().clipToBounds().onSizeChanged { viewSize = it; frameSize.set(it) }) {
             OcrCameraPreview(modelReady, active, permission, galleryUri != null, bindCamera)
@@ -219,11 +229,22 @@ internal fun OcrCameraPanel(
                     drawRect(accent, Offset(l, t), DrawSize(r - l, b - t), style = Stroke(2.dp.toPx()))
                 }
                 // A preview is information, not another confirmation step or opaque panel.
-                Text(if (capturing) "正在识别…" else if (loadingImage) "正在读取图片…" else liveText.ifBlank { hint(message) },
-                    color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.align(Alignment.TopCenter).padding(horizontal = 48.dp, vertical = 8.dp)
-                        .testTag("ocr-live-text"),
-                    style = MaterialTheme.typography.labelMedium.copy(shadow = Shadow(Color.Black, Offset(0f, 1f), 4f)))
+                val previewStyle = MaterialTheme.typography.labelMedium.copy(shadow = Shadow(Color.Black, Offset(0f, 1f), 4f))
+                val previewModifier = Modifier.align(Alignment.TopCenter).padding(horizontal = 48.dp, vertical = 8.dp)
+                    .testTag("ocr-live-text")
+                if (!capturing && !loadingImage && liveText.isNotBlank()) {
+                    // User-captured text must never be translated by UI i18n.
+                    androidx.compose.material3.Text(
+                        text = liveText, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        modifier = previewModifier, style = previewStyle,
+                    )
+                } else {
+                    Text(
+                        text = if (capturing) "正在识别…" else if (loadingImage) "正在读取图片…" else hint(message),
+                        color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        modifier = previewModifier, style = previewStyle,
+                    )
+                }
                 // Output format: a small chip in the corner, options listed in place (no popup window in the IME).
                 Column(Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 6.dp)) {
                     val chip = Modifier.clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = .45f))
@@ -247,10 +268,10 @@ internal fun OcrCameraPanel(
                 if (galleryUri != null) IconButton(onClick = {
                     OcrGallerySelection.uri.value = null; liveText = ""; message = "将文字对准中间框"
                 }, enabled = !capturing, modifier = Modifier.align(Alignment.TopEnd).testTag("ocr-return-camera")) {
-                    Icon(Icons.Default.CameraAlt, "返回拍照", tint = Color.White)
+                    Icon(Icons.Default.CameraAlt, tr("返回拍照"), tint = Color.White)
                 }
             } else if (modelReady == true && active) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("允许相机后，在键盘内拍照识字", color = textColor)
+                Text("允许相机后，在键盘内拍照识别", color = textColor)
                 TextButton(onClick = { DocumentOcrActivity.requestCamera(context) }) { Text("允许相机", color = accent) }
             }
         }
@@ -306,6 +327,7 @@ internal fun OcrCameraPanel(
                 colors = ButtonDefaults.textButtonColors(containerColor = background.copy(alpha = .65f), contentColor = textColor),
                 modifier = Modifier.testTag("ocr-gallery")) { Text("相册") }
         }
+    }
     }
 }
 

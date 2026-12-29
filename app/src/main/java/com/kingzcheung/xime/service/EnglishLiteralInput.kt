@@ -95,6 +95,17 @@ internal fun takesWordsAutoSpace(text: String): Boolean = text.isNotEmpty() && t
 internal const val ENGLISH_SENTENCE_CAPS = "english_sentence_caps"
 
 /**
+ * 当前键盘语言与中英状态会触发「首字母大写」：英文（含中英键切到英文、英文单词方案），以及西、德、法、意、俄、越、马来语。
+ * 中文、日文（含日文英数）、韩文（无大小写）不自动大写。
+ */
+internal fun autoCapEligibleMode(profile: com.kingzcheung.xime.settings.InputProfile, asciiMode: Boolean): Boolean {
+    if (profile.language == com.kingzcheung.xime.settings.InputLanguage.JAPANESE) return false
+    if (asciiMode) return true
+    if (typesEnglishWords(profile, asciiMode = false)) return true
+    return profile.typesLettersDirectly && profile.language != com.kingzcheung.xime.settings.InputLanguage.KOREAN
+}
+
+/**
  * Ask the editor about the real insertion point, including text the user moved into or selected.
  * [wordStart]：光标前不是正在打的词，才再看一眼光标前是不是 ¿ ¡ « „ 这些句首开头符号（打到词中间不多读输入框）。
  */

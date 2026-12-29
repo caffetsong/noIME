@@ -66,4 +66,148 @@ class HangulComposerTest {
         assertFalse(HangulComposer.isJamo('a'))
         assertFalse(HangulComposer.isJamo('ㅘ'))
     }
+
+    /** 模拟支持标准 setComposingText、但 getTextBeforeCursor 恒返回 null 的异步富文本宿主（如 ColorOS 便签，#1062）。 */
+    private class AsyncRichTextConnection(
+        private val rejectComposing: Boolean = false,
+    ) {
+        val committed = StringBuilder()
+        var composing: String = ""
+        var readCalls = 0
+        var deleteCalls = 0
+
+        val text: String get() = committed.toString() + composing
+
+        val ic: android.view.inputmethod.InputConnection = org.mockito.kotlin.mock {
+            on { getTextBeforeCursor(org.mockito.kotlin.any(), org.mockito.kotlin.any()) }.thenAnswer {
+                readCalls++
+                null
+            }
+            on { getSelectedText(org.mockito.kotlin.any()) }.thenAnswer {
+                readCalls++
+                null
+            }
+            on { deleteSurroundingText(org.mockito.kotlin.any(), org.mockito.kotlin.any()) }.thenAnswer {
+                deleteCalls++
+                false
+            }
+            on { setComposingText(org.mockito.kotlin.any(), org.mockito.kotlin.any()) }.thenAnswer { inv ->
+                if (rejectComposing) false
+                else {
+                    composing = inv.getArgument<CharSequence?>(0)?.toString().orEmpty()
+                    true
+                }
+            }
+            on { commitText(org.mockito.kotlin.any(), org.mockito.kotlin.any()) }.thenAnswer { inv ->
+                composing = ""
+                committed.append(inv.getArgument<CharSequence?>(0)?.toString().orEmpty())
+                true
+            }
+            on { finishComposingText() }.thenAnswer {
+                if (composing.isNotEmpty()) {
+                    committed.append(composing)
+                    composing = ""
+                }
+                true
+            }
+            on { beginBatchEdit() }.thenReturn(true)
+            on { endBatchEdit() }.thenReturn(true)
+        }
+    }
+
+    private fun sessionType(session: HangulEditorSession, host: AsyncRichTextConnection, letters: String) {
+        for (c in letters) {
+            val step = session.input(
+                jamo = c,
+                ic = host.ic,
+                useComposingSpan = true,
+                replaceBeforeCursor = { _, _ -> false },
+                commitFallback = { text -> host.ic.commitText(text, 1) },
+            )
+            assertTrue("jamo $c should be accepted", step != null)
+        }
+    }
+
+    @Test fun `composing span builds syllables without synchronous getTextBeforeCursor`() {
+        val host = AsyncRichTextConnection()
+        val session = HangulEditorSession()
+        sessionType(session, host, "ㅇㅏㄴ")
+        assertEquals("안", host.text)
+        assertEquals("안", host.composing)
+        assertEquals("never blocks main thread reading host text", 0, host.readCalls)
+        assertEquals("never calls deleteSurroundingText while composing", 0, host.deleteCalls)
+
+        // 继续打下一个音节及快打重复 ㅇㅏ：不漏字、不错拼。
+        sessionType(session, host, "ㄴㅕㅇㅎㅏㅅㅔㅇㅛ")
+        assertEquals("안녕하세요", host.text)
+        assertEquals(0, host.readCalls)
+
+        val rapidHost = AsyncRichTextConnection()
+        val rapid = HangulEditorSession()
+        sessionType(rapid, rapidHost, "ㅇㅏㅇㅏㅇㅏ")
+        assertEquals("아아아", rapidHost.text)
+        assertEquals(0, rapidHost.readCalls)
+    }
+
+    @Test fun `composing span splits compound final and supports step backspace`() {
+        val host = AsyncRichTextConnection()
+        val session = HangulEditorSession()
+        sessionType(session, host, "ㄷㅏㄹㄱㅏ")
+        assertEquals("달가", host.text)
+        assertEquals("달", host.committed.toString())
+        assertEquals("가", host.composing)
+
+        // 退格拆掉当前音节 가 → ㄱ → 空，不依赖 getTextBeforeCursor。
+        assertEquals("가" to "ㄱ", session.backspace(host.ic, true) { _, _ -> false })
+        assertEquals("달ㄱ", host.text)
+        assertEquals("ㄱ" to "", session.backspace(host.ic, true) { _, _ -> false })
+        assertEquals("달", host.text)
+        assertFalse(session.isActive)
+        assertEquals(null, session.backspace(host.ic, true) { _, _ -> false })
+        assertEquals(0, host.readCalls)
+    }
+
+    @Test fun `finish and selection jump prevent overwriting syllable on emoji or caret move`() {
+        val host = AsyncRichTextConnection()
+        val session = HangulEditorSession()
+        sessionType(session, host, "ㅇㅏㄴ")
+        // 模拟粘贴/表情/补全前定格：안 变为正文，随后 commitText 不覆盖它。
+        session.finish(host.ic, finishSpan = true)
+        assertEquals("안", host.committed.toString())
+        assertEquals("", host.composing)
+        host.ic.commitText("😊", 1)
+        assertEquals("안😊", host.text)
+
+        // 模拟宿主已回执组合区后用户点击到别处：重置会话，下一键从新音节起拼。
+        sessionType(session, host, "ㅎㅏ")
+        assertTrue(session.inComposingSpan)
+        session.onSelectionChanged(host.ic, selStart = 3, selEnd = 3, candidatesStart = 2, candidatesEnd = 3)
+        assertTrue(session.inComposingSpan)
+        session.onSelectionChanged(host.ic, selStart = 0, selEnd = 0, candidatesStart = -1, candidatesEnd = -1)
+        assertFalse(session.isActive)
+    }
+
+    @Test fun `falls back to replaceBeforeCursor when composing span is disabled or rejected`() {
+        val host = AsyncRichTextConnection(rejectComposing = true)
+        val buffer = StringBuilder()
+        val session = HangulEditorSession()
+        for (c in "ㅎㅏㄴ") {
+            val step = session.input(
+                jamo = c,
+                ic = host.ic,
+                useComposingSpan = false,
+                replaceBeforeCursor = { expected, replacement ->
+                    if (buffer.endsWith(expected)) {
+                        buffer.delete(buffer.length - expected.length, buffer.length)
+                        buffer.append(replacement)
+                        true
+                    } else false
+                },
+                commitFallback = { text -> buffer.append(text); true },
+            )
+            assertTrue(step != null)
+        }
+        assertEquals("한", buffer.toString())
+        assertFalse(session.inComposingSpan)
+    }
 }

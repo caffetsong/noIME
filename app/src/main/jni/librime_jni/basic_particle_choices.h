@@ -15,11 +15,12 @@ class BasicParticleChoices {
  public:
   explicit BasicParticleChoices(const rime::Ticket& ticket);
   void Promote(const std::string& input, size_t start, rime::CandidateList& head,
-               const std::set<std::string>& hidden, std::set<std::string>& seen);
+               const std::set<std::string>& hidden, std::set<std::string>& seen,
+               const std::string& exact_lookup = {});
 
  private:
   struct Choice {
-    std::string text, reading;
+    std::string text, reading, exact_letters;
     std::vector<std::string> syllables;
     rime::Spans spans;
   };

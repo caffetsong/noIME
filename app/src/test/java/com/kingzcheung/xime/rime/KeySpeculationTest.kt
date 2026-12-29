@@ -163,4 +163,35 @@ class KeySpeculationTest {
         assertTrue(spec.begin('i'.code, "map"))
         assertEquals("n", spec.pendingBefore)
     }
+
+    @Test fun aRevertedKeyIsReportedAsRevertedWithItsCallerNotAsNone() {
+        val engine = FakeEngine("ni")
+        val spec = KeySpeculation(engine)
+        assertTrue(spec.begin('h'.code, "map"))
+        spec.revert("worker@AuxCodeController.handle:321")
+        KeySpeculationMeter.clear()
+        KeySpeculationMeter.noteNotPending(spec, 'h'.code)
+        assertEquals("reverted:worker@AuxCodeController.handle:321", KeySpeculationMeter.take())
+        // 别的键抬手不算到它头上。
+        KeySpeculationMeter.noteNotPending(spec, 'g'.code)
+        assertEquals("none", KeySpeculationMeter.take())
+        // 取用过、或者又开始先算下一个键，就不再记着。
+        assertTrue(spec.begin('h'.code, "map"))
+        assertNull(spec.lastReverted)
+        assertEquals("result:nih", spec.take('h'.code, 0, "map"))
+        assertNull(spec.lastReverted)
+    }
+
+    /**
+     * 12-14 平板实测：抬手路上为了取编码长度读整个组合，把按下先算撤掉，26 键每键引擎算三遍。
+     * 只要编码的地方必须用 RimeEngine.readQueuedInput（先算挂着时直接给按下前的编码，不撤）。
+     */
+    @Test fun keyPathReadsTheInputWithoutUndoingThePressSpeculation() {
+        val root = listOf("src/main/java", "app/src/main/java").map { java.io.File(it) }.first { it.isDirectory }
+        val offenders = root.walkTopDown().filter { it.extension == "kt" && it.name != "RimeEngine.kt" }
+            .flatMap { file -> file.readLines().mapIndexedNotNull { i, line ->
+                if (Regex("""readQueuedComposition\(\)\s*\??\.input""").containsMatchIn(line)) "${file.name}:${i + 1}" else null
+            } }.toList()
+        assertTrue("只读编码请改用 readQueuedInput()：$offenders", offenders.isEmpty())
+    }
 }

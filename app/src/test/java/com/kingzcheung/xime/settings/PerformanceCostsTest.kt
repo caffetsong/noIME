@@ -300,19 +300,22 @@ class PerformanceCostsTest {
 
     @Test fun projectedOnlyChangesTheSwitchesTheTierManages() {
         val on = setOf("glass", "liquid_glass", "press_bubble", "key_glow", "neighbor_correction")
-        val low = PerformanceProfile.applied(PerformanceSettings(true, true, 0, 0, liquidGlass = true, pressBubble = true),
+        val low = PerformanceProfile.applied(PerformanceSettings(true, true, 0, 0, liquidGlass = true, pressBubble = true, glass = true),
             com.kingzcheung.xime.runtime.adaptation.PerformanceTier.LOW)
-        assertEquals(setOf("glass", "neighbor_correction"), PerformanceCosts.projected(on, low))
-        val high = PerformanceProfile.applied(PerformanceSettings(false, false, 1, 1, liquidGlass = true, pressBubble = true),
+        // 低配连玻璃一起关（12-13）。
+        assertEquals(setOf("neighbor_correction"), PerformanceCosts.projected(on, low))
+        val high = PerformanceProfile.applied(PerformanceSettings(false, false, 1, 1, liquidGlass = true, pressBubble = true, glass = true),
             com.kingzcheung.xime.runtime.adaptation.PerformanceTier.HIGH)
         // 高配只开动效和炫光，其余照旧；液态玻璃要玻璃开着才算。
         assertEquals(on + "key_animation", PerformanceCosts.projected(on, high))
-        assertFalse("liquid_glass" in PerformanceCosts.projected(on - "glass", high))
+        val highNoGlass = PerformanceProfile.applied(PerformanceSettings(false, false, 1, 1, liquidGlass = true, pressBubble = true),
+            com.kingzcheung.xime.runtime.adaptation.PerformanceTier.HIGH)
+        assertFalse("liquid_glass" in PerformanceCosts.projected(on - "glass", highNoGlass))
     }
 
     @Test fun liquidGlassStrengthOnlyCountsWhileLiquidGlassIsOn() {
         val on = setOf("glass", "liquid_glass", "liquid_glass_strongest", "neighbor_correction")
-        val current = PerformanceSettings(true, true, 0, 0, liquidGlass = true)
+        val current = PerformanceSettings(true, true, 0, 0, liquidGlass = true, glass = true)
         // 中配关液态玻璃：选的档位跟着不算。
         val medium = PerformanceProfile.applied(current, com.kingzcheung.xime.runtime.adaptation.PerformanceTier.MEDIUM)
         assertFalse("liquid_glass" in PerformanceCosts.projected(on, medium))
@@ -320,7 +323,8 @@ class PerformanceCostsTest {
         // 高配不关：照旧算；玻璃关着时液态玻璃不算，档位也不算。
         val high = PerformanceProfile.applied(current, com.kingzcheung.xime.runtime.adaptation.PerformanceTier.HIGH)
         assertTrue("liquid_glass_strongest" in PerformanceCosts.projected(on, high))
-        assertFalse("liquid_glass_strongest" in PerformanceCosts.projected(on - "glass", high))
+        val highNoGlass = PerformanceProfile.applied(current.copy(glass = false), com.kingzcheung.xime.runtime.adaptation.PerformanceTier.HIGH)
+        assertFalse("liquid_glass_strongest" in PerformanceCosts.projected(on - "glass", highNoGlass))
         // 两档只会开一档：全开按最强算，不把两档加在一起。
         val both = device.copy(items = device.items + mapOf(
             "liquid_glass_strong" to PerformanceCosts.Cost(keyMs = 0.2), "liquid_glass_strongest" to PerformanceCosts.Cost(keyMs = 0.4)))
@@ -337,6 +341,24 @@ class PerformanceCostsTest {
         assertEquals(setOf("neighbor_correction"), PerformanceCosts.projected(on, low))
         val medium = PerformanceProfile.applied(current, com.kingzcheung.xime.runtime.adaptation.PerformanceTier.MEDIUM)
         assertEquals(setOf("neighbor_correction"), PerformanceCosts.projected(on, medium))
+    }
+
+    @Test fun lowTurnsOffGlassAndBackgroundMotionSoItsLoadIsReallyLowerThanMedium() {
+        // 12-13 他：低配和中配显示的占用完全一样。动态背景、玻璃开着时，低配要关掉、总开销要看得出来。
+        val on = setOf("glass", "background_motion", "neighbor_correction")
+        val current = PerformanceSettings(false, false, 5, 30, glass = true, backgroundMotion = true)
+        val medium = PerformanceProfile.applied(current, com.kingzcheung.xime.runtime.adaptation.PerformanceTier.MEDIUM)
+        val low = PerformanceProfile.applied(current, com.kingzcheung.xime.runtime.adaptation.PerformanceTier.LOW)
+        assertEquals(on, PerformanceCosts.projected(on, medium))
+        assertEquals(setOf("neighbor_correction"), PerformanceCosts.projected(on, low))
+        val costs = device.copy(items = device.items + mapOf(
+            "glass" to PerformanceCosts.Cost(keyMs = 2.0, memoryMb = 12.0),
+            "background_motion" to PerformanceCosts.Cost(keyMs = 0.5, memoryMb = 1.0, idleCpuSecPerMin = 23.9)))
+        val mediumLoad = PerformanceCosts.load(costs, PerformanceCosts.projected(on, medium), false, false, 0)
+        val lowLoad = PerformanceCosts.load(costs, PerformanceCosts.projected(on, low), false, false, 0)
+        assertTrue(lowLoad.idleCpuSecPerMin < mediumLoad.idleCpuSecPerMin)
+        assertTrue(lowLoad.memoryMb < mediumLoad.memoryMb)
+        assertTrue(lowLoad.keyMs < mediumLoad.keyMs)
     }
 
     @Test fun loadCountsVoiceNineKeyModelAndScoresAgainstEverythingOn() {

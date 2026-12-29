@@ -187,7 +187,7 @@ class SpellingPatchesTest {
         assertTrue(algebra.any { it.contains("[as]") })
         val items = linkedSetOf(SpellingPatches.Fuzzy.S, SpellingPatches.Fuzzy.AN, SpellingPatches.Fuzzy.EN)
         val custom = SpellingPatches.patch("", SpellingPatches.fuzzyLines(algebra, items))!!
-        val erased = algebra.takeWhile { !it.startsWith("xform/") && !it.startsWith("xlit/") }.filter { it.startsWith("erase/") }
+        val erased = algebra.takeWhile { !it.startsWith("xform/") && !it.startsWith("xlit/") }.filter { it.startsWith("erase/") && it != "erase/^[-=].*$/" }
         assertEquals(erased + items.flatMap { it.penalized } + algebra, algebraIn(custom))
     }
 
@@ -203,6 +203,43 @@ class SpellingPatchesTest {
             "xform" -> spellings.mapTo(linkedSetOf()) { it.replace(Regex(from), to) }
             else -> spellings + spellings.map { it.replace(Regex(from), to) }
         }
+    }
+
+    /**
+     * #1237：14 键打 hulue 出不了「忽略」。雾凇词库的略、虐写作 lve、nve，方案要补 lue、nue；14 键那条规则方向写反过，
+     * 一条也派生不出来。26 键、九键一直是对的，这里一起看住。照打的 lve 仍然能用，列、捏（lie、nie）不受影响。
+     */
+    @Test fun lueAndNueReachTheDictionarysLveAndNve() {
+        val k14 = SpellingPatches.algebraOf(java.io.File("src/main/assets/rime_chinese/pinyin_14jian.schema.yaml").readText())!!
+        for ((syllable, codes) in listOf("lve" to listOf("lue", "lUE", "lve", "lCE"), "nve" to listOf("nue", "BUE", "nve", "BCE"))) {
+            val spellings = spellingsOf(k14, syllable)
+            for (code in codes) assertTrue("14 键 $syllable 应能打 $code", code in spellings)
+        }
+        assertTrue("lUE" in spellingsOf(k14, "lie"))
+        assertFalse("lCE" in spellingsOf(k14, "lie"))
+        val nine = SpellingPatches.algebraOf(java.io.File("src/main/assets/rime_chinese/t9_pinyin.schema.yaml").readText())!!
+        assertTrue("九键 lve 应能打 583", "583" in spellingsOf(nine, "lve"))
+    }
+
+    /** 儿化只打一个 r：这儿 = -zhe 打 zher，14 键、九键、26 键都认，开着模糊音也认；=tou（头儿）只有 26 键认；注音的 - 键是 ㄦ，一条不留。 */
+    @Test fun erhuaIsTypedWithOneR() {
+        fun rules(name: String) = SpellingPatches.algebraOf(java.io.File("src/main/assets/rime_chinese/$name.schema.yaml").readText())!!
+        val fuzzy = linkedSetOf(SpellingPatches.Fuzzy.NL, SpellingPatches.Fuzzy.RL)
+        val k14 = rules("pinyin_14jian")
+        val nine = rules("t9_pinyin")
+        val letters = listOf("abbrev/^([a-z]).+$/\$1/", "abbrev/^[-=](.+)$/\$1r/", "erase/^[-=].*$/")
+        for (plain in listOf(false, true)) {
+            fun with(algebra: List<String>) = if (plain) algebra
+                else algebraIn(SpellingPatches.patch("", SpellingPatches.fuzzyLines(algebra, fuzzy))!!)
+            assertTrue(spellingsOf(with(k14), "-zhe").containsAll(listOf("zher", "ZGEE")))
+            assertTrue("9437" in spellingsOf(with(nine), "-zhe"))
+            assertTrue("tour" in spellingsOf(with(letters), "=tou"))
+            for (algebra in listOf(k14, nine)) assertTrue(spellingsOf(with(algebra), "=tou").isEmpty())
+            for (algebra in listOf(k14, nine, letters))
+                assertTrue(spellingsOf(with(algebra), "-zhe").none { it.startsWith("-") || it.length < 3 })
+        }
+        val zhuyin = rules("cyime_zhuyin").takeWhile { it.startsWith("erase/") }
+        for (syllable in listOf("-dian", "-ming", "=tou")) assertTrue(spellingsOf(zhuyin, syllable).isEmpty())
     }
 
     /**
@@ -304,6 +341,8 @@ class SpellingPatchesTest {
         // 14 键（11-20）：停顿纠错一个索引管三种，开关由会话选项各管各的，关了漏键也不把索引写成空名。
         val k14 = schema + "cyime_omission_schema: cyime_pause_14jian\ncyime_pause_correction:\n  margin: 3.0\n  letters: true\n"
         assertTrue(SpellingPatches.typoParts(k14, emptySet()).all { it.lines.isEmpty() })
+        // 本来就是空名的（合并键布局停一下只整理、不补查）不再写一遍，免得多部署一次。
+        assertTrue(SpellingPatches.typoParts(schema + "cyime_omission_schema: \"\"\n", emptySet()).all { it.lines.isEmpty() })
         // 写出来是合法补丁，Rime 读到的是 false 和空名。
         val custom = SpellingPatches.patch("", lines)!!
         val patch = (SchemaManager.yaml.parseToYamlNode(custom) as YamlMap).entries.entries.single { it.key.content == "patch" }.value as YamlMap
@@ -368,8 +407,8 @@ class SpellingPatchesTest {
 
     @Test fun auxCodeIdsAndTablesStayStable() {
         // 存的值是 id，改了旧设置就读不出来。
-        assertEquals(listOf("zrm", "flypy"), SpellingPatches.AuxCode.entries.map { it.id })
-        assertEquals(setOf("cyime_aux_zrm", "cyime_aux_flypy"), SpellingPatches.AuxCode.schemaIds)
+        assertEquals(listOf("zrm", "flypy", "shouyou", "shouyou_plus"), SpellingPatches.AuxCode.entries.map { it.id })
+        assertEquals(setOf("cyime_aux_zrm", "cyime_aux_flypy", "cyime_aux_shouyou", "cyime_aux_shouyou_plus"), SpellingPatches.AuxCode.schemaIds)
         assertNull(SpellingPatches.AuxCode.of(null))
         assertNull(SpellingPatches.AuxCode.of("off"))
         assertEquals("`", SpellingPatches.AUX_CODE_TRIGGER)
@@ -384,8 +423,19 @@ class SpellingPatchesTest {
         assertEquals(listOf("\"t9/correction_lead_bias\": 99.0"), SpellingPatches.leadLines({ ice }, TypoStrength.Lead.NEVER))
         assertEquals(listOf("\"t9/correction_lead_bias\": 1.5"), SpellingPatches.leadLines({ ice }, TypoStrength.Lead.STANDARD))
         assertEquals(listOf("\"t9/correction_lead_bias\": -2.3"), SpellingPatches.leadLines({ ice }, TypoStrength.Lead.EAGER))
-        // 14 键等不纠错的方案没有这个键，什么都不写。
+        // 不纠错的方案（没有 bias，也没有纠错门槛）什么都不写。
         assertTrue(SpellingPatches.leadLines({ schema }, TypoStrength.Lead.NEVER).isEmpty())
+        // 14 键：方案里只有 slip_correction_margin（在默认档上调的），写和默认档的差；默认档不写（12-14 审计：原来滑条管不到 14 键）。
+        val k14 = "t9:\n  slip_correction_margin: 7.0\n  slip_whole_words: true\n"
+        assertTrue(SpellingPatches.leadLines({ k14 }, TypoStrength.LEAD_DEFAULT).isEmpty())
+        assertEquals(listOf("\"t9/correction_lead_bias\": -0.8"), SpellingPatches.leadLines({ k14 }, TypoStrength.Lead.STANDARD))
+        assertEquals(listOf("\"t9/correction_lead_bias\": 2.3"), SpellingPatches.leadLines({ k14 }, TypoStrength.Lead.CAREFUL_MORE))
+        assertEquals(listOf("\"t9/correction_lead_bias\": 96.7"), SpellingPatches.leadLines({ k14 }, TypoStrength.Lead.NEVER))
+        assertEquals(listOf("\"t9/correction_lead_bias\": -4.6"), SpellingPatches.leadLines({ k14 }, TypoStrength.Lead.EAGER))
+        // 出厂 14 键方案真有这道门槛（防止以后改名后这条又悄悄失效）。
+        val shipped14 = listOf(java.io.File("src/main/assets/rime_chinese/pinyin_14jian.schema.yaml"),
+            java.io.File("app/src/main/assets/rime_chinese/pinyin_14jian.schema.yaml")).first { it.isFile }.readText()
+        assertFalse(SpellingPatches.leadLines({ shipped14 }, TypoStrength.Lead.STANDARD).isEmpty())
         val nine = "t9:\n  joint_decoder: true\n  digit_edit_margin: ${TypoStrength.DIGIT_DEFAULT.margin}\n"
         assertTrue(SpellingPatches.digitLines({ nine }, TypoStrength.DIGIT_DEFAULT).isEmpty())
         assertEquals(listOf("\"t9/digit_edit_margin\": 6.0"), SpellingPatches.digitLines({ nine }, TypoStrength.Digit.STRICT))
@@ -418,6 +468,21 @@ class SpellingPatchesTest {
         assertEquals("0", (patch.entries.entries.single { it.key.content == "translator/cyime_fuzzy_lead_margin" }.value as YamlScalar).content)
     }
 
+    /**
+     * 开着模糊音时告诉引擎是用户开的（12-25）：方案自带的 fuzz/ 规则在引擎里是同一种读法，没写这个键的候选不变。
+     * 关掉时这一行跟着拿掉。
+     */
+    @Test fun fuzzyPinyinTellsTheEngineTheUserTurnedItOn() {
+        assertTrue(SpellingPatches.userFuzzyLines(emptySet()).isEmpty())
+        val on = SpellingPatches.patch("", SpellingPatches.userFuzzyLines(setOf(SpellingPatches.Fuzzy.Z)))!!
+        val patch = (SchemaManager.yaml.parseToYamlNode(on) as YamlMap).entries.entries.single { it.key.content == "patch" }.value as YamlMap
+        assertEquals("true", (patch.entries.entries.single { it.key.content == SpellingPatches.USER_FUZZY }.value as YamlScalar).content)
+        assertFalse(SpellingPatches.patch(on, emptyList())!!.contains(SpellingPatches.USER_FUZZY))
+        // 出厂方案自己不能带着它。
+        for (name in listOf("pinyin_14jian", "t9_pinyin", "double_pinyin_flypy_14jian"))
+            assertFalse(java.io.File("src/main/assets/rime_chinese/$name.schema.yaml").readText().contains("cyime_user_fuzzy"))
+    }
+
     /** 默认档就是出厂方案里写的数：改了一边忘了另一边，默认档的人会拿到别的强度。 */
     @Test fun defaultStrengthMatchesTheShippedSchemes() {
         val gradle = java.io.File("build-logic/tasks-chinese.gradle.kts").readText()
@@ -426,5 +491,22 @@ class SpellingPatchesTest {
         assertTrue(nine.contains("\n  digit_edit_margin: ${TypoStrength.DIGIT_DEFAULT.margin}\n"))
         assertTrue(nine.contains("\ncyime_edit_schema: cyime_digit_edit\n"))
         assertTrue(nine.contains("    - cyime_digit_edit\n    - cyime_digit_tap\n"))
+    }
+
+    /** 分类词库那一段和拼写这一段同在一个文件里：各写各的不能把对方挤来挤去，否则每次冷启动都互相重写一遍、快路走不上。 */
+    @Test fun blocksOfTwoWritersStayWhereTheyAre() {
+        val rules = listOf("\"translator/enable_correction\": true")
+        val pack = "user_cyime_cells_26f4c5df42679b62"
+        for (user in listOf("", "patch:\n  \"menu/page_size\": 7\n", "patch:\r\n  \"menu/page_size\": 7\r\n")) {
+            var text = CellDictionaryRime.patch(SpellingPatches.patch(user, rules)!!, pack)
+            repeat(3) {
+                assertEquals(text, SpellingPatches.patch(text, rules))
+                assertEquals(text, CellDictionaryRime.patch(text, pack))
+            }
+            // 开关变了：只换自己那一段，词库那段原样；关掉以后只剩词库那段。
+            val changed = SpellingPatches.patch(text, listOf("\"translator/enable_correction\": false"))!!
+            assertEquals(text.replace("enable_correction\": true", "enable_correction\": false"), changed)
+            assertEquals(CellDictionaryRime.patch(user, pack), SpellingPatches.patch(changed, emptyList()))
+        }
     }
 }

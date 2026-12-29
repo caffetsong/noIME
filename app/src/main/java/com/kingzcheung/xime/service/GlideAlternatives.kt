@@ -95,6 +95,8 @@ internal class GlideAlternatives {
     companion object {
         /** 首选之外最多给几个：每个都要在独立会话里预览一次，抬手到出字会多等一点。 */
         const val MAX = 2
+        /** 低置信度滑行时多给备选读法，方便用户直接点选修正而不必整词重打。 */
+        const val LOW_CONFIDENCE_MAX = 4
 
         /** 这一笔的编码插在光标处：输入不空、末尾不是分隔符时先补一个 '（与逐键打入时相同）。 */
         fun inserted(input: String, caret: Int, code: String): Pair<String, Int> {

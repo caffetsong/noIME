@@ -23,6 +23,8 @@ object RimeConfigHelper {
     private const val ASSETS_RIME_DIR = "rime"
     /** app 固定的 default.custom.yaml 模板（assets 根，与 xime.yaml 并列，不随 submodule 分发）。 */
     private const val ASSETS_DEFAULT_CUSTOM = "default.custom.yaml"
+    /** 旧模板方案选单热键补 F4、Control+grave 的一次性标记；值沿用 1.16.13 内部包写过的键，跑过的设备不再重跑。 */
+    private const val PREF_DEFAULT_CUSTOM_MIGRATED_V1 = "default_custom_slash_hotkeys_v1"
     private const val BUFFER_SIZE = 8192
 
     /** 市场索引中随 app 发布的内置默认方案集条目 id（见 rimes/index.yaml 的 `builtin`）。 */
@@ -60,11 +62,112 @@ object RimeConfigHelper {
         preparedInProcess && SettingsPreferences.isDeploymentDone(context) && RimeEngine.isInitialized() &&
             RimeEngine.getInstance().ensureSession(1_000L)
 
+    /** 进程内是否已就绪且原生会话可用，供 Service 重建时直接确认状态。 */
+    internal fun isReadyInProcess(context: Context): Boolean = readyInProcess(context)
+
+    internal fun currentApkStamp(context: Context): String = runCatching {
+        val pm = context.packageManager ?: return ""
+        @Suppress("DEPRECATION")
+        val info = pm.getPackageInfo(context.packageName, 0)
+        val code = androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(info)
+        "$code:${info.lastUpdateTime}"
+    }.getOrDefault("")
+
+    /** 纯判定逻辑，供单测直接验证冷启动快路径门禁。 */
+    internal fun shouldUseColdStartFastPath(
+        deploymentDone: Boolean,
+        storedHashNotEmpty: Boolean,
+        apkStamp: String,
+        deployedApkStamp: String,
+        osFingerprint: String,
+        deployedOsFingerprint: String,
+        defaultCustomMigrated: Boolean,
+        hasInstallMarker: Boolean,
+        activeBuildHealthy: Boolean,
+        hasRequiredArtifacts: Boolean,
+        compiledCoversEnabled: Boolean,
+        changedSinceHash: String,
+        cellDictPending: Boolean,
+        candidateModelPending: Boolean,
+        japaneseDictPending: Boolean,
+    ): Boolean = coldStartBlocker(deploymentDone, storedHashNotEmpty, apkStamp, deployedApkStamp, osFingerprint, deployedOsFingerprint, defaultCustomMigrated, hasInstallMarker, activeBuildHealthy, hasRequiredArtifacts, compiledCoversEnabled, changedSinceHash, cellDictPending, candidateModelPending, japaneseDictPending) == null
+
+    /** 冷启快路走不上时是哪一道门槛，走得上为 null。进共享日志：「每次开键盘都要等」时一眼看出卡在哪。 */
+    internal fun coldStartBlocker(
+        deploymentDone: Boolean,
+        storedHashNotEmpty: Boolean,
+        apkStamp: String,
+        deployedApkStamp: String,
+        osFingerprint: String,
+        deployedOsFingerprint: String,
+        defaultCustomMigrated: Boolean,
+        hasInstallMarker: Boolean,
+        activeBuildHealthy: Boolean,
+        hasRequiredArtifacts: Boolean,
+        compiledCoversEnabled: Boolean,
+        changedSinceHash: String,
+        cellDictPending: Boolean,
+        candidateModelPending: Boolean,
+        japaneseDictPending: Boolean,
+    ): String? = when {
+        !deploymentDone || !storedHashNotEmpty -> "not deployed"
+        apkStamp.isEmpty() || apkStamp != deployedApkStamp -> "app updated"
+        osFingerprint.isNotEmpty() && osFingerprint != deployedOsFingerprint -> "system updated"
+        !defaultCustomMigrated || hasInstallMarker -> "unfinished install"
+        !activeBuildHealthy || !hasRequiredArtifacts -> "build incomplete"
+        !compiledCoversEnabled -> "schema list"
+        changedSinceHash != "none" -> "changed $changedSinceHash"
+        cellDictPending || candidateModelPending || japaneseDictPending ->
+            "pending" + (if (cellDictPending) " cells" else "") + (if (candidateModelPending) " model" else "") + (if (japaneseDictPending) " japanese" else "")
+        else -> null
+    }
+
+    /**
+     * 同版本已部署冷启快路径判定（借鉴 CJIME V2.0 冷启快路径，适配 CyIME RimePaths / 扩展字表 / 候选模型 / 日语词库）：
+     * 进程被系统回收重启后，若 APK 与系统版本均未更新、build 产物完整、启用列表已编入且无未同步的 yaml/词库/模型改动，
+     * 直接拉起引擎会话，跳过全量资源遍历与大词典 SHA-256。任一门禁不满足或会话不可用时自动无缝回退完整初始化。
+     */
+    internal fun canUseColdStartFastPath(context: Context): Boolean = coldStartBlocker(context) == null
+
+    internal fun coldStartBlocker(context: Context): String? {
+        val prefs = SettingsPreferences.getPrefsPublic(context)
+        val editDir = RimePaths.edit(context)
+        val activeBuild = RimePaths.activeBuild(context)
+        val enabled = runCatching { SchemaManager.getEnabledSchemas(context) }.getOrDefault(emptyList())
+        val compiled = compiledSchemaList(context, activeBuild)?.toSet()
+        val activeBuildHealthy = activeBuild.isDirectory &&
+            activeBuild.listFiles().orEmpty().none { it.isFile && isBrokenBuildArtifact(it) }
+        val cellState = runCatching { com.kingzcheung.xime.settings.CellDictionaryManager.store(context).read() }.getOrNull()
+        val cellPending = cellState != null &&
+            (cellState.selected != cellState.applied || cellState.selectedEnglish != cellState.appliedEnglish)
+        val modelPending = runCatching { com.kingzcheung.xime.model.CandidateModelAssets.hasPendingInstall(context) }
+            .getOrDefault(true)
+        val jpPending = runCatching { com.kingzcheung.xime.settings.JapanesePack.hasPendingDictionaryInstall(context) }
+            .getOrDefault(true)
+        return coldStartBlocker(
+            deploymentDone = SettingsPreferences.isDeploymentDone(context),
+            storedHashNotEmpty = SettingsPreferences.getDeploymentHash(context).isNotEmpty(),
+            apkStamp = currentApkStamp(context),
+            deployedApkStamp = prefs.getString(DEPLOYED_APK_STAMP, "").orEmpty(),
+            osFingerprint = android.os.Build.FINGERPRINT.orEmpty(),
+            deployedOsFingerprint = prefs.getString(DEPLOYED_OS_FINGERPRINT, "").orEmpty(),
+            defaultCustomMigrated = prefs.getBoolean(PREF_DEFAULT_CUSTOM_MIGRATED_V1, false),
+            hasInstallMarker = !editDir.isDirectory || File(editDir, SchemaManager.ASSET_INSTALL_MARKER).exists(),
+            activeBuildHealthy = activeBuildHealthy,
+            hasRequiredArtifacts = activeBuildHealthy && hasRequiredBuildArtifacts(context),
+            compiledCoversEnabled = compiled != null && enabled.isNotEmpty() && enabled.all { it in compiled },
+            changedSinceHash = changedSinceHash(context),
+            cellDictPending = cellPending,
+            candidateModelPending = modelPending,
+            japaneseDictPending = jpPending,
+        )
+    }
+
     /** 这次要准备的是哪些语言：只看还没编译出来的启用方案，中文早已编译好时不再说「准备中文」。 */
     private fun preparingNotice(context: Context): String {
-        val build = File(context.filesDir, "rime/build")
+        val build = RimePaths.activeBuild(context)
         val missing = runCatching {
-            SchemaManager.getEnabledSchemas(context).filter { missingBuildArtifact(build, it) != null }
+            SchemaManager.getEnabledSchemas(context).filter { missingBuildArtifact(build, it, RimePaths.edit(context)) != null }
                 .map { com.kingzcheung.xime.settings.InputLanguage.forSchema(it) }
         }.getOrDefault(listOf(com.kingzcheung.xime.settings.InputLanguage.CHINESE))
         return preparingMessage(missing, firstTime = build.listFiles().isNullOrEmpty())
@@ -77,6 +180,21 @@ object RimeConfigHelper {
         // 每步用时进共享日志：用户报「键盘加载半分钟」时一眼看出慢在拷资源、起引擎还是重新编译。
         // 每一步也报给 PreparationProgress，设置向导显示第几步、在做什么（11-20 用户卡在「正在准备词库」不知道在干什么）。
         val t0 = android.os.SystemClock.elapsedRealtime()
+        val blocker = coldStartBlocker(context)
+        if (blocker == null) {
+            runCatching { com.kingzcheung.xime.settings.JapanesePack.exportLibraryPath(context) }
+            PreparationProgress.enter(PreparationProgress.Step.ENGINE)
+            RimeEngine.getInstance().initialize(
+                RimePaths.user(context).absolutePath,
+                RimePaths.active(context).absolutePath,
+            )
+            if (deploymentUsable(context)) {
+                PreparationProgress.enter(PreparationProgress.Step.DONE)
+                preparedInProcess = true
+                FileLogger.w(TAG, "prepareEngine: fastPath init=${android.os.SystemClock.elapsedRealtime() - t0}ms")
+                return@withLock true
+            }
+        }
         PreparationProgress.enter(PreparationProgress.Step.COPY)
         val (user, shared) = initializeRimeDataAsync(context)
         val t1 = android.os.SystemClock.elapsedRealtime()
@@ -86,7 +204,7 @@ object RimeConfigHelper {
         PreparationProgress.enter(PreparationProgress.Step.COMPILE, "正在检查哪些词库要重新编译")
         val usable = ensureDeployment(context) || (retryWithoutCellEnglish(context) && ensureDeployment(context)) ||
             (addBuiltinWhenNothingCompiles(context) && ensureDeployment(context))
-        FileLogger.w(TAG, "prepareEngine: data=${t1 - t0}ms init=${t2 - t1}ms deploy=${android.os.SystemClock.elapsedRealtime() - t2}ms usable=$usable")
+        FileLogger.w(TAG, "prepareEngine: data=${t1 - t0}ms init=${t2 - t1}ms deploy=${android.os.SystemClock.elapsedRealtime() - t2}ms usable=$usable full=${blocker ?: "fast path unusable"}")
         if (usable) PreparationProgress.enter(PreparationProgress.Step.DONE)
         preparedInProcess = usable
         usable
@@ -121,11 +239,18 @@ object RimeConfigHelper {
             preparedInProcess = usable
             usable
         }
+        // 语法模型不算部署输入（不用重编词库），会话却要重开才用得上（#1249：导入后说「正在应用」，其实要重启才生效）。
+        // 重开会丢掉正在打的字：导入完时人可能已经在聊天了，等这个词打完，最多等一分钟。
+        var waited = 0
+        while (usable && waited++ < 200 && RimeEngine.getInstance().isTyping()) kotlinx.coroutines.delay(300L)
+        val modelsReloaded = usable && RimeEngine.getInstance().reloadGrammarIfChanged()
+        if (modelsReloaded) FileLogger.w(TAG, "applySchemaChanges: grammar changed, session reopened")
         val moved = moveOffDisabledSchema(context) != null
         // 什么都没变（导入的只是图片、重复点同一项）就不叫输入法重来一遍，免得键盘闪一下「正在加载」。
-        val changed = moved || !wasDone || SettingsPreferences.getDeploymentHash(context) != before
+        val changed = moved || !wasDone || modelsReloaded || SettingsPreferences.getDeploymentHash(context) != before
         if (usable && changed) {
             val prefs = SettingsPreferences.getPrefsPublic(context)
+            com.kingzcheung.xime.settings.RimeSwitcherHotkeys.invalidateCache()
             prefs.edit().putLong(DEPLOYMENT_REVISION, prefs.getLong(DEPLOYMENT_REVISION, 0L) + 1L).apply()
         }
         return usable
@@ -159,11 +284,11 @@ object RimeConfigHelper {
      * 提示里照旧写着它没编译出来。已经有能用的方案、内置拼音本身就在列表里时不动。
      */
     private fun addBuiltinWhenNothingCompiles(context: Context): Boolean {
-        val build = File(context.filesDir, "rime/build")
+        val build = RimePaths.activeBuild(context)
         val enabled = SchemaManager.getEnabledSchemas(context)
         val inputs = enabled.filter { it !in com.kingzcheung.xime.settings.CyimeInputDefaults.dependencies &&
             it != com.kingzcheung.xime.settings.InputModes.ENGLISH }
-        if (inputs.any { missingBuildArtifact(build, it) == null }) return false
+        if (inputs.any { missingBuildArtifact(build, it, RimePaths.edit(context)) == null }) return false
         val available = File(context.filesDir, "rime").listFiles().orEmpty()
             .filter { it.name.endsWith(".schema.yaml") }.map { it.name.removeSuffix(".schema.yaml") }.toSet()
         val native = SchemaManager.fallbackNativeSchema(available).firstOrNull()?.takeIf { it !in enabled } ?: return false
@@ -206,8 +331,11 @@ object RimeConfigHelper {
         val success = synchronized(deploymentLock) {
             // 「重新部署(修复)」也重编方案列表：librime 只按秒级修改时间判断要不要重编，列表旧了它会一直认为不用编。
             dropCompiledSchemaList(context, "redeploy")
+            // 编译前算：编的当中又改了文件，下次启动才认得出（同 ensureDeployment）。
+            val checkedAt = System.currentTimeMillis()
+            val hash = computeDeploymentHash(context)
             val usable = engine.deploy() && deploymentUsable(context)
-            if (usable) storeDeploymentHash(context)
+            if (usable) storeDeploymentHash(context, hash, checkedAt = checkedAt)
             SettingsPreferences.setDeploymentDone(context, usable)
             usable
         }
@@ -216,6 +344,7 @@ object RimeConfigHelper {
         if (success) {
             // An already-created IME may still be showing its failed-startup screen.
             val prefs = SettingsPreferences.getPrefsPublic(context)
+            com.kingzcheung.xime.settings.RimeSwitcherHotkeys.invalidateCache()
             prefs.edit().putLong(DEPLOYMENT_REVISION, prefs.getLong(DEPLOYMENT_REVISION, 0L) + 1L).apply()
         }
         success
@@ -233,9 +362,9 @@ object RimeConfigHelper {
         if (!RimeEngine.isInitialized() || !engine.ensureSession(10_000L) || engine.getCurrentSchema().isBlank())
             return recordProblem(context, "部署失败：输入引擎没有建好会话" + storageHint(context), usable = false)
         val available = engine.getAvailableSchemas().toSet()
-        val build = File(context.filesDir, "rime/build")
+        val build = RimePaths.activeBuild(context)
         val broken = enabled.mapNotNull { id ->
-            (missingBuildArtifact(build, id) ?: if (id !in available) NOT_IN_LIST else null)?.let { id to it }
+            (missingBuildArtifact(build, id, RimePaths.edit(context)) ?: if (id !in available) NOT_IN_LIST else null)?.let { id to it }
         }.toMap()
         recordSchemaProblems(context, broken)
         if (broken.isEmpty()) return recordProblem(context, "", usable = true)
@@ -320,16 +449,20 @@ object RimeConfigHelper {
                 val bindings = manager.prepare(context, ids, english, revision)
                 // Recreate the live session, as ordinary incremental maintenance retains loaded tables.
                 // Native compilation still reuses unchanged dictionaries by checksum.
+                val checkedAt = System.currentTimeMillis()
+                val hash = computeDeploymentHash(context)
                 val usable = engine.deploy() && deploymentUsable(context) &&
                     manager.verify(context, bindings)
                 SettingsPreferences.setDeploymentDone(context, usable)
                 check(usable) { "词库编译失败，已保留待应用选择" }
-                storeDeploymentHash(context)
+                storeDeploymentHash(context, hash, checkedAt = checkedAt)
                 preparedInProcess = true
             }
         }
         val prefs = SettingsPreferences.getPrefsPublic(context)
+        com.kingzcheung.xime.settings.RimeSwitcherHotkeys.invalidateCache()
         prefs.edit().putLong(DEPLOYMENT_REVISION, prefs.getLong(DEPLOYMENT_REVISION, 0L) + 1L).apply()
+        com.kingzcheung.xime.service.VoiceUserWords.refreshAsync(context)
         true
     }
 
@@ -359,6 +492,7 @@ object RimeConfigHelper {
             com.kingzcheung.xime.model.CandidateModelAssets.filterBundledManifest(context,
                 context.assets.open("rime-bundled-manifest.tsv").bufferedReader().use { it.readText() }),
         ) { context.assets.open(it) }
+        importWubiWords(rimeDir)
         // 进共享日志：升级后第一次弹键盘慢时，看内置资源核对、替换用了多久。
         if (bundledChanged) FileLogger.w(TAG, "Bundled assets updated in ${android.os.SystemClock.elapsedRealtime() - bundledStartedAt}ms")
         // 扩展汉字由设备的实际字体决定。只在系统或字表更新后重建，索引失败不能挡住输入法。
@@ -399,6 +533,12 @@ object RimeConfigHelper {
         } catch (e: Exception) {
             FileLogger.e(TAG, "Failed to sync spelling patches", e)
         }
+        // 方案包自带的标点表：和上面的模糊音、纠错补丁分开写，那些开关怎么关都不影响；没变不写。
+        try {
+            com.kingzcheung.xime.settings.PackageDefaults.sync(context, rimeDir)
+        } catch (e: Exception) {
+            FileLogger.e(TAG, "Failed to sync package punctuation", e)
+        }
         // 内置分类词库（如明日方舟）随 APK 更新，新装默认都关着；失败不影响输入法启动。
         try {
             com.kingzcheung.xime.settings.CellDictionaryManager.syncBuiltins(context)
@@ -416,7 +556,8 @@ object RimeConfigHelper {
         }
         // 内置资源替换后部署哈希变了，由 ensureDeployment 增量维护：librime 按源文件校验和只重编变了的词库。
 
-        Pair(rimeDir.absolutePath, rimeDir.absolutePath)
+        // 引擎的用户目录放学习记录和源文件，共享目录是正在用的成品（脚本、opencc、词表只从这里读）。
+        Pair(RimePaths.user(context).absolutePath, RimePaths.active(context).absolutePath)
     }
 
     /**
@@ -435,13 +576,14 @@ object RimeConfigHelper {
                 SettingsPreferences.setDeploymentDone(context, false)
                 return recordProblem(context, "部署失败：输入引擎未初始化" + storageHint(context), usable = false)
             }
-            val buildDir = File(context.filesDir, "rime/build")
+            val buildDir = RimePaths.candidateBuild(context)
             val damaged = removeBrokenBuildArtifacts(buildDir)
             if (damaged.isNotEmpty()) {
                 SettingsPreferences.setDeploymentHash(context, "")
                 FileLogger.w(TAG, "Rebuilding damaged Rime cache: ${damaged.joinToString()}")
             }
             val hashStartedAt = android.os.SystemClock.elapsedRealtime()
+            val hashStartedWall = System.currentTimeMillis()
             val currentHash = computeDeploymentHash(context)
             val storedHash = SettingsPreferences.getDeploymentHash(context)
             val hashMs = android.os.SystemClock.elapsedRealtime() - hashStartedAt
@@ -451,6 +593,7 @@ object RimeConfigHelper {
             if (damaged.isEmpty() && currentHash.isNotEmpty() && currentHash == storedHash && deploymentUsable(context)) {
                 // 升级前部署的还没有分方案摘要：补存一次，下次启停方案就能走快路。
                 if (storedDeploymentParts(context) == null) storeDeploymentParts(context)
+                storeFastPathStamps(context, hashStartedWall)
                 SettingsPreferences.setDeploymentDone(context, true)
                 return true
             }
@@ -468,7 +611,7 @@ object RimeConfigHelper {
             val quick = if (buildExists && damaged.isEmpty()) quickSchemaListChange(context, parts) else null
             val quickStartedAt = android.os.SystemClock.elapsedRealtime()
             val quickDone = quick != null && engine.deploySchemaListChange(quick.added + quick.changed) &&
-                (quick.added + quick.changed).all { missingBuildArtifact(buildDir, it) == null }
+                (quick.added + quick.changed).all { missingBuildArtifact(buildDir, it, RimePaths.edit(context)) == null }
             if (quick != null) FileLogger.w(TAG, "Quick schema list update +${quick.added} -${quick.removed} ~${quick.changed} " +
                 "${if (quickDone) "done" else "failed, falling back"} in ${android.os.SystemClock.elapsedRealtime() - quickStartedAt} ms")
             // 编译出的方案列表少了启用的方案：librime 按秒级修改时间判断 default.yaml 要不要重编，
@@ -509,7 +652,7 @@ object RimeConfigHelper {
                 usable = deployed && deploymentUsable(context)
             }
             if (usable) {
-                storeDeploymentHash(context, currentHash, parts)
+                storeDeploymentHash(context, currentHash, parts, hashStartedWall)
                 SettingsPreferences.setDeploymentDone(context, true)
                 return true
             }
@@ -532,8 +675,9 @@ object RimeConfigHelper {
             .mapNotNull { item.find(it)?.groupValues?.get(1) }
     }
 
-    fun compiledSchemaList(context: Context): List<String>? =
-        File(context.filesDir, "rime/build/default.yaml").takeIf { it.isFile }
+    /** 编译出的方案列表，默认看正在用的那份（键盘里有哪些）。 */
+    fun compiledSchemaList(context: Context, build: File = RimePaths.activeBuild(context)): List<String>? =
+        File(build, "default.yaml").takeIf { it.isFile }
             ?.let { runCatching { compiledSchemaList(it.readText()) }.getOrNull() }
 
     /**
@@ -544,15 +688,15 @@ object RimeConfigHelper {
         if (compiled == null) emptyList() else enabled.filter { it !in compiled && built(it) }
 
     private fun dropStaleSchemaList(context: Context): Boolean {
-        val build = File(context.filesDir, "rime/build")
-        val missing = missingFromCompiledList(SchemaManager.getEnabledSchemas(context), compiledSchemaList(context)) {
+        val build = RimePaths.candidateBuild(context)
+        val missing = missingFromCompiledList(SchemaManager.getEnabledSchemas(context), compiledSchemaList(context, build)) {
             File(build, "$it.schema.yaml").isFile
         }
         return missing.isNotEmpty() && dropCompiledSchemaList(context, "missing $missing")
     }
 
     private fun dropCompiledSchemaList(context: Context, why: String): Boolean {
-        val compiled = File(context.filesDir, "rime/build/default.yaml")
+        val compiled = File(RimePaths.candidateBuild(context), "default.yaml")
         if (!compiled.isFile) return false
         FileLogger.w(TAG, "Recompiling the schema list ($why)")
         return compiled.delete()
@@ -575,36 +719,100 @@ object RimeConfigHelper {
      */
     private fun logSchemaListDiagnostics(context: Context, enabled: List<String>, available: Set<String>) {
         val rime = File(context.filesDir, "rime")
-        fun time(name: String) = File(rime, name).takeIf { it.isFile }?.lastModified()?.div(1000) ?: 0
-        val stamps = File(rime, "build/default.yaml").takeIf { it.isFile }?.readLines().orEmpty()
+        val compiled = File(RimePaths.candidateBuild(context), "default.yaml")
+        fun time(file: File) = file.takeIf { it.isFile }?.lastModified()?.div(1000) ?: 0
+        val stamps = compiled.takeIf { it.isFile }?.readLines().orEmpty()
             .dropWhile { it.trim() != "timestamps:" }.drop(1).takeWhile { it.startsWith("    ") }.joinToString(",") { it.trim() }
-        FileLogger.w(TAG, "Schema list mismatch: enabled=$enabled compiledFile=${compiledSchemaList(context)} " +
-            "engine=${available.sorted()} mtime default.yaml=${time("default.yaml")} " +
-            "default.custom.yaml=${time("default.custom.yaml")} build/default.yaml=${time("build/default.yaml")} recorded=[$stamps]")
+        FileLogger.w(TAG, "Schema list mismatch: enabled=$enabled compiledFile=${compiledSchemaList(context, RimePaths.candidateBuild(context))} " +
+            "engine=${available.sorted()} mtime default.yaml=${time(File(rime, "default.yaml"))} " +
+            "default.custom.yaml=${time(File(rime, "default.custom.yaml"))} build/default.yaml=${time(compiled)} recorded=[$stamps]")
     }
     
     fun initializeRimeData(context: Context): Pair<String, String> = runBlocking {
         initializeRimeDataAsync(context)
     }
 
-    fun storeDeploymentHash(context: Context, hash: String = computeDeploymentHash(context),
-                            parts: Map<String, String>? = null) {
+    fun storeDeploymentHash(context: Context, hash: String,
+                            parts: Map<String, String>? = null, checkedAt: Long) {
         if (hash.isNotEmpty()) {
+            // 三条部署的路（启动、「重新部署」、应用词库）都从这里记下结果：上次记下以后新编的文件马上写进闪存。
+            flushBuildArtifacts(RimePaths.candidateBuild(context),
+                SettingsPreferences.getPrefsPublic(context).getLong(DEPLOYMENT_HASH_AT, 0L) - 1000L)
             SettingsPreferences.setDeploymentHash(context, hash)
             storeDeploymentParts(context, parts ?: deploymentParts(context))
-            SettingsPreferences.getPrefsPublic(context).edit().putLong(DEPLOYMENT_HASH_AT, System.currentTimeMillis()).apply()
+            val editor = SettingsPreferences.getPrefsPublic(context).edit()
+            // 记开始算哈希的时刻，不是编完的时刻：编译要几秒到几十秒，当中改的文件不在这份哈希里，要算「改过」。
+            // 算的当中在文件浏览器里删过文件（[requireFullStart]）：这份哈希不算数，记号留着。
+            if (!fullStartAskedSince(context, checkedAt))
+                editor.putLong(DEPLOYMENT_HASH_AT, checkedAt - 50L).remove(FULL_START_ASKED_AT)
+            val apkStamp = currentApkStamp(context)
+            if (apkStamp.isNotEmpty()) editor.putString(DEPLOYED_APK_STAMP, apkStamp)
+            val osFp = android.os.Build.FINGERPRINT.orEmpty()
+            if (osFp.isNotEmpty()) editor.putString(DEPLOYED_OS_FINGERPRINT, osFp)
+            editor.apply()
         }
     }
 
-    private const val DEPLOYMENT_HASH_AT = "rime_deployment_hash_at"
+    /**
+     * 哈希刚核对过、和部署时一样：补上快路要的版本标记，并把「核对过」的时刻推到这次开始算之前（[checkedAt]）。
+     * 时刻以前只在真部署时记。部署以后原样重写过一次的文件（模糊音补丁）内容没变、不会再部署，却永远算「改过」，快路一直走不上。
+     */
+    private fun storeFastPathStamps(context: Context, checkedAt: Long) {
+        val prefs = SettingsPreferences.getPrefsPublic(context)
+        val editor = prefs.edit()
+        var dirty = false
+        val apkStamp = currentApkStamp(context)
+        if (apkStamp.isNotEmpty() && prefs.getString(DEPLOYED_APK_STAMP, "") != apkStamp) {
+            editor.putString(DEPLOYED_APK_STAMP, apkStamp)
+            dirty = true
+        }
+        val osFp = android.os.Build.FINGERPRINT.orEmpty()
+        if (osFp.isNotEmpty() && prefs.getString(DEPLOYED_OS_FINGERPRINT, "") != osFp) {
+            editor.putString(DEPLOYED_OS_FINGERPRINT, osFp)
+            dirty = true
+        }
+        // 留 50 毫秒：文件时间取自内核的粗时钟，比 currentTimeMillis 早几毫秒，算的当中被改的文件不能漏过。
+        if (prefs.getLong(DEPLOYMENT_HASH_AT, 0L) != checkedAt - 50L && !fullStartAskedSince(context, checkedAt)) {
+            editor.putLong(DEPLOYMENT_HASH_AT, checkedAt - 50L).remove(FULL_START_ASKED_AT)
+            dirty = true
+        }
+        if (dirty) editor.apply()
+    }
 
-    /** 上次存哈希之后改过的部署输入文件（只记文件名，最多 12 个）：查「为什么又重新部署」。 */
-    private fun changedSinceHash(context: Context): String {
+    private const val DEPLOYMENT_HASH_AT = "rime_deployment_hash_at"
+    internal const val DEPLOYED_APK_STAMP = "rime_deployed_apk_stamp"
+    internal const val DEPLOYED_OS_FINGERPRINT = "rime_deployed_os_fingerprint"
+
+    /** 上次存哈希之后改过的部署输入文件（只记文件名，最多 12 个）：查「为什么又重新部署」、能不能走冷启快路。 */
+    internal fun changedSinceHash(context: Context): String {
         val since = SettingsPreferences.getPrefsPublic(context).getLong(DEPLOYMENT_HASH_AT, 0L)
-        if (since <= 0L) return "unknown"
-        val rimeDir = File(context.filesDir, "rime")
+        return changedSince(File(context.filesDir, "rime"), since)
+    }
+
+    /** 在文件浏览器里存过、删过 rime/ 里的文件：下次起进程完整核对一遍。删掉的文件从时间上看不出来，lua、txt 也不在 [changedSince] 里。 */
+    fun requireFullStart(context: Context) {
+        SettingsPreferences.getPrefsPublic(context).edit().putLong(DEPLOYMENT_HASH_AT, 1L)
+            .putLong(FULL_START_ASKED_AT, System.currentTimeMillis()).apply()
+    }
+
+    /** 这次核对开始（[checkedAt]）以后才要求过完整核对：正在跑的部署记下结果时不能把那个记号盖掉（12-26 复查）。 */
+    private fun fullStartAskedSince(context: Context, checkedAt: Long): Boolean =
+        SettingsPreferences.getPrefsPublic(context).getLong(FULL_START_ASKED_AT, 0L) >= checkedAt - 50L
+
+    private const val FULL_START_ASKED_AT = "rime_full_start_asked_at"
+
+    /**
+     * user.yaml 不算：它是引擎自己记的状态（上次的方案、开关），不是编译词库用的。每次起引擎选方案都会重写它，
+     * 算进来的话冷启快路（[canUseColdStartFastPath]）装好以后的第二次启动起就再也走不上，每次都要把词典整个读一遍算哈希。
+     */
+    internal fun changedSince(rimeDir: File, since: Long): String {
+        // 记下的时刻比现在还晚：手机的日期往回调过，按它比什么都像没改过，不能信。
+        if (since <= 0L || since > System.currentTimeMillis()) return "unknown"
+        val state = File(rimeDir, "user.yaml")
+        // 「我的短语」原稿：九键、14 键、双拼各自换算的那几份只在完整核对时重做。
+        val phrases = File(rimeDir, "custom_phrase.txt")
         val changed = rimeDir.walkTopDown().onEnter { it == rimeDir || it.name !in setOf("build", "market") }
-            .filter { it.isFile && it.lastModified() > since && it.name.endsWith(".yaml") }
+            .filter { it.isFile && it.lastModified() > since && (it.name.endsWith(".yaml") && it != state || it == phrases) }
             .map { it.relativeTo(rimeDir).invariantSeparatorsPath }.sorted().toList()
         return if (changed.isEmpty()) "none" else changed.take(12).joinToString(",") + if (changed.size > 12) ",+${changed.size - 12}" else ""
     }
@@ -620,7 +828,9 @@ object RimeConfigHelper {
         val expectedMagic = when {
             file.name.endsWith(".prism.bin") -> "Rime::Prism/"
             file.name.endsWith(".table.bin") -> "Rime::Table/"
-            // 未知类型（如 reverse.bin、日志）不判损坏，避免误删触发部署循环
+            // 反查表没有固定文件头，只查末尾。
+            file.name.endsWith(".reverse.bin") -> ""
+            // 未知类型（如日志）不判损坏，避免误删触发部署循环
             else -> return false
         }
         if (!file.isFile || file.length() == 0L) return true
@@ -635,10 +845,36 @@ object RimeConfigHelper {
                     read += n
                 }
                 !String(head, Charsets.US_ASCII).startsWith(expectedMagic)
-            }
+            } || endsInUnwrittenBlock(file)
         } catch (_: IOException) {
             // 读不了不臆断损坏，交由 librime 运行时自检兜底
             false
+        }
+    }
+
+    /**
+     * 断电时长度已经记下、内容没落盘，后半截读出来全是 0：文件头还对，打「你好」出来的却是乱的
+     * （升级检查 12-22 的「音节表后一半没落盘」）。这三种文件末尾都是字符串表，正常最多十几个 0。
+     */
+    private fun endsInUnwrittenBlock(file: File): Boolean = java.io.RandomAccessFile(file, "r").use { input ->
+        if (input.length() < UNWRITTEN_TAIL) return false
+        val tail = ByteArray(UNWRITTEN_TAIL)
+        input.seek(input.length() - tail.size)
+        input.readFully(tail)
+        tail.all { it == 0.toByte() }
+    }
+
+    private const val UNWRITTEN_TAIL = 64
+
+    /**
+     * 编好的词库马上写进闪存。librime 用内存映射写，不催的话系统过半分钟才落盘，这时断电、强制重启就留下上面那种文件。
+     * 放在后台线程：六七十兆要写零点几秒，不让键盘等它；写不成也不影响这次打字。
+     */
+    private fun flushBuildArtifacts(buildDir: File, since: Long) {
+        kotlin.concurrent.thread(name = "rime-build-sync", isDaemon = true) {
+            buildDir.listFiles().orEmpty().filter { it.isFile && it.lastModified() >= since }.forEach { file ->
+                runCatching { java.io.FileInputStream(file).use { it.fd.sync() } }
+            }
         }
     }
 
@@ -649,8 +885,7 @@ object RimeConfigHelper {
     }
 
     fun isDeploymentComplete(context: Context): Boolean = synchronized(deploymentLock) {
-        val rimeDir = File(context.filesDir, "rime")
-        val buildDir = File(rimeDir, "build")
+        val buildDir = RimePaths.candidateBuild(context)
         if (!buildDir.exists()) return false
 
         val enabledSchemas = SchemaManager.getEnabledSchemas(context)
@@ -692,16 +927,16 @@ object RimeConfigHelper {
 
     /** A compiled YAML alone is not a usable dictionary. Never cache that as ready. */
     internal fun hasRequiredBuildArtifacts(context: Context): Boolean {
-        val build = File(context.filesDir, "rime/build")
+        val build = RimePaths.candidateBuild(context)
         val enabled = SchemaManager.getEnabledSchemas(context)
-        return enabled.isNotEmpty() && enabled.all { missingBuildArtifact(build, it) == null }
+        return enabled.isNotEmpty() && enabled.all { missingBuildArtifact(build, it, RimePaths.edit(context)) == null }
     }
 
-    /** 方案没编译出来时返回缺的是什么（给用户看的一句），齐全时返回 null。 */
-    internal fun missingBuildArtifact(build: File, id: String): String? {
+    /** 方案没编译出来时返回缺的是什么（给用户看的一句），齐全时返回 null。[build] 是编译结果，[sources] 是放方案文件的编辑区。 */
+    internal fun missingBuildArtifact(build: File, id: String, sources: File): String? {
         val schema = File(build, "$id.schema.yaml")
         // 方案文件本身就不在（从备份恢复了导入方案的启用记录，文件没跟过来）：说清要重新导入，不是编译出错。
-        if (!schema.isFile) return if (build.parentFile?.let { File(it, "$id.schema.yaml").isFile } == false)
+        if (!schema.isFile) return if (!File(sources, "$id.schema.yaml").isFile)
             "这台设备上没有 $id.schema.yaml，请重新导入这个方案" else "没有编译出 $id.schema.yaml"
         val chinese = id in com.kingzcheung.xime.settings.ChineseSchemas.ids
         val translator = Regex("""(?ms)^translator:\s*\n(.*?)(?=^\S|\z)""")
@@ -748,6 +983,10 @@ object RimeConfigHelper {
             shared.update(it.name.toByteArray())
             fileUpdateDigest(shared, it)
         }
+        // 导入的语法模型（.gram，如万象 wanxiang-lts-zh-hans.gram）变更须失效部署哈希与冷启快路径（#1249）。
+        rimeDir.listFiles()?.filter { it.isFile && it.name.endsWith(".gram", ignoreCase = true) }?.sortedBy { it.name }?.forEach {
+            shared.update("gram:${it.name}:${it.length()}:${it.lastModified()}".toByteArray())
+        }
         rimeDir.walkTopDown().onEnter { it == rimeDir || it.name !in setOf("build", "market") }
             .filter { it.isFile && it.parentFile != rimeDir && it.name.endsWith(".dict.yaml") }
             .sortedBy { it.relativeTo(rimeDir).path }.forEach {
@@ -784,12 +1023,12 @@ object RimeConfigHelper {
     private fun quickSchemaListChange(context: Context, now: Map<String, String>): SchemaListChange? {
         val stored = storedDeploymentParts(context) ?: return null
         val rimeDir = File(context.filesDir, "rime")
-        val build = File(rimeDir, "build")
+        val build = RimePaths.candidateBuild(context)
         // 依赖的方案（如英文混输、反查）不在启用列表里也行，只要已经编译过、源文件没比编译结果新。
         fun compiled(id: String): Boolean {
             val output = File(build, "$id.schema.yaml")
             val newestSource = listOf("$id.schema.yaml", "$id.custom.yaml").maxOf { File(rimeDir, it).lastModified() }
-            return output.isFile && output.lastModified() >= newestSource && missingBuildArtifact(build, id) == null
+            return output.isFile && output.lastModified() >= newestSource && missingBuildArtifact(build, id, rimeDir) == null
         }
         // 别的方案用 __include/__patch 引了这个方案的内容（xxx.schema:/…）时，改它要连引它的一起重编：交给原来的部署。
         val texts = (now.keys - SHARED_PART).associateWith { id ->
@@ -895,6 +1134,12 @@ object RimeConfigHelper {
                 digest.update(dictFile.name.toByteArray())
                 fileUpdateDigest(digest, dictFile)
             }
+        rimeDir.listFiles()
+            ?.filter { it.isFile && it.name.endsWith(".gram", ignoreCase = true) }
+            ?.sortedBy { it.name }
+            ?.forEach { gramFile ->
+                digest.update("gram:${gramFile.name}:${gramFile.length()}:${gramFile.lastModified()}".toByteArray())
+            }
 
         rimeDir.walkTopDown().onEnter { it == rimeDir || it.name !in setOf("build", "market") }
             .filter { it.isFile && it.parentFile != rimeDir && it.name.endsWith(".dict.yaml") }
@@ -976,6 +1221,7 @@ object RimeConfigHelper {
     private fun syncBuiltinDefaultCustom(context: Context, targetDir: File) {
         val target = File(targetDir, ASSETS_DEFAULT_CUSTOM)
         val pageSize = SettingsPreferences.getPageSize(context).coerceAtLeast(1)
+        val prefs = SettingsPreferences.getPrefsPublic(context)
         try {
             if (!target.exists()) {
                 copyAssetFile(context, ASSETS_DEFAULT_CUSTOM, target)
@@ -984,14 +1230,77 @@ object RimeConfigHelper {
                 if (aligned != null) {
                     target.writeText(aligned)
                 }
+                prefs.edit().putBoolean(PREF_DEFAULT_CUSTOM_MIGRATED_V1, true).apply()
                 return
             }
-            val patched = patchDefaultCustomContent(target.readText(), pageSize) ?: return
-            target.writeText(patched)
+            var content = target.readText()
+            var changed = false
+            if (!prefs.getBoolean(PREF_DEFAULT_CUSTOM_MIGRATED_V1, false)) {
+                migrateLegacySwitcherHotkeys(content)?.let { content = it; changed = true }
+                prefs.edit().putBoolean(PREF_DEFAULT_CUSTOM_MIGRATED_V1, true).apply()
+            }
+            patchDefaultCustomContent(content, pageSize)?.let { content = it; changed = true }
+            if (!changed) return
+            target.writeText(content)
             Log.i(TAG, "Aligned ${target.name} menu/page_size=$pageSize")
         } catch (e: IOException) {
             FileLogger.e(TAG, "Failed to sync $ASSETS_DEFAULT_CUSTOM", e)
         }
+    }
+
+    /**
+     * 一次性迁移旧版 default.custom.yaml 模板遗留的 `switcher/hotkeys`（#1121）：
+     * 仅当 `hotkeys` 列表完全等于旧模板的 `["Control+0", "Shift+Control+0"]`（说明用户未手工改过）时，
+     * 补入 Rime 标准默认热键 `F4` 与 `Control+grave`；用户自行改过的列表原样保留。
+     */
+    internal fun migrateLegacySwitcherHotkeys(text: String): String? {
+        val sep = if (text.contains("\r\n")) "\r\n" else "\n"
+        val lines = text.lines().toMutableList()
+        var inSwitcher = false
+        var switcherIndent = -1
+        var inHotkeys = false
+        var hotkeysIndent = -1
+        val itemIndices = mutableListOf<Int>()
+        val items = mutableListOf<String>()
+
+        for (i in lines.indices) {
+            val line = lines[i]
+            val trimmed = line.trim()
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) continue
+            val indent = line.takeWhile { it == ' ' }.length
+            if (inSwitcher && indent <= switcherIndent) {
+                inSwitcher = false
+                inHotkeys = false
+            }
+            if (!inSwitcher) {
+                if (trimmed == "switcher:") {
+                    inSwitcher = true
+                    switcherIndent = indent
+                }
+                continue
+            }
+            if (inHotkeys && indent <= hotkeysIndent && !trimmed.startsWith("-")) {
+                break
+            }
+            if (!inHotkeys) {
+                if (trimmed.startsWith("hotkeys:")) {
+                    inHotkeys = true
+                    hotkeysIndent = indent
+                }
+                continue
+            }
+            if (trimmed.startsWith("-")) {
+                val value = trimmed.removePrefix("-").substringBefore('#').trim().trim('"', '\'')
+                itemIndices.add(i)
+                items.add(value)
+            }
+        }
+        if (items != listOf("Control+0", "Shift+Control+0") || itemIndices.isEmpty()) return null
+        val firstIdx = itemIndices.first()
+        val itemIndent = lines[firstIdx].takeWhile { it == ' ' }
+        lines.add(firstIdx, """${itemIndent}- "Control+grave"""")
+        lines.add(firstIdx, """${itemIndent}- "F4"""")
+        return lines.joinToString(sep)
     }
 
     /**
@@ -1123,11 +1432,88 @@ object RimeConfigHelper {
             }
         }
         sync("", targetDir)
+        if (repairWubi86SortOrder(targetDir, RimePaths.candidateBuild(context))) updated++
         if (updated > 0) {
             if (registry != null) registryFile.writeText(registry.toString(2))
             if (manifest != null) manifestFile.writeText(manifest.toString(2))
         }
         return updated
+    }
+
+    /**
+     * 修复已落盘五笔 86 主码表（含旧内置及市场下载副本）声明 `sort: by_weight` 却无权重列，
+     * 导致导入 `wubi86_extra` 时带权重的英文/扩展词（如 `bb -> BlackBerry`、`it -> IT`、`fm -> FM`）抢占二级简码首选的问题。
+     */
+    internal fun repairWubi86SortOrder(targetDir: File, buildDir: File): Boolean {
+        val dictFile = File(targetDir, "wubi86.dict.yaml")
+        if (!dictFile.isFile) return false
+        val header = java.io.FileInputStream(dictFile).use { input ->
+            val buf = ByteArray(512)
+            val n = input.read(buf)
+            if (n <= 0) return false
+            String(buf, 0, n, Charsets.UTF_8)
+        }
+        if (!header.contains("sort: by_weight") || !header.contains("wubi86_extra")) return false
+        val full = dictFile.readText(Charsets.UTF_8)
+        val dotEnd = full.indexOf("\n...")
+        if (dotEnd <= 0) return false
+        val yamlHead = full.substring(0, dotEnd)
+        if (!yamlHead.contains("sort: by_weight") || !yamlHead.contains("wubi86_extra")) return false
+        val patchedHead = yamlHead
+            .replaceFirst("sort: by_weight", "sort: original")
+            .replaceFirst("version: \"4.3\"", "version: \"4.4\"")
+        if (patchedHead == yamlHead) return false
+        dictFile.writeText(patchedHead + full.substring(dotEnd), Charsets.UTF_8)
+        File(buildDir, "wubi86.table.bin").delete()
+        File(buildDir, "wubi86.prism.bin").delete()
+        File(buildDir, "wubi86.reverse.bin").delete()
+        return true
+    }
+
+    /**
+     * 五笔 86、98 的码表里没有「我要、你在、什么时候」这类日常组合，补在 cyime_wubi86_words、cyime_wubi98_words 里
+     * （tools/wubi/build_common_words.py，只补原来四码是空的）。这里只在主码表的 import_tables 里加一行，
+     * 不动用户自己加过词的 wubi86_extra。从方案市场装的别的同名码表（文件头不一样）不碰。
+     */
+    internal fun importWubiWords(targetDir: File): Boolean {
+        val added86 = addDictImport(targetDir, "wubi86", "cyime_wubi86_words",
+            after = Regex("""(?m)^([ \t]*-[ \t]*)wubi86_extra[ \t]*(?:#.*)?$""")) { it.groupValues[1] }
+        val added98 = addDictImport(targetDir, "wubi98", "cyime_wubi98_words",
+            // 内置这份的来源注释；它没有 import_tables，整段一起加在 name 后面。
+            after = Regex("""(?m)^name: wubi98$"""), only = "github.com/yanhuacuo/98wubi") { "import_tables:\n  - " }
+        return added86 || added98
+    }
+
+    private fun addDictImport(targetDir: File, dict: String, words: String, after: Regex, only: String = "",
+                              lead: (MatchResult) -> String): Boolean {
+        val dictFile = File(targetDir, "$dict.dict.yaml")
+        if (!dictFile.isFile || !File(targetDir, "$words.dict.yaml").isFile) return false
+        // 每次启动都会走到这里：先只读文件头，已经加过的不读几兆的整份。
+        val start = dictFile.bufferedReader().use { reader -> CharArray(1024).let { String(it, 0, maxOf(0, reader.read(it))) } }
+        if (words in start || only !in start || after.find(start.substringBefore("\n...")) == null) return false
+        if (only.isNotEmpty() && "import_tables" in start) return false
+        val bytes = dictFile.readBytes()
+        val full = String(bytes, Charsets.UTF_8)
+        // 用户的码表里有不是 UTF-8 的字节：重写会把它们变成乱码，不动。
+        if (!full.toByteArray(Charsets.UTF_8).contentEquals(bytes)) return false
+        val headEnd = full.indexOf("\n...")
+        if (headEnd <= 0 || words in full.substring(0, headEnd)) return false
+        val line = after.find(full.substring(0, headEnd)) ?: return false
+        val at = line.range.last + 1
+        val insert = ("\n" + lead(line) + words).let { if (full.startsWith("\r", at)) it.replace("\n", "\r\n") else it }
+        val pending = File(targetDir, "$dict.dict.yaml.installing")
+        try {
+            // 先落盘再换：这份里可能有用户自己改的，断电时不能只剩一个空文件。
+            pending.outputStream().use { stream ->
+                stream.write((full.substring(0, at) + insert + full.substring(at)).toByteArray(Charsets.UTF_8))
+                stream.fd.sync()
+            }
+            java.nio.file.Files.move(pending.toPath(), dictFile.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        } catch (e: IOException) {
+            FileLogger.w(TAG, "Cannot add the common words to $dict: ${e.message}")
+            return false
+        } finally { pending.delete() }
+        return true
     }
 
     /** assets 文件与本地文件内容逐块比对（流式，避免大词典整读进内存）。 */

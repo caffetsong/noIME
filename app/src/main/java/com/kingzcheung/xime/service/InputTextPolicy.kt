@@ -21,6 +21,14 @@ internal fun continuesAssociationChain(candidates: List<com.kingzcheung.xime.ass
 internal fun endsWithWholeWord(committed: String): Boolean =
     committed.takeLastWhile { it in '一'..'鿿' }.length >= 2
 
+/**
+ * 屏幕键盘打着中文时打一个数字：先上屏高亮的候选再接数字（true），还是把打的字母原样上屏再接数字（false）。
+ * [numberRow]：数字行点的（11-21 误触数字行不该吐出字母：pinyinzimu → 拼音字母1，di 点 2 → 第2）。
+ * [lettersKept]：这个布局字母键上的角标、长按数字接在打的字母后面（[com.kingzcheung.xime.settings.LayoutFeature.CORNER_DIGIT_AFTER_LETTERS]，
+ * 12-19 群友 h2o、bo1bo2、s1s）；合并键、九键打进引擎的是键码，原样上屏出不来用户按的字母，照旧先上屏候选。
+ */
+internal fun screenDigitCommitsCandidate(numberRow: Boolean, lettersKept: Boolean): Boolean = numberRow || !lettersKept
+
 internal fun isLiteralPunctuation(key: String): Boolean = key.length == 1 && when (key[0].category) {
     CharCategory.CONNECTOR_PUNCTUATION, CharCategory.DASH_PUNCTUATION,
     CharCategory.START_PUNCTUATION, CharCategory.END_PUNCTUATION,

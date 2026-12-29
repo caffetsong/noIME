@@ -72,7 +72,25 @@ internal class CtcHotwordSearch(words: List<Pair<IntArray, Float>>) {
     }
 
     /** 返回最佳 token 序列（不含空白）。[beam] 束宽，[prune] 候选 ln P 下限，[blankSkip] 空白概率高于它的帧只延空白。 */
-    fun search(frames: List<Frame>, blankId: Int = 0, beam: Int = 8, prune: Float = -12f, blankSkip: Double = 0.999): IntArray {
+    fun search(frames: List<Frame>, blankId: Int = 0, beam: Int = 8, prune: Float = -12f, blankSkip: Double = 0.999): IntArray =
+        scored(frames, blankId, beam, prune, blankSkip).ids
+
+    /** [ids] 最佳 token 序列；[acoustic] 它不算词表加分的 ln P（声音本身有多像）。 */
+    class Scored(val ids: IntArray, val acoustic: Double)
+
+    /**
+     * 词表只在听不清的地方改结果：不加词的 [plain] 听到的另一种写法，可能性比加词结果高出 e^[gate] 以上，就用不加词的。
+     * 2026-12-07 Windows 在他本人 224 段上定、218 段上核（与 Windows CtcHotwordSearch.SearchGated 相同）：
+     * 相对不加词改对 / 改错 +2/−0、+4/−1，不把关是 +3/−4、+8/−4。
+     */
+    fun searchGated(frames: List<Frame>, plain: CtcHotwordSearch, gate: Float, blankId: Int = 0): IntArray {
+        val favoured = scored(frames, blankId)
+        if (isEmpty) return favoured.ids
+        val heard = plain.scored(frames, blankId)
+        return if (!heard.ids.contentEquals(favoured.ids) && heard.acoustic - favoured.acoustic > gate) heard.ids else favoured.ids
+    }
+
+    fun scored(frames: List<Frame>, blankId: Int = 0, beam: Int = 8, prune: Float = -12f, blankSkip: Double = 0.999): Scored {
         val lb = ln(blankSkip)
         var beams = LinkedHashMap<List<Int>, Beam>().apply { put(emptyList(), Beam(0.0, NEG, root, 0f)) }
         for (f in frames) {
@@ -105,8 +123,9 @@ internal class CtcHotwordSearch(words: List<Pair<IntArray, Float>>) {
                 next.entries.sortedByDescending { it.value.total() + it.value.bonus }.take(beam).forEach { put(it.key, it.value) }
             }
         }
-        val best = beams.entries.maxByOrNull { it.value.total() + it.value.bonus + finish(it.value.node ?: root) } ?: return IntArray(0)
-        return best.key.toIntArray()
+        val best = beams.entries.maxByOrNull { it.value.total() + it.value.bonus + finish(it.value.node ?: root) }
+            ?: return Scored(IntArray(0), NEG)
+        return Scored(best.key.toIntArray(), best.value.total())
     }
 
     companion object {

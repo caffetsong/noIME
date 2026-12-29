@@ -71,4 +71,20 @@ class SecondPassGateTest {
         assertEquals(emptyList<Region>(), diffRegions(listOf("a"), listOf("a")))
         assertEquals(listOf(Region(0, 0, 0, 1)), diffRegions(emptyList(), listOf("a")))
     }
+
+    @Test fun `first-pass English words are protected against BPE collapse truncation and homophones`() {
+        val dictGate = SecondPassGate(
+            model = null,
+            enWords = setOf("codex", "gemini", "claude", "tony", "normal", "senior", "to", "support", "percent", "per", "wifi", "why"),
+        )
+        assertEquals("或再用codex。", dictGate.merge("我在用 codex", "或再用codeex。"))
+        assertEquals("codex", dictGate.merge("codex", "Cex"))
+        assertEquals("比如说Gemini Claude。", dictGate.merge("比如说 Gemini Claude", "比如说Germanymanclo。"))
+        assertEquals("呃，senior to support我去去。", dictGate.merge("呃 senior to support 我去去", "呃，snitosup我去去。"))
+        assertEquals("他的名字叫tony。", dictGate.merge("他的名字叫 tony", "他的名字叫托尼。"))
+        assertEquals("就吃的方面还算是normal。", dictGate.merge("就吃的方面还算是 normal", "就吃的方面还算是nmal。"))
+        assertEquals("百分之九十九 percent。", dictGate.merge("百分之九十九 percent", "99%per。"))
+        assertEquals("打开 WiFi。", dictGate.merge("打开 why fi", "打开 WiFi。"))
+        assertEquals("然后 McGrady 他本身", dictGate.merge("然后 greedy 他本身", "然后 McGrady 他本身"))
+    }
 }

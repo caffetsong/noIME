@@ -135,6 +135,10 @@ interface ClipboardDao {
     @Query("SELECT COUNT(*) FROM clipboard_entries WHERE isPinned = 0 AND grouped = 0 AND isQuickSend = 0")
     suspend fun countUnpinned(): Int
 
+    /** 「清空这一类」（12-13）要逐条看文字归哪类：没固定、没分组的全部历史，没读进面板的页也在内。 */
+    @Query("SELECT id, text FROM clipboard_entries WHERE isPinned = 0 AND grouped = 0 AND isQuickSend = 0")
+    suspend fun unpinnedTexts(): List<SearchKeySource>
+
     @Query("DELETE FROM clipboard_entries WHERE isPinned = 0 AND grouped = 0 AND isQuickSend = 0 AND id IN (SELECT id FROM clipboard_entries WHERE isPinned = 0 AND grouped = 0 AND isQuickSend = 0 ORDER BY timestamp ASC LIMIT :limit)")
     suspend fun trimUnpinned(limit: Int)
 

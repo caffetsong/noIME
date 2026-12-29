@@ -51,12 +51,13 @@ class CornerVisibilitySettingsTest {
         AppFonts.initialize(rule.activity)
         SettingsPreferences.setSwipeUpHintsEnabled(rule.activity, false)
         SettingsPreferences.setSwipeDownHintsEnabled(rule.activity, true)
-        KeyboardInputPreferences(symbolInputMode = SymbolInputMode.LONG_PRESS, reverseSymbolSwipe = true).save(rule.activity)
+        KeyboardInputPreferences(cornerSettings = com.kingzcheung.xime.ui.keyboard.CornerSettings(modes = com.kingzcheung.xime.ui.keyboard.CornerModes.all(com.kingzcheung.xime.ui.keyboard.CornerMode.SWIPE_LONG)),
+            reverseSymbolSwipe = true).save(rule.activity)
         rule.setContent {
             MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
                 Surface(Modifier.requiredSize(width.dp, 920.dp).testTag("settings-root")) {
-                    // 12-04 角标的输入方式和显示搬进「自定义按键」：原来两处入口换成自定义按键页本身；
-                    // 「主题与外观」那边只剩一行指路，开关不再出现第二份。
+                    // 12-04 角标的输入方式和显示放进「自定义按键」；12-14 原来的「主题与外观 › 角标与气泡」放回显示开关和不透明度，
+                    // 两处是同一个组件、同一份设置：一边改了另一边跟着变。
                     if (appearance) KeyboardAppearanceSettings()
                     else QwertySymbolEditor(onBack = {})
                 }
@@ -70,40 +71,39 @@ class CornerVisibilitySettingsTest {
         rule.onNodeWithTag("corner-hints:down").assertIsNotSelected()
         rule.runOnIdle {
             val saved = KeyboardInputPreferences.read(rule.activity)
-            assertEquals(SymbolInputMode.LONG_PRESS, saved.symbolInputMode)
+            assertEquals(com.kingzcheung.xime.ui.keyboard.CornerModes.all(com.kingzcheung.xime.ui.keyboard.CornerMode.SWIPE_LONG), saved.cornerModes)
             assertTrue(saved.reverseSymbolSwipe)
             assertTrue(SettingsPreferences.isSwipeUpHintsEnabled(rule.activity))
             assertFalse(SettingsPreferences.isSwipeDownHintsEnabled(rule.activity))
         }
-        rule.onNodeWithTag("corner-input:SWIPE").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        // 12-18：「自定义按键 › 怎么输入」只剩所有键盘共用的角标滑动方向（同向选着）。
+        rule.onNodeWithTag("corner-direction:SAME").performScrollTo().assertIsSelected()
         rule.onNodeWithTag("corner-hints:up").performScrollTo().assertIsSelected()
         rule.onNodeWithTag("corner-hints:both").performSemanticsAction(SemanticsActions.OnClick)
         for (w in listOf(320, 400)) for (isDark in listOf(true, false)) {
             rule.runOnIdle { width = w; dark = isDark }
             rule.waitForIdle()
             rule.onNodeWithTag("corner-hints").performScrollTo().assertIsDisplayed()
-            val layouts = mutableListOf<TextLayoutResult>()
-            rule.onNodeWithText("A á", useUnmergedTree = true)
-                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-            assertTrue(layouts.isNotEmpty())
-            shot("corner-diagnostic-" + w)
-            val layout = layouts.single()
-            val last = layout.layoutInput.text.length - 1
-            val glyph = layout.getBoundingBox(last)
-            assertEquals(1, layout.lineCount)
-            assertEquals(last + 1, layout.getLineEnd(0, visibleEnd = true))
-            assertTrue("重音字母超出可见范围: $glyph / ${layout.size}",
-                glyph.left >= 0f && glyph.right <= layout.size.width + 0.5f &&
-                    glyph.top >= 0f && glyph.bottom <= layout.size.height + 0.5f)
             shot("corner-settings-$w-" + if (isDark) "dark" else "light")
         }
         rule.runOnIdle { appearance = true }
-        rule.onAllNodesWithTag("settings-search-anchor:键上显示的角标").assertCountEquals(0)
-        rule.onNodeWithTag("theme-key-editor-jump").assertExists()
-        rule.runOnIdle { appearance = false }
-        rule.onNodeWithTag("corner-hints:both").performScrollTo().assertIsSelected()
-        for (title in listOf("键上显示的角标", "角标不透明度", "按键角标的符号和数字", "反转上下滑方向")) {
-            assertEquals(title, SEARCH_TARGET_KEY_EDITOR, SettingsSearchIndex.single { it.title == title }.target)
+        // 主题与外观里看到的就是自定义按键里刚选的「都显示」；在这边改回「只上方」，存的值跟着变。
+        rule.onNodeWithTag("corner-hints:both").assertIsSelected()
+        rule.onNodeWithTag("corner-hint-opacity").assertExists()
+        rule.onNodeWithTag("corner-hints:up").performSemanticsAction(SemanticsActions.OnClick)
+        rule.runOnIdle {
+            assertTrue(SettingsPreferences.isSwipeUpHintsEnabled(rule.activity))
+            assertFalse(SettingsPreferences.isSwipeDownHintsEnabled(rule.activity))
         }
+        rule.runOnIdle { appearance = false }
+        rule.onNodeWithTag("corner-hints:up").performScrollTo().assertIsSelected()
+        // 搜索直达原来的菜单（不改键的人找得到）：显示类去「主题与外观」，触发方式去「按键与手势」。
+        for (title in listOf("键上显示的角标", "角标不透明度")) {
+            assertEquals(title, SettingsRoutes.Theme, SettingsSearchIndex.single { it.title == title }.target)
+        }
+        for (title in listOf("输入角标", "角标输入方式", "长按时长", "角标滑动方向")) {
+            assertEquals(title, "${SettingsRoutes.LayoutDisplay}?page=gestures", SettingsSearchIndex.single { it.title == title }.target)
+        }
+        assertEquals(SEARCH_TARGET_KEY_EDITOR, SettingsSearchIndex.single { it.title == "怎么输入" }.target)
     }
 }

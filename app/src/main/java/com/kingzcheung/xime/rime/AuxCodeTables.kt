@@ -47,7 +47,7 @@ internal class AuxCodeTables(
      * 直接辅助按实际键值查表。自建 ty 点按 t 包含两种读法，左滑精确 t 用内部 T，右滑 y 仍是 y。
      * 14 键原本就用大写表示合并键，小写全是精确字母。标头告诉引擎大写能不能直接来自输入串。
      */
-    fun autoTable(groups: List<String> = emptyList(), fourteen: Boolean = false): String {
+    fun autoTable(groups: List<String> = emptyList(), fourteen: Boolean = false, fullPinyin: Boolean = false): String {
         if (shapes.isEmpty()) return ""
         val keys = ('a'..'z').associateWith { letter ->
             val pair = groups.firstOrNull { it.length == 2 && letter in it }
@@ -73,7 +73,8 @@ internal class AuxCodeTables(
             }
         }
         return buildString {
-            if (fourteen) append("#14\n")
+            // #qp：全拼直接辅助，引擎只认「完整拼音 + 两码形码」（ScriptTranslator::WithFullPinyinAutoAux）。
+            if (fullPinyin) append("#qp\n") else if (fourteen) append("#14\n")
             for ((code, chars) in byCode) append(code).append('\t').append(chars).append('\n')
         }
     }
@@ -104,10 +105,14 @@ internal class AuxCodeTables(
 
         // 直接辅助只用形码，小鹤表约 58 KB。别让首个字等待笔画、声调等大表。
         fun directTable(open: (String) -> java.io.InputStream, shapeSchema: String,
-                        groups: List<String>, fourteen: Boolean): ByteArray {
+                        groups: List<String>, fourteen: Boolean, fullPinyin: Boolean = false): ByteArray {
             val shapes = readShapes(open, shapeSchema) { it.codePointCount(0, it.length) == 1 }
-            return AuxCodeTables(emptyMap(), emptyMap(), shapes).autoTable(groups, fourteen).toByteArray()
+            return AuxCodeTables(emptyMap(), emptyMap(), shapes).autoTable(groups, fourteen, fullPinyin).toByteArray()
         }
+
+        /** 读取单个形码表做候选注释提示（仅收单字，与 [directTable] 共用解析）。 */
+        fun loadShapeDict(open: (String) -> java.io.InputStream, shapeSchema: String): Map<String, List<String>> =
+            readShapes(open, shapeSchema) { it.codePointCount(0, it.length) == 1 }
 
         private fun readShapes(open: (String) -> java.io.InputStream, schema: String,
                                accept: (String) -> Boolean): Map<String, List<String>> {

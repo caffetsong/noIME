@@ -152,8 +152,71 @@ class EnglishWordMemoryTest {
         val contacts = setOf("McAdams")
         assertTrue(EnglishWordMemory.endsWithWord("约了 McAdams，", contacts::contains))
         assertTrue(EnglishWordMemory.endsWithWord("McAdams ", contacts::contains))
+        assertTrue(EnglishWordMemory.endsWithWord("McAdams. ", contacts::contains, delimiterLength = 2))
+        assertTrue(EnglishWordMemory.endsWithWord("McAdams", contacts::contains, delimiterLength = 0))
         assertTrue(EnglishWordMemory.endsWithWord("McAdams12", contacts::contains))
         assertFalse(EnglishWordMemory.endsWithWord("iPhone，", contacts::contains))
         assertFalse(EnglishWordMemory.endsWithWord("，", contacts::contains))
+    }
+
+    @Test
+    fun multiCharAutoSpacedPunctuationAndIdleEnterAlsoRememberShapedWords() {
+        val dir = tempDir.root
+        assertTrue(EnglishWordMemory.isTypedDelimiter(" "))
+        assertTrue(EnglishWordMemory.isTypedDelimiter(". "))
+        assertTrue(EnglishWordMemory.isTypedDelimiter(", "))
+        assertTrue(EnglishWordMemory.isTypedDelimiter("... "))
+        assertFalse(EnglishWordMemory.isTypedDelimiter("a"))
+        assertFalse(EnglishWordMemory.isTypedDelimiter("hello"))
+        // 自动补空格的标点（长度 2）和句末回车（长度 0）都能记住混合大小写和带数字的词。
+        EnglishWordMemory.rememberTyped(dir, "use CyIME. ", delimiterLength = 2)
+        EnglishWordMemory.rememberTyped(dir, "try GPT4, ", delimiterLength = 2)
+        EnglishWordMemory.rememberTyped(dir, "on iPhone", delimiterLength = 0)
+        // 普通词和句首大写在回车前仍不误记。
+        EnglishWordMemory.rememberTyped(dir, "Hello", delimiterLength = 0)
+        EnglishWordMemory.rememberTyped(dir, "world. ", delimiterLength = 2)
+        assertEquals(listOf("CyIME", "GPT4", "iPhone"), words(dir))
+    }
+
+    @Test
+    fun suggestionsRecallRememberedWordsWithTypedCaseRulesAndLiveInvalidation() {
+        val dir = tempDir.root
+        EnglishWordMemory.remember(dir, "kfc")
+        EnglishWordMemory.remember(dir, "Obsidian")
+        EnglishWordMemory.remember(dir, "Abc123")
+        EnglishWordMemory.remember(dir, "CyIME")
+
+        // 2 个字母起前缀补全，精确拼写走 exact；句首大写或手动 Shift+C 打 Cyi / Cyime 仍能召回 CyIME。
+        assertEquals(EnglishWordMemory.Suggestions(null, listOf("CyIME")), EnglishWordMemory.suggestions(dir, "cy"))
+        assertEquals(EnglishWordMemory.Suggestions(null, listOf("CyIME")), EnglishWordMemory.suggestions(dir, "cyi"))
+        assertEquals(EnglishWordMemory.Suggestions(null, listOf("CyIME")), EnglishWordMemory.suggestions(dir, "Cyi"))
+        assertEquals(EnglishWordMemory.Suggestions(null, listOf("CyIME")), EnglishWordMemory.suggestions(dir, "CyI"))
+        assertEquals(EnglishWordMemory.Suggestions("CyIME", emptyList()), EnglishWordMemory.suggestions(dir, "cyime"))
+        assertEquals(EnglishWordMemory.Suggestions("CyIME", emptyList()), EnglishWordMemory.suggestions(dir, "Cyime"))
+        assertEquals(EnglishWordMemory.Suggestions(null, listOf("Abc123")), EnglishWordMemory.suggestions(dir, "abc1"))
+
+        // 显式敲出的大写位必须也是大写：KFC 不召回小写 kfc，OBS 不召回 Obsidian。
+        assertTrue(EnglishWordMemory.suggestions(dir, "KFC").isEmpty)
+        assertTrue(EnglishWordMemory.suggestions(dir, "OBS").isEmpty)
+        assertEquals(EnglishWordMemory.Suggestions(null, listOf("Obsidian")), EnglishWordMemory.suggestions(dir, "Obs"))
+
+        // 忘掉后立刻生效，不再返回缓存里的旧词。
+        assertTrue(EnglishWordMemory.forget(dir, "CyIME"))
+        assertTrue(EnglishWordMemory.suggestions(dir, "cyi").isEmpty)
+        assertTrue(EnglishWordMemory.suggestions(dir, "cyime").isEmpty)
+    }
+
+    @Test
+    fun onlyWordsTypedOnThisKeyboardAreRemembered() {
+        val dir = tempDir.root
+        EnglishWordMemory.rememberTyped(dir, "码 xKfQz ", typed = " ")
+        EnglishWordMemory.rememberTyped(dir, "xKfQz", delimiterLength = 0, typed = "z")
+        EnglishWordMemory.rememberTyped(dir, "Token12", typed = "2")
+        // 打过的更长的词结尾碰巧一样，也不算。
+        EnglishWordMemory.rememberTyped(dir, "码 KfQz ", typed = "xKfQz ")
+        assertFalse(File(dir, EnglishWordMemory.FILE_NAME).exists())
+        EnglishWordMemory.rememberTyped(dir, "装 CyIME ", typed = "CyIME ")
+        EnglishWordMemory.rememberTyped(dir, "GPT4", typed = "用GPT4")
+        assertEquals(listOf("CyIME", "GPT4"), words(dir))
     }
 }

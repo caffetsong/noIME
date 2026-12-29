@@ -32,6 +32,9 @@ class PluginUpdateReloadTest {
     }
 
     @After fun cleanup() = runBlocking {
+        // PluginManager 是单例，只在第一个测试初始化，开关记在那次的 Application 里；别的测试关掉的开关要拨回来，
+        // 不然下一个测试启动不了插件（#1036 的测试关了开关，排在覆盖安装测试前面）。
+        PluginManager.setPluginEnabled(id, true)
         PluginManager.unloadPlugin(id)
         PluginManager.installerManager.uninstallPlugin(id)
         Unit
@@ -71,6 +74,22 @@ class PluginUpdateReloadTest {
         assertTrue(ImportManager.import(app, Uri.fromFile(xipk("1.0.0", "old"))) is ImportManager.ImportResult.Plugin)
         SettingsPreferences.setPluginEnabled(app, id, false)
         assertTrue(ImportManager.import(app, Uri.fromFile(xipk("1.1.0", "new"))) is ImportManager.ImportResult.Plugin)
+        assertEquals(null, PluginManager.getPluginInstance(id))
+        assertEquals(false, SettingsPreferences.isPluginEnabled(app, id))
+    }
+
+    /** #1036：别的应用分享进来的插件装好先关着，不加载；正在运行的同名旧版也停掉。 */
+    @Test fun pluginSharedFromOtherAppStartsDisabled() = runBlocking {
+        val r = ImportManager.import(app, Uri.fromFile(xipk("1.0.0", "old")), fromOtherApp = true)
+        assertTrue(r is ImportManager.ImportResult.Plugin && r.startedDisabled)
+        assertEquals(false, SettingsPreferences.isPluginEnabled(app, id))
+        PluginManager.loadEnabledPlugins()
+        assertEquals(null, PluginManager.getPluginInstance(id))
+
+        // 已经开着在跑的，被分享进来的包覆盖：停掉，等用户再打开。
+        SettingsPreferences.setPluginEnabled(app, id, true)
+        assertTrue(PluginManager.launchPlugin(id))
+        assertTrue(ImportManager.import(app, Uri.fromFile(xipk("1.1.0", "new")), fromOtherApp = true) is ImportManager.ImportResult.Plugin)
         assertEquals(null, PluginManager.getPluginInstance(id))
         assertEquals(false, SettingsPreferences.isPluginEnabled(app, id))
     }

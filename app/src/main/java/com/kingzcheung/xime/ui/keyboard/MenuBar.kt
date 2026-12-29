@@ -168,11 +168,13 @@ fun MenuItemButton(
         else -> frostedKeyColor(bgColor, textColor, glass)
     }
     val content = if (on) (if (textColor.luminance() > .5f) Color.Black else Color.White) else textColor
+    val voiceReady = !on && item.toolbarItem?.id == com.kingzcheung.xime.keyboard.ToolbarButton.VOICE.id && voiceModelReady()
     Box(modifier.onGloballyPositioned { inlineEditor?.registerMenuSize(it.boundsInRoot()) }
         .then(if (item.toolbarItem != null && !item.hidden) Modifier.inlineQuickActionTarget(item.id) else Modifier)
         .combinedClickable(enabled = inlineEditor?.active != true, onLongClick = item.onLongClick) { item.action() }
         .semantics {
-            item.currentState?.let { stateDescription = it }
+            val state = item.currentState ?: if (voiceReady) VOICE_READY_DESCRIPTION else null
+            state?.let { stateDescription = it }
             item.selected?.let { selected = it }
         }) {
     Box(Modifier.fillMaxSize()
@@ -191,11 +193,9 @@ fun MenuItemButton(
     ) {
         if (item.toolbarItem != null) {
             val tint = content.copy(alpha = if (on) 1f else 0.7f)
-            // 语音放在菜单里时同工具栏：离线模型已在内存就稍微变绿 / 绿色主题加小圆点（用户 12-07）。
-            val readyMark = if (!on && item.toolbarItem.id == com.kingzcheung.xime.keyboard.ToolbarButton.VOICE.id &&
-                voiceModelReady()) voiceReadyMark(tint, null) else null
-            ToolbarButtonIcon(item = item.toolbarItem, tint = readyMark?.iconTint ?: tint,
-                modifier = Modifier.size(26.dp).voiceReadyDot(readyMark?.dot), active = on)
+            // 语音放在菜单里时同工具栏：离线模型已在内存就换成同轮廓实心麦克风，保持主题色（用户 12-18）。
+            ToolbarButtonIcon(item = item.toolbarItem, tint = tint,
+                modifier = Modifier.size(26.dp), active = on, voiceReady = voiceReady)
         } else if (item.textIcon != null) {
             Text(
                 text = item.textIcon,

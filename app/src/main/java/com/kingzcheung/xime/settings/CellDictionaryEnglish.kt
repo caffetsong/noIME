@@ -7,14 +7,22 @@ package com.kingzcheung.xime.settings
  * 26 keys like melt_eng, 14 keys like k14_english, nine keys like t9_english.
  */
 object CellDictionaryEnglish {
-    enum class Kind(val dictionary: String, val translator: String, val options: String) {
-        ALPHABETIC("user_cyime_cells_en26", "table_translator",
+    /**
+     * [dictionary] is the table of the English-words schemes (cyime_english): imported English words only.
+     * [chineseDictionary] is the one Chinese schemes of that keyboard load: English words only when
+     * 「分类词库英文候选」 is on, plus the mixed Latin-Han words of imported userdb files (U盘). Two files,
+     * because one file shared by both kinds of scheme was written twice with different words, and whichever
+     * scheme came last won. Both start with `user_cyime_cells_en`, which candidate_policy.cc reads as
+     * "imported English" on nine keys.
+     */
+    enum class Kind(val dictionary: String, val chineseDictionary: String, val translator: String, val options: String) {
+        ALPHABETIC("user_cyime_cells_en26", "user_cyime_cells_enzh26", "table_translator",
             "enable_sentence: false, enable_user_dict: false, initial_quality: 1.1, comment_format: [\"xform/.*//\"]"),
-        MERGED("user_cyime_cells_en14", "t9_english_translator",
+        MERGED("user_cyime_cells_en14", "user_cyime_cells_enzh14", "t9_english_translator",
             "enable_completion: false, enable_sentence: false, enable_user_dict: false, initial_quality: -1, " +
                 "comment_format: [], completion_limit: 3, completion_keys: \"QETUOADGJZCBlm\""),
         // Nine keys: quality above ordinary Chinese words; cyime_candidate_policy keeps it off the first place.
-        T9("user_cyime_cells_en9", "t9_english_translator",
+        T9("user_cyime_cells_en9", "user_cyime_cells_enzh9", "t9_english_translator",
             "enable_completion: false, enable_sentence: false, enable_user_dict: false, initial_quality: 1.0, " +
                 "comment_format: [], digit_suffixes: false, completion_limit: 3"),
     }
@@ -43,17 +51,28 @@ object CellDictionaryEnglish {
         }
     }
 
-    fun dictionary(kind: Kind, words: Collection<String>): String = buildString {
-        append("# English words of imported dictionaries; managed by NoIME\n---\nname: ${kind.dictionary}\n")
+    /** The table a scheme loads: [Kind.chineseDictionary] for Chinese schemes, [Kind.dictionary] for English-words ones. */
+    fun tableName(kind: Kind, chinese: Boolean): String = if (chinese) kind.chineseDictionary else kind.dictionary
+
+    fun dictionary(
+        kind: Kind,
+        words: Collection<String>,
+        mixed: Collection<DictEntry> = emptyList(),
+        chinese: Boolean = false,
+    ): String = buildString {
+        append("# English words of imported dictionaries; managed by NoIME\n---\nname: ${tableName(kind, chinese)}\n")
         append("version: \"1\"\nsort: by_weight\n...\n")
         words.distinct().forEach { word -> code(kind, word)?.let { append(word).append('\t').append(it).append("\t100\n") } }
+        mixed.distinctBy { it.word to it.code }.forEach { entry ->
+            code(kind, entry.code)?.let { append(entry.word).append('\t').append(it).append('\t').append(entry.weight).append('\n') }
+        }
     }
 
     /** Compilation-only schema, like cyime_k14_english: Rime builds a table's prism through a schema. */
-    fun schema(kind: Kind): String = """
+    fun schema(kind: Kind, chinese: Boolean = false): String = """
         |# Internal compilation dependency of imported English words; not an input mode. Managed by CyIME.
         |schema:
-        |  schema_id: ${kind.dictionary}
+        |  schema_id: ${tableName(kind, chinese)}
         |  name: 导入词库英文依赖
         |  version: "1"
         |engine:
@@ -64,7 +83,7 @@ object CellDictionaryEnglish {
         |  alphabet: "${if (kind == Kind.MERGED) "QETUOADGJZCBlm" else "zyxwvutsrqponmlkjihgfedcba9876543210"}"
         |  algebra: []
         |translator:
-        |  dictionary: ${kind.dictionary}
+        |  dictionary: ${tableName(kind, chinese)}
         |  enable_completion: false
         |  enable_sentence: false
         |""".trimMargin()
@@ -75,7 +94,7 @@ object CellDictionaryEnglish {
      * so a list another patch already appends to with `/+` (CyIME's own custom-phrase translator does) gets
      * this table through `/@next` instead.
      */
-    fun patchLines(kind: Kind, taken: (String) -> Boolean = { false }): List<String>? {
+    fun patchLines(kind: Kind, chinese: Boolean = false, taken: (String) -> Boolean = { false }): List<String>? {
         fun append(list: String, item: String) = when {
             !taken("$list/+") -> "\"$list/+\": [\"$item\"]"
             !taken("$list/@next") -> "\"$list/@next\": \"$item\""
@@ -84,15 +103,15 @@ object CellDictionaryEnglish {
         }
         val translator = "${kind.translator}@$NAMESPACE"
         val lines = listOf(
-            append("schema/dependencies", kind.dictionary),
+            append("schema/dependencies", tableName(kind, chinese)),
             // Rime elects among translations pairwise in list order, so on nine keys the table must sit before
             // the bundled English (t9_english, last); appended after it, its words came only after every Chinese one.
             if (kind == Kind.T9) "\"engine/translators/@before last\": \"$translator\"".takeUnless { taken("engine/translators/@before last") }
             else append("engine/translators", translator),
-            "$NAMESPACE: {dictionary: ${kind.dictionary}, ${kind.options}}".takeUnless { taken(NAMESPACE) },
+            "$NAMESPACE: {dictionary: ${tableName(kind, chinese)}, ${kind.options}}".takeUnless { taken(NAMESPACE) },
         )
         return if (null in lines) null else lines.filterNotNull()
     }
 
-    fun isDependency(schemaId: String): Boolean = Kind.entries.any { it.dictionary == schemaId }
+    fun isDependency(schemaId: String): Boolean = Kind.entries.any { it.dictionary == schemaId || it.chineseDictionary == schemaId }
 }

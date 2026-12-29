@@ -1,11 +1,14 @@
 package com.kingzcheung.xime.settings
 
 import android.content.Context
+import android.content.SharedPreferences
+import android.content.res.AssetManager
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.mockito.kotlin.any
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
 import java.io.File
@@ -76,5 +79,59 @@ class CuratedRimeSchemesTest {
         assertTrue(SchemaManager.installFromMarketToRime(context, "wubi86", staged))
         assertEquals(source.keys, staged.listFiles()!!.map { it.name }.toSet())
         source.forEach { (name, content) -> assertEquals(content, File(staged, name).readText()) }
+    }
+
+    @Test fun `market install replaces unmodified builtin Wubi files and preserves personal edits`() = runBlocking {
+        val files = temporary.newFolder("files-builtin")
+        val cache = temporary.newFolder("cache-builtin")
+        val rime = File(files, "rime").apply { mkdirs() }
+        val editor = mock<SharedPreferences.Editor>()
+        org.mockito.Mockito.`when`(editor.putStringSet(any(), any())).thenReturn(editor)
+        org.mockito.Mockito.`when`(editor.putString(any(), any())).thenReturn(editor)
+        org.mockito.Mockito.`when`(editor.putInt(any(), any())).thenReturn(editor)
+        org.mockito.Mockito.`when`(editor.putBoolean(any(), any())).thenReturn(editor)
+        val prefs = mock<SharedPreferences> {
+            on { edit() } doReturn editor
+            on { getStringSet(any(), any()) } doReturn emptySet()
+        }
+        val assets = mock<AssetManager>()
+        val context = mock<Context> {
+            on { filesDir } doReturn files
+            on { cacheDir } doReturn cache
+            on { getAssets() } doReturn assets
+            on { getSharedPreferences(any(), any()) } doReturn prefs
+        }
+        val scheme = CuratedRimeSchemes.merge(emptyList()).first { it.id == "wubi86" }
+
+        // 1) 未修改的内置五笔 86 方案文件：市场获取可直接备份替换，卸载后恢复内置文件。
+        val builtinSchema = "schema:\n  schema_id: wubi86\n  name: 内置五笔86\ntranslator:\n  dictionary: wubi86\n"
+        val builtinDict = "---\nname: wubi86\nversion: '4.4'\n...\n工\ta\n"
+        File(rime, "wubi86.schema.yaml").writeText(builtinSchema)
+        File(rime, "wubi86.dict.yaml").writeText(builtinDict)
+        assertTrue(SchemaManifestManager.createManifest(
+            context, SchemaManifestManager.BUILTIN_PACKAGE_ID, "系统内置方案",
+            fromMarket = false, extractedFiles = listOf("wubi86.schema.yaml", "wubi86.dict.yaml"),
+        ))
+
+        val market = SchemaManager.getMarketDir(context, "wubi86").apply { mkdirs() }
+        val marketSchema = "schema:\n  schema_id: wubi86\n  name: 市场五笔86\ntranslator:\n  dictionary: wubi86\n"
+        val marketDict = "---\nname: wubi86\nversion: '1'\n...\n你\twqiy\n"
+        File(market, "wubi86.schema.yaml").writeText(marketSchema)
+        File(market, "wubi86.dict.yaml").writeText(marketDict)
+
+        val installed = XimeIndexSource.installFromMarket(context, scheme, switchEnabled = false)
+        assertTrue(installed.failureReason, installed.success)
+        assertEquals(marketSchema, File(rime, "wubi86.schema.yaml").readText())
+        assertEquals(marketDict, File(rime, "wubi86.dict.yaml").readText())
+
+        assertTrue(SchemaManifestManager.uninstallWithManifest(context, "wubi86").success)
+        assertEquals(builtinSchema, File(rime, "wubi86.schema.yaml").readText())
+        assertEquals(builtinDict, File(rime, "wubi86.dict.yaml").readText())
+
+        // 2) 用户手工改过的同名文件：仍照常拦截，不静默覆盖个人改动。
+        File(rime, "wubi86.schema.yaml").writeText(builtinSchema + "# user edit\n")
+        val blocked = XimeIndexSource.installFromMarket(context, scheme, switchEnabled = false)
+        assertFalse(blocked.success)
+        assertTrue(File(rime, "wubi86.schema.yaml").readText().contains("# user edit"))
     }
 }

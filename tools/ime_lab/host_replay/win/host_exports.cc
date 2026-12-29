@@ -9,5 +9,6 @@
 extern "C" __declspec(dllexport) RimeApi* cyime_host_rime_get_api() { return rime_get_api(); }
 
 extern "C" __declspec(dllexport) void cyime_host_initialize_candidate_policy(const char* user_dir) {
-  cyime::InitializeCandidatePolicy(user_dir ? std::string(user_dir) : std::string());
+  const std::string dir = user_dir ? std::string(user_dir) : std::string();
+  cyime::InitializeCandidatePolicy(dir, dir);
 }

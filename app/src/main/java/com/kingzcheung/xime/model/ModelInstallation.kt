@@ -97,6 +97,26 @@ internal fun validateDownloadedModel(directory: File, version: ModelVersion) {
     }
 }
 
+/**
+ * 手机上已有内容相同的 [file]（[directories] 里同名、大小和 sha256 都一致）时放进 [target]，不用再下载；
+ * 换整句模型的重排时，190 MB 的词组模型是同一个文件。优先硬链接，不行再复制。没有可用的返回 false。
+ */
+internal fun reuseModelFile(file: ModelFile, directories: List<File>, target: File): Boolean {
+    if (file.sha256.isBlank() || file.sizeBytes <= 0) return false
+    val existing = directories.map { modelDownloadFile(it, file.name) }.firstOrNull { candidate ->
+        candidate.isFile && candidate.length() == file.sizeBytes &&
+            runCatching { verifyModelDigest(candidate, file.sha256) }.isSuccess
+    } ?: return false
+    target.parentFile?.mkdirs()
+    target.delete()
+    return try {
+        java.nio.file.Files.createLink(target.toPath(), existing.toPath())
+        true
+    } catch (_: Exception) {
+        runCatching { existing.copyTo(target, overwrite = true) }.onFailure { target.delete() }.isSuccess
+    }
+}
+
 /** 完整下载并校验后才替换，网络失败不会覆盖用户正在使用的市场模型。 */
 internal fun installDownloadedModel(staging: File, destination: File) {
     destination.parentFile?.mkdirs()

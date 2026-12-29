@@ -33,13 +33,46 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kingzcheung.xime.settings.*
+import com.kingzcheung.xime.ui.keyboard.effectiveCornerMode
+import com.kingzcheung.xime.ui.keyboard.forSlideKeyboard
 import com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.rememberSwipeHintsEnabled
+import com.kingzcheung.xime.ui.keyboard.viewedAs
 import com.kingzcheung.xime.ui.keyboard.SideSymbolTarget
 import com.kingzcheung.xime.ui.keyboard.SymbolInputMode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** 「自定义按键」页要显示的一整套，见 [readSymbolEditor]。 */
+private class SymbolEditorData(
+    val layouts: List<CustomKeyboardLayout>, val layoutGone: Boolean = false,
+    val swipes: Map<String, String> = emptyMap(), val values: Map<String, String> = emptyMap(),
+    val overrides: Map<String, String> = emptyMap(), val follows: Map<String, Boolean> = emptyMap(),
+    val versions: Map<String, Map<String, String>> = emptyMap(), val boardKeys: List<String> = emptyList(),
+)
+
+/** 读配置文件和已保存的改动，在后台线程调用。符号按键盘实际生效的读，包括自己写的 YAML。 */
+private fun readSymbolEditor(context: android.content.Context, english: Boolean, merged: String?, variant: CornerVariant): SymbolEditorData {
+    KeysConfigHelper.loadConfig(context)
+    val layouts = runCatching { CustomKeyboardLayouts.load(context).filter(CustomLayoutSymbols::editable) }.getOrDefault(emptyList())
+    val custom = layouts.firstOrNull { it.id == merged }
+    if (merged != null && merged != FOURTEEN && custom == null) return SymbolEditorData(layouts, layoutGone = true)
+    return SymbolEditorData(layouts,
+        swipes = if (merged == null) LetterSwipeBindings.load(context, english) else LetterSwipeBindings.loadMerged(context, merged),
+        values = if (merged == FOURTEEN) KeysConfigHelper.fourteenSymbolEditorValues(context)
+            else if (custom != null) KeysConfigHelper.customLayoutSymbolEditorValues(context, custom)
+            else KeysConfigHelper.qwertySymbolEditorValues(context, english, variant),
+        overrides = if (merged == FOURTEEN) FourteenKeySymbols.load(context)
+            else if (custom != null) CustomLayoutSymbols.load(context, custom)
+            else QwertySwipeSymbols.load(context, english, variant),
+        follows = if (merged == null) QwertySwipeSymbols.loadFollows(context, english, variant) else emptyMap(),
+        versions = QwertySwipeSymbols.versions(context, english),
+        boardKeys = if (merged == FOURTEEN) FourteenKeySymbols.keys
+            else custom?.let(CustomLayoutSymbols::keys) ?: QwertySwipeSymbols.keys.map(Char::toString))
+}
 
 /**
  * 「按键符号」：每页只有一个和键盘上一样的预览，点哪个键／哪一格就弹小框改它，改完即生效，没有保存按钮。
@@ -55,16 +88,28 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
     val context = LocalContext.current
     val inputSettings = rememberKeyboardInputPreferences()
     val reverseSwipe = inputSettings.reverseSymbolSwipe
-    // 和「按键与手势」、点键面板一样叫「上滑／下滑」（11-01 定的，不再混用「上拉／下拉」）。
-    val topGesture = if (inputSettings.symbolInputMode == SymbolInputMode.LONG_PRESS) "长按"
-        else if (reverseSwipe) "上滑" else "下滑"
-    val bottomGesture = if (reverseSwipe) "下滑" else "上滑"
     val scope = rememberCoroutineScope()
     var english by rememberSaveable { mutableStateOf(false) }
     // 合并键布局按键编辑：内置 14 键（FourteenKeySymbols）或某个自建双字母布局（CustomLayoutSymbols，存布局 id）；
     // null 是 26 键。不为 null 时 english 一定是 false。
     var merged by rememberSaveable { mutableStateOf<String?>(null) }
     val fourteen = merged == FOURTEEN
+    val activeKeyboard = when {
+        merged != null -> com.kingzcheung.xime.ui.keyboard.SlideKeyboard.MERGED
+        english -> com.kingzcheung.xime.ui.keyboard.SlideKeyboard.OTHER_LETTERS
+        else -> com.kingzcheung.xime.ui.keyboard.SlideKeyboard.CHINESE_LETTERS
+    }
+    val activeSettings = if (english && merged == null) {
+        inputSettings.viewedAs(activeKeyboard, com.kingzcheung.xime.ui.keyboard.englishGestureLayoutKey())
+    } else inputSettings
+    val activeCornerMode = activeSettings.effectiveCornerMode(activeKeyboard)
+    val activeForBoard = activeSettings.forSlideKeyboard(activeKeyboard)
+    // 和「按键与手势」、点键面板一样叫「上滑／下滑」（11-01 定的，不再混用「上拉／下拉」）。
+    val topGesture = if (activeCornerMode == com.kingzcheung.xime.ui.keyboard.CornerMode.LONG_ONLY ||
+        activeCornerMode == com.kingzcheung.xime.ui.keyboard.CornerMode.SWIPE_LONG) "长按"
+        else if (reverseSwipe) "上滑" else "下滑"
+    val bottomGesture = if (activeCornerMode == com.kingzcheung.xime.ui.keyboard.CornerMode.LONG_ONLY) "长按"
+        else if (reverseSwipe) "下滑" else "上滑"
     var customLayouts by remember { mutableStateOf<List<CustomKeyboardLayout>>(emptyList()) }
     val customLayout = customLayouts.firstOrNull { it.id == merged }
     // 26 键现在编辑的是哪一套：跟着本页上面三个开关（数字行、上方角标、下方角标）走，和键盘上实际用的是同一套。
@@ -99,32 +144,27 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
     fun back() { if (!busy) onBack() }
     BackHandler { back() }
     LaunchedEffect(english, merged, variant, reload) {
-        swipes = if (merged == null) LetterSwipeBindings.load(context, english) else emptyMap()
         loaded = false
-        val layouts = withContext(Dispatchers.IO) {
-            KeysConfigHelper.loadConfig(context)
-            runCatching { CustomKeyboardLayouts.load(context).filter(CustomLayoutSymbols::editable) }.getOrDefault(emptyList())
+        // 一次读完再一起更新：原来分三段在后台和界面之间来回切，页面要多刷新两次，中途还有「换了键盘、符号还是上一套」的样子。
+        // 读取失败时页面会一直灰着，而且没有任何提示（#1190 的测试就停在这里）：写明原因，再读一次。
+        suspend fun read() = withContext(Dispatchers.IO) { readSymbolEditor(context, english, merged, variant) }
+        val read = try { read() } catch (e: Exception) {
+            android.util.Log.w("SymbolEditor", "读取失败，再读一次：$variant", e)
+            currentCoroutineContext().ensureActive()   // 换了页或换了一套：新的读取会接手
+            read()
         }
-        customLayouts = layouts
-        val custom = layouts.firstOrNull { it.id == merged }
+        customLayouts = read.layouts
         // 正在改的自建布局已经删掉或拆回单字母：回到中文26键。
-        if (merged != null && merged != FOURTEEN && custom == null) { merged = null; return@LaunchedEffect }
-        // Read the same effective gestures used by the keyboard, including existing YAML overrides.
-        values = withContext(Dispatchers.IO) {
-            if (merged == FOURTEEN) KeysConfigHelper.fourteenSymbolEditorValues(context)
-            else if (custom != null) KeysConfigHelper.customLayoutSymbolEditorValues(context, custom)
-            else KeysConfigHelper.qwertySymbolEditorValues(context, english, variant)
-        }
-        originalOverrides = if (merged == FOURTEEN) FourteenKeySymbols.load(context)
-            else if (custom != null) CustomLayoutSymbols.load(context, custom)
-            else QwertySwipeSymbols.load(context, english, variant)
-        followOverrides = if (merged == null) QwertySwipeSymbols.loadFollows(context, english, variant) else emptyMap()
-        val boardKeys = if (merged == FOURTEEN) FourteenKeySymbols.keys
-            else custom?.let(CustomLayoutSymbols::keys) ?: QwertySwipeSymbols.keys.map(Char::toString)
-        if (editing !in boardKeys) editing = null
-        versions = withContext(Dispatchers.IO) { QwertySwipeSymbols.versions(context, english) }
-        originalValues = values
+        if (read.layoutGone) { merged = null; return@LaunchedEffect }
+        swipes = read.swipes
+        values = read.values
+        originalValues = read.values
+        originalOverrides = read.overrides
+        followOverrides = read.follows
+        versions = read.versions
+        if (editing !in read.boardKeys) editing = null
         loaded = true
+        android.util.Log.i("SymbolEditor", "读完：$variant")
     }
     fun changeTab(nextEnglish: Boolean, nextSide: String?, nextMerged: String? = null) {
         if (nextEnglish == english && nextSide == sideTarget && nextMerged == merged) return
@@ -142,9 +182,13 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
         values = next; swipes = nextSwipes; followOverrides = nextFollows
         scope.launch {
             runCatching { withContext(Dispatchers.IO) {
-                if (board) FourteenKeySymbols.save(context, snapshot)
-                else if (custom != null) CustomLayoutSymbols.save(context, custom, snapshot)
-                else QwertySwipeSymbols.save(context, en, snapshot, nextSwipes, kind, nextFollows)
+                if (board) {
+                    LetterSwipeBindings.saveMerged(context, FOURTEEN, nextSwipes, FourteenKeySymbols.keys)
+                    FourteenKeySymbols.save(context, snapshot)
+                } else if (custom != null) {
+                    LetterSwipeBindings.saveMerged(context, custom.id, nextSwipes, CustomLayoutSymbols.keys(custom))
+                    CustomLayoutSymbols.save(context, custom, snapshot)
+                } else QwertySwipeSymbols.save(context, en, snapshot, nextSwipes, kind, nextFollows)
             } }
                 .onSuccess { originalOverrides = snapshot; originalValues = next; message = done }
                 .onFailure { message = "保存失败：${it.message}" }
@@ -165,9 +209,13 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
         }
         scope.launch {
             runCatching { withContext(Dispatchers.IO) {
-                if (board) FourteenKeySymbols.save(context, preset)
-                else if (custom != null) CustomLayoutSymbols.save(context, custom, preset)
-                else QwertySwipeSymbols.save(context, en, preset, emptyMap(), kind, emptyMap())
+                if (board) {
+                    LetterSwipeBindings.saveMerged(context, FOURTEEN, emptyMap())
+                    FourteenKeySymbols.save(context, preset)
+                } else if (custom != null) {
+                    LetterSwipeBindings.saveMerged(context, custom.id, emptyMap())
+                    CustomLayoutSymbols.save(context, custom, preset)
+                } else QwertySwipeSymbols.save(context, en, preset, emptyMap(), kind, emptyMap())
             } }
                 .onSuccess { message = "已恢复默认"; reload++ }
                 .onFailure { message = "保存失败：${it.message}" }
@@ -210,7 +258,7 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
                 if (versionsAvailable) {
                     DropdownMenuItem(text = { Text("保存符号预设") }, enabled = loaded,
                         onClick = { menu = false; savingVersion = true })
-                    DropdownMenuItem(text = { Text("载入符号预设") }, enabled = loaded && versions.isNotEmpty(),
+                    DropdownMenuItem(text = { Text("载入符号预设") }, enabled = loaded,
                         onClick = { menu = false; choosingVersion = true })
                 }
             }
@@ -238,15 +286,21 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
                 text = { Text(sideSymbolPageLabel(target)) }, modifier = Modifier.testTag("symbol-target:${target.key}"))
         }
     }
-    if (side != null) SideSymbolEditor(side, onResetReady = { sideReset = it })
+    if (side != null) {
+        SideSymbolEditor(side, onResetReady = { sideReset = it })
+        if (side == SideSymbolTarget.T9) {
+            Spacer(Modifier.height(4.dp))
+            InputExperienceSettings(setOf(InputExperiencePart.SYMBOLS), "怎么输入")
+        }
+    }
     else {
         // 图上方几句话说清哪个角怎么输入、怎么改（12-04 用户：要直观看到哪个键干什么、怎么改）。一句一行，英文界面整句能翻。
         Column(Modifier.testTag("symbol-editor-legend"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             @Composable fun line(text: String) = Text(text, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             line("右上角的符号${topGesture}输入，左下角的${bottomGesture}输入。点一个键改它。")
+            line("强调色的是设成了动作，比如撤销、复制、展开候选。")
             if (merged == null) {
-                line("强调色的是设成了动作，比如撤销、复制。")
                 line("浅色角标在键盘上隐藏，仍可输入对应符号。")
                 if (!english) line("带下划线的跟随全角半角。")
             }
@@ -268,6 +322,7 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
             follows = follows,
             variant = variant,
             cornerHintOpacity = inputSettings.cornerHintOpacity,
+            cornerHintScale = inputSettings.cornerHintScale,
             editing = editing,
             clickable = loaded && !busy,
             onSelectKey = { key -> editing = key; message = "" },
@@ -296,14 +351,17 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
     }
     editing?.takeIf { side == null && loaded }?.let { key ->
         KeySymbolDialog(key, tabName, values["up.$key"].orEmpty(), values["down.$key"].orEmpty(),
-            swipes.takeIf { merged == null },
+            swipes,
+            allowHorizontalFree = merged == null,
             // 滑行开着时字母键的滑动给了滑行，键自己的滑动动作不起作用（见 detectExclusiveKeyGestures 的 reserveDragForGlide）。
-            glideOwnsSwipes = (if (english) inputSettings.glideTyping else inputSettings.chineseGlideTyping) &&
-                inputSettings.cursorGesture != com.kingzcheung.xime.ui.keyboard.CursorGestureMode.KEYBOARD,
-            // 长按输入时上方符号靠长按，滑动动作占的是空着的那个方向，不挡符号。
+            glideOwnsSwipes = merged == null && (activeForBoard.glideTyping || activeForBoard.chineseGlideTyping) &&
+                activeForBoard.cursorGesture != com.kingzcheung.xime.ui.keyboard.CursorGestureMode.KEYBOARD,
+            // 长按输入时角标靠长按，滑动动作占的是空着的那个方向，不挡符号。
             upperSlot = LetterSwipeBindings.upperDirection(reverseSwipe)
-                .takeUnless { inputSettings.symbolInputMode == SymbolInputMode.LONG_PRESS },
-            lowerSlot = LetterSwipeBindings.lowerDirection(reverseSwipe),
+                .takeUnless { activeCornerMode == com.kingzcheung.xime.ui.keyboard.CornerMode.SWIPE_LONG ||
+                    activeCornerMode == com.kingzcheung.xime.ui.keyboard.CornerMode.LONG_ONLY },
+            lowerSlot = LetterSwipeBindings.lowerDirection(reverseSwipe)
+                .takeUnless { activeCornerMode == com.kingzcheung.xime.ui.keyboard.CornerMode.LONG_ONLY },
             upShown = variant.showsUp, downShown = variant.showsDown,
             followUp = ("up.$key" in follows).takeIf { merged == null && !english },
             followDown = ("down.$key" in follows).takeIf { merged == null && !english },
@@ -377,19 +435,35 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
     }
     if (choosingVersion) AlertDialog(onDismissRequest = { choosingVersion = false }, title = { Text("载入符号预设") },
         text = {
-            Column {
-                versions.keys.forEach { name ->
-                    Row(Modifier.fillMaxWidth().testTag("symbol-version:$name"), verticalAlignment = Alignment.CenterVertically) {
-                        Text(name, Modifier.weight(1f).clickable {
+            val builtins = remember(english, variant) { QwertySwipeSymbols.builtinPresets(english, variant) }
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("内置预设", style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
+                builtins.forEach { preset ->
+                    Row(Modifier.fillMaxWidth().testTag("symbol-builtin-preset:${preset.name}"),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(preset.name, Modifier.weight(1f).clickable {
                             choosingVersion = false
-                            persist(versions.getValue(name), swipes, "已载入「$name」")
+                            persist(preset.values, swipes, "已载入「${preset.name}」", preset.follows)
                         }.padding(vertical = 12.dp), style = MaterialTheme.typography.bodyLarge)
-                        IconButton(onClick = {
-                            runCatching { QwertySwipeSymbols.deleteVersion(context, name, english) }
-                                .onSuccess { versions = QwertySwipeSymbols.versions(context, english)
-                                    if (versions.isEmpty()) choosingVersion = false }
-                                .onFailure { message = "删除失败：${it.message}" }
-                        }) { Icon(Icons.Default.Delete, "删除「$name」") }
+                    }
+                }
+                if (versions.isNotEmpty()) {
+                    HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                    Text("我的预设", style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
+                    versions.keys.forEach { name ->
+                        Row(Modifier.fillMaxWidth().testTag("symbol-version:$name"), verticalAlignment = Alignment.CenterVertically) {
+                            Text(name, Modifier.weight(1f).clickable {
+                                choosingVersion = false
+                                persist(versions.getValue(name), swipes, "已载入「$name」")
+                            }.padding(vertical = 12.dp), style = MaterialTheme.typography.bodyLarge)
+                            IconButton(onClick = {
+                                runCatching { QwertySwipeSymbols.deleteVersion(context, name, english) }
+                                    .onSuccess { versions = QwertySwipeSymbols.versions(context, english) }
+                                    .onFailure { message = "删除失败：${it.message}" }
+                            }) { Icon(Icons.Default.Delete, "删除「$name」") }
+                        }
                     }
                 }
             }
@@ -430,6 +504,7 @@ internal fun LetterSymbolBoardPreview(
     follows: Set<String>,
     variant: CornerVariant,
     cornerHintOpacity: Float,
+    cornerHintScale: Float = 1f,
     editing: String?,
     clickable: Boolean,
     onSelectKey: (String) -> Unit,
@@ -466,15 +541,14 @@ internal fun LetterSymbolBoardPreview(
                 if (padWeight > 0f) Spacer(Modifier.weight(padWeight))
                 row.forEach { key ->
                     // 设了上下滑动作的方向，预览和键盘一样写动作名（强调色）。
-                    val (boundUp, boundDown) = if (merged == null) LetterSwipeBindings.cornerLabels(swipes, key, reverseSwipe)
-                        else null to null
+                    val (boundUp, boundDown) = LetterSwipeBindings.cornerLabels(swipes, key, reverseSwipe)
                     val keyWeight = symbolBoardKeyWeight(key, custom, evenMergedKeys)
                     // 和键盘、选择卡片、点键面板同一种画法（12-04）：上方角标右上、下方角标左下，动作名强调色。
                     SettingsKeyFace(if (uppercaseKeyLabels) key.uppercase() else key,
                         boundUp ?: values["up.$key"].orEmpty(), boundDown ?: values["down.$key"].orEmpty(),
                         Modifier.weight(keyWeight).height(56.dp).testTag("symbol-editor-key:$key")
                             .clickable(enabled = clickable) { onSelectKey(key) },
-                        mainSize = 18.sp, cornerSize = 10.sp,
+                        mainSize = 18.sp, cornerSize = (10f * cornerHintScale).sp,
                         upperShown = variant.showsUp, lowerShown = variant.showsDown,
                         upperAction = boundUp != null, lowerAction = boundDown != null,
                         upperUnderline = boundUp == null && "up.$key" in follows,
@@ -497,7 +571,8 @@ internal fun LetterSymbolBoardPreview(
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 private fun KeySymbolDialog(key: String, subtitle: String, up: String, down: String,
-    swipes: Map<String, String>?, upperSlot: String?, lowerSlot: String, glideOwnsSwipes: Boolean = false,
+    swipes: Map<String, String>?, upperSlot: String?, lowerSlot: String?, glideOwnsSwipes: Boolean = false,
+    allowHorizontalFree: Boolean = true,
     upShown: Boolean = true, downShown: Boolean = true, followUp: Boolean? = null, followDown: Boolean? = null,
     onDismiss: () -> Unit, onDone: (String, String, Map<String, String>?, Boolean?, Boolean?) -> Unit) {
     var upText by rememberSaveable(key) { mutableStateOf(up) }
@@ -516,9 +591,9 @@ private fun KeySymbolDialog(key: String, subtitle: String, up: String, down: Str
         swipeDraft = if (binding.isEmpty()) current - slot else current + (slot to binding)
     }
     val directions = LetterSwipeBindings.directions
-    // 空着的方向：不输入上方、下方符号的那几下（左滑、右滑；长按输入时还有原来输入上方符号的那一滑）。
-    val freeDirections = if (swipeDraft == null) emptyList() else directions.keys.filter { it != upperSlot && it != lowerSlot }
-    val upperDirection = if (lowerSlot == "up") "down" else "up"
+    // 空着的方向：26 键含左滑、右滑；合并键左右滑用于选字母，只开放空着的竖向（如长按输入时原来输入上方符号的那一滑）。
+    val candidateDirections = if (allowHorizontalFree) directions.keys else LetterSwipeBindings.verticalDirections
+    val freeDirections = if (swipeDraft == null) emptyList() else candidateDirections.filter { it != upperSlot && it != lowerSlot }
     var open by rememberSaveable(key) { mutableStateOf("upper") }
     var leaving by remember(key) { mutableStateOf(false) }
     val askFirst by rememberUpdatedState(changed)
@@ -537,11 +612,12 @@ private fun KeySymbolDialog(key: String, subtitle: String, up: String, down: Str
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // 和键盘上同一个规矩：上方那一滑设了动作，右上角写动作名；左右滑键面上不写。
                     val draft = swipeDraft.orEmpty()
-                    val upperBound = LetterSwipeBindings.label(draft["$letter.$upperDirection"])
-                    val lowerBound = LetterSwipeBindings.label(draft["$letter.$lowerSlot"])
+                    val upperBound = upperSlot?.let { LetterSwipeBindings.label(draft["$letter.$it"]) }
+                    val lowerBound = lowerSlot?.let { LetterSwipeBindings.label(draft["$letter.$it"]) }
+                    val previewScale = rememberKeyboardInputPreferences().cornerHintScale
                     SettingsKeyFace(key.uppercase(), upperBound ?: upText, lowerBound ?: downText,
                         Modifier.size(width = 72.dp, height = 84.dp).testTag("symbol-editor-keycap"),
-                        mainSize = 26.sp, cornerSize = 13.sp, upperShown = upShown, lowerShown = downShown,
+                        mainSize = 26.sp, cornerSize = (13f * previewScale).sp, upperShown = upShown, lowerShown = downShown,
                         upperAction = upperBound != null, lowerAction = lowerBound != null)
                     Column(Modifier.padding(start = 14.dp)) {
                         Text("${key.uppercase()} 键", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -703,7 +779,8 @@ private fun SwipeTextField(binding: String, bind: (String) -> Unit) {
 }
 
 /**
- * 「自定义按键」页键盘图下面的两组（12-04 从「按键与手势」「主题与外观 › 角标与气泡」搬来，存的值不变）：
+ * 「自定义按键」页键盘图下面的两组（12-04 从「按键与手势」「主题与外观 › 角标与气泡」搬来，存的值不变；
+ * 12-14 原来两处也放回了同样的设置，同一组件同一份值）：
  * 「怎么输入」角标用什么手势输入；「键上显示」数字行、上下角标画不画、角标多淡。
  */
 @Composable
@@ -720,6 +797,8 @@ private fun KeyEditorSettingsSections(cornerSample: Triple<String, String, Strin
                 HorizontalDivider()
             }
             CornerHintVisibilitySettings()
+            HorizontalDivider()
+            CornerHintScaleSetting()
             HorizontalDivider()
             CornerHintOpacitySetting()
         }

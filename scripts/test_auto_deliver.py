@@ -130,6 +130,8 @@ class FakeRunner(m.Runner):
         self.fail_build = False; self.fail_install = False; self.fail_publish_once = False
         self.bad_package = False; self.modify_during_build = False; self.remote_commit = None
         self.network_failure = False; self.submodule_status = None
+        self.p0_gate = 'passed'  # 假构建顺带写 P0 门禁回执：'passed' / 'failed' / None（没跑）
+        self.latency_gate = 'passed'  # 同上，按键延迟回执
     def run(self, args, **kw):
         args = [str(a) for a in args]; self.calls.append(args)
         if args[0] == 'git':
@@ -206,6 +208,17 @@ class FakeDelivery(m.Delivery):
             m.write_json(self.receipt_path(edition), dict(version=self.version, versionCode=self.code,
                 buildType='release', bundledModels=edition=='full',sourceCommit=self.commit,
                 layoutGate='not-run',files=[dict(path=str(apk),sha256=m.digest(apk))]))
+            if self.r.p0_gate:
+                gate = self.root/'app/build/reports/p0-gate'/f'{self.commit}.json'
+                receipt = m.read_json(gate) if gate.is_file() else dict(gateVersion=2, commit=self.commit, steps={}, apks={})
+                receipt['passed'] = self.r.p0_gate == 'passed'
+                receipt['steps']['smoke'] = dict(status=self.r.p0_gate)
+                receipt['apks'][m.digest(apk)] = dict(path=apk.name, smoke=self.r.p0_gate)
+                m.write_json(gate, receipt)
+                if self.r.latency_gate:
+                    latency = self.root/'app/build/reports/latency-gate'/f'{self.commit}.json'
+                    m.write_json(latency, dict(commit=self.commit, passed=self.r.latency_gate == 'passed',
+                        failures=['14键 全部键: 中位 37.0 ms > 上限 33'], apkSha256=m.digest(apk)))
             if self.r.modify_during_build:
                 (self.root/'app/src/main/example.kt').write_text('changed concurrently')
         else: raise AssertionError(name)
@@ -309,6 +322,35 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(len(self.runner.releases[0]['assets']),1)
         create = next(x for x in self.runner.calls if x[:3]==['gh','release','create'])
         self.assertIn('--draft',create)
+    def test_publish_refused_without_p0_gate(self):
+        self.runner.p0_gate = None
+        with self.assertRaisesRegex(m.DeliveryError, 'P0 门禁'):
+            self.execute(publish=True)
+        self.assertEqual(self.runner.publish_count, 0)
+        self.assertFalse(any(x[:3]==['gh','release','create'] for x in self.runner.calls))
+    def test_publish_refused_when_p0_gate_failed(self):
+        self.runner.p0_gate = 'failed'
+        with self.assertRaisesRegex(m.DeliveryError, 'P0 门禁没过'):
+            self.execute(publish=True)
+        self.assertEqual(self.runner.publish_count, 0)
+    def test_publish_refused_without_or_with_failed_latency_receipt(self):
+        self.runner.latency_gate = None
+        with self.assertRaisesRegex(m.DeliveryError, '延迟没测过'):
+            self.execute(publish=True)
+        self.runner.latency_gate = 'failed'
+        self.runner.build_count = 0
+        with self.assertRaisesRegex(m.DeliveryError, '延迟'):
+            self.execute(publish=True)
+        self.assertEqual(self.runner.publish_count, 0)
+    def test_publish_refused_when_this_apk_was_not_smoke_tested(self):
+        self.execute(build_only=True)
+        gate = self.root/'app/build/reports/p0-gate'
+        receipt_file = next(gate.glob('*.json'))
+        receipt = m.read_json(receipt_file); receipt['apks'] = {'0'*64: dict(path='other.apk', smoke='passed')}
+        m.write_json(receipt_file, receipt)
+        with self.assertRaisesRegex(m.DeliveryError, '没在测试设备上冒烟过'):
+            self.execute(publish=True)
+        self.assertEqual(self.runner.publish_count, 0)
     def test_full_install_selects_full_receipt(self):
         self.execute(full=True)
         a=self.job().load_artifact('full');self.assertEqual(self.runner.installed,a['sha256'])

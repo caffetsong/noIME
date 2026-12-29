@@ -16,7 +16,8 @@ activation: multi
 entry: main.lua
 
 # 翻译栏（display: live）从这一版宿主起才有
-minHostVersion: 1.15.59
+# 共用的 AI 接口模块 require("cyime_ai") 从这一版宿主起才有
+minHostVersion: 1.16.12
 
 toolbarButtons:
   - id: com.kingzcheung.xime.plugin.translate:open

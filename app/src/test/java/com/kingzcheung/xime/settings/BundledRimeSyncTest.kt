@@ -119,6 +119,48 @@ class BundledRimeSyncTest {
         assertEquals("mine", backups.walkTopDown().single { it.isFile }.readText())
     }
 
+    @Test fun userEditSurvivesRedeployAndUpgradesThatDoNotChangeThatFile() {
+        val target = folder.newFolder("rime"); val backups = folder.newFolder("backup")
+        val one = manifest("one", "a.schema.yaml")
+        BundledRimeSync.install(target, backups, one) { "one".byteInputStream() }
+        File(target, "a.schema.yaml").writeText("my longer edit")
+        // 重新部署：不还原，也不重新核对大文件。
+        assertFalse(BundledRimeSync.install(target, backups, one) { error("Must not reopen assets") })
+        assertEquals("my longer edit", File(target, "a.schema.yaml").readText())
+        // 新版本只改了别的文件：用户这份照样留着。
+        assertTrue(BundledRimeSync.install(target, backups, one + manifest("two", "b.dict.yaml")) {
+            if (it.endsWith("b.dict.yaml")) "two".byteInputStream() else error("a.schema.yaml unchanged in bundle")
+        })
+        assertEquals("my longer edit", File(target, "a.schema.yaml").readText())
+        assertFalse(BundledRimeSync.install(target, backups, one + manifest("two", "b.dict.yaml")) { error("Must not reopen assets") })
+        // 新版本改了这份文件：换新版，用户那份备份。
+        assertTrue(BundledRimeSync.install(target, backups, manifest("three", "a.schema.yaml")) { "three".byteInputStream() })
+        assertEquals("three", File(target, "a.schema.yaml").readText())
+        assertEquals("my longer edit", backups.walkTopDown().single { it.isFile }.readText())
+    }
+
+    @Test fun deletingAnEditedFileRestoresTheOriginal() {
+        val target = folder.newFolder("rime"); val backups = folder.newFolder("backup")
+        val one = manifest("one", "a.schema.yaml")
+        BundledRimeSync.install(target, backups, one) { "one".byteInputStream() }
+        File(target, "a.schema.yaml").writeText("broken edit")
+        File(target, "a.schema.yaml").delete()
+        assertTrue(BundledRimeSync.install(target, backups, one) { "one".byteInputStream() })
+        assertEquals("one", File(target, "a.schema.yaml").readText())
+    }
+
+    @Test fun bundledFilesAndTheirPatchFiles() {
+        val list = manifest("one", "a.schema.yaml") + manifest("two", "lua/x.lua")
+        assertTrue(BundledRimeSync.isBundled(list, "a.schema.yaml"))
+        assertTrue(BundledRimeSync.isBundled(list, "lua/x.lua"))
+        assertFalse(BundledRimeSync.isBundled(list, "a.custom.yaml"))
+        assertEquals("a.custom.yaml", BundledRimeSync.customFileFor("a.schema.yaml"))
+        assertEquals("default.custom.yaml", BundledRimeSync.customFileFor("default.yaml"))
+        assertNull(BundledRimeSync.customFileFor("rime_ice.dict.yaml"))
+        assertNull(BundledRimeSync.customFileFor("lua/x.lua"))
+        assertNull(BundledRimeSync.customFileFor("a.custom.yaml"))
+    }
+
     @Test fun onlyNewestUpgradeBackupIsKept() {
         val backups = folder.newFolder("backup")
         val older = File(backups, "a".repeat(64)).apply { mkdirs(); File(this, "x.yaml").writeText("old"); setLastModified(1_000_000L) }

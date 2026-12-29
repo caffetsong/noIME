@@ -221,4 +221,21 @@ class AppUpdateCatalogTest {
         assertEquals(listOf("1.15.102", "1.15.101"), latest.notes.map { it.version })
         assertEquals("1.15.102", AppUpdateCatalog.latest(manifest, false, listOf("arm64-v8a"))!!.version)
     }
+
+    /** A81：先查的魔搭给的是旧版（同步晚了）时要再查 GitHub，取版本大的。 */
+    @Test
+    fun staleFirstSourceFallsThroughToTheOther() {
+        val stale = AppUpdateCatalog.latest("[" + release("1.16.8", asset("CyIME-1.16.8-arm64-v8a.apk")) + "]",
+            full = false, abis = listOf("arm64-v8a"))!!
+        val fresh = AppUpdateCatalog.latest("[" + release("1.16.11", asset("CyIME-1.16.11-arm64-v8a.apk")) + "]",
+            full = false, abis = listOf("arm64-v8a"))!!
+        assertTrue(AppUpdateCatalog.needsOtherSource(stale, "1.16.9"))
+        assertTrue(AppUpdateCatalog.needsOtherSource(null, "1.16.9"))
+        assertFalse(AppUpdateCatalog.needsOtherSource(fresh, "1.16.9"))
+        assertEquals("1.16.11", AppUpdateCatalog.newerOf(stale to true, fresh to false)!!.first.version)
+        assertEquals(false, AppUpdateCatalog.newerOf(stale to true, fresh to false)!!.second)
+        // 同版本留先查的那边
+        assertEquals(true, AppUpdateCatalog.newerOf(fresh to true, fresh to false)!!.second)
+        assertEquals("1.16.8", AppUpdateCatalog.newerOf(stale to true, null)!!.first.version)
+    }
 }

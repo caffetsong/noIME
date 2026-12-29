@@ -20,7 +20,13 @@ import kotlin.math.sqrt
  *
  * 坐标单位与 [GlideDecoder] 一样是键宽。
  */
-class SyllableGlide(private val keyboard: GlideKeyboard, syllables: List<String>, words: List<String> = emptyList()) {
+class SyllableGlide(
+    private val keyboard: GlideKeyboard,
+    syllables: List<String>,
+    words: List<String> = emptyList(),
+    /** 同键连按（如九键 shi=744、zhe+dui=943384）每次附加的几何代价；26 键默认 KEY_COST + REPEAT_COST，九键大键同键连按无额外位移应大幅降低。 */
+    private val repeatStepCost: Float = KEY_COST + REPEAT_COST,
+) {
     // 同一布局可以按不同顺序注册键。等距时沿固定顺序扩展，不能让 Compose 注册顺序决定回溯路径。
     private val keys: CharArray = keyboard.centers.keys.sorted().toCharArray()
     private val keyX = FloatArray(keys.size) { keyboard.centers.getValue(keys[it]).first / keyboard.keyUnit }
@@ -143,8 +149,8 @@ class SyllableGlide(private val keyboard: GlideKeyboard, syllables: List<String>
 
     internal class Result(val codes: List<String>, val timed: Boolean = false)
 
-    /** 输入单位为键宽。只有实际用上速度证据的路径才参与长句复核。 */
-    internal fun decodePath(rawX: FloatArray, rawY: FloatArray, limit: Int, ts: LongArray?): Result {
+    /** 输入单位为键格。只有实际用上速度证据的路径才参与长句复核。 */
+    internal fun decodePath(rawX: FloatArray, rawY: FloatArray, limit: Int, ts: LongArray?, relaxed: Boolean = false): Result {
         val (px, py) = resampleByStep(rawX, rawY)
         val n = px.size
         val step = if (n > 1) pathLength(px, py) / (n - 1) else 0f
@@ -152,21 +158,23 @@ class SyllableGlide(private val keyboard: GlideKeyboard, syllables: List<String>
         // 手指整笔往一个方向偏（多数人偏低一点）：先认一遍，量出各命中点离键中心平均偏了多少，把轨迹挪回去再认一遍。
         // 键少的短笔画偏移量不准，不挪。
         val offset = FloatArray(2) { Float.NaN }
-        val first = search(px, py, step, limit, offset, null)
+        val first = search(px, py, step, limit, offset, null, relaxed)
         if (offset[0].isNaN()) return Result(first)
         // 第一遍只估计几何偏移，避免把手速与笔画的整体偏差混在一起。
         val timing = ts?.let { timingEvidence(rawX, rawY, it, n) }
         if (timing == null && offset[0] == 0f && offset[1] == 0f) return Result(first)
-        val second = search(FloatArray(n) { px[it] - offset[0] }, FloatArray(n) { py[it] - offset[1] }, step, limit, null, timing)
+        val second = search(FloatArray(n) { px[it] - offset[0] }, FloatArray(n) { py[it] - offset[1] }, step, limit, null, timing, relaxed)
         return if (second.isEmpty()) Result(first) else Result(second, timing != null)
     }
 
     /** 命中至少 [OFFSET_MIN_HITS] 个键才写入平均偏移。零偏移也是有效估计。 */
-    private fun search(px: FloatArray, py: FloatArray, step: Float, limit: Int, offset: FloatArray?, timing: FloatArray?): List<String> {
+    private fun search(px: FloatArray, py: FloatArray, step: Float, limit: Int, offset: FloatArray?, timing: FloatArray?, relaxed: Boolean = false): List<String> {
         val n = px.size
+        val hitRadius = if (relaxed) RELAXED_HIT_RADIUS else HIT_RADIUS
+        val straightTol = if (relaxed) RELAXED_STRAIGHT_TOLERANCE else STRAIGHT_TOLERANCE
         // 每个轨迹点附近的键（键号）。
         val nearKeys = Array(n) { i ->
-            keys.indices.filter { k -> dist(px[i], py[i], keyX[k], keyY[k]) <= HIT_RADIUS }.toIntArray()
+            keys.indices.filter { k -> dist(px[i], py[i], keyX[k], keyY[k]) <= hitRadius }.toIntArray()
         }
         val hitCosts = Array(n) { i ->
             FloatArray(nearKeys[i].size) { at ->
@@ -179,8 +187,8 @@ class SyllableGlide(private val keyboard: GlideKeyboard, syllables: List<String>
         // 从 i 出发轨迹大致还是直线的最远位置：两命中点之间只能是一段直线，拐弯处要另起一键。
         val straightUntil = IntArray(n) { i ->
             var j = i + 1
-            while (j < n && maxDeviation(px, py, i, j) <= STRAIGHT_TOLERANCE &&
-                (j - i) * step - dist(px[i], py[i], px[j], py[j]) <= STRAIGHT_TOLERANCE) j++
+            while (j < n && maxDeviation(px, py, i, j) <= straightTol &&
+                (j - i) * step - dist(px[i], py[i], px[j], py[j]) <= straightTol) j++
             j - 1
         }
         val frontiers = Array(n) { Frontier() }
@@ -215,7 +223,7 @@ class SyllableGlide(private val keyboard: GlideKeyboard, syllables: List<String>
                 val limitCost = here.threshold(BEAM)
                 for (s in from until end) {
                     val value = here.costs[s]
-                    if (value <= limitCost) relax(i, here.nodes[s], i, nodeKey[here.nodes[s]], value + KEY_COST + REPEAT_COST)
+                    if (value <= limitCost) relax(i, here.nodes[s], i, nodeKey[here.nodes[s]], value + repeatStepCost)
                 }
                 from = end
             }
@@ -366,8 +374,9 @@ class SyllableGlide(private val keyboard: GlideKeyboard, syllables: List<String>
         /** 重采样步长（键宽）；轨迹很长时放大，点数不超过 [MAX_POINTS]。 */
         const val STEP = 0.25f
         const val MAX_POINTS = 120
-        /** 命中点离键中心最远多少（键宽）。 */
+        /** 命中点离键中心最远多少（键格）。 */
         const val HIT_RADIUS = 1.0f
+        private const val RELAXED_HIT_RADIUS = 1.6f
         const val HIT_WEIGHT = 1.5f
         const val SEGMENT_WEIGHT = 1.5f
         /** 每认一个键的代价：直线路过的键不该算进来。 */
@@ -383,8 +392,9 @@ class SyllableGlide(private val keyboard: GlideKeyboard, syllables: List<String>
          */
         const val SEGMENT_COST = 0.5f
         const val SEGMENT_PRIOR = 0.7f
-        /** 两命中点之间轨迹离弦的最大距离（键宽），超过就是拐了弯。原来 0.5，长笔画里手抖一下就断，11-28 放到 0.7。 */
+        /** 两命中点之间轨迹离弦的最大距离（键格），超过就是拐了弯。原来 0.5，长笔画里手抖一下就断，11-28 放到 0.7。 */
         const val STRAIGHT_TOLERANCE = 0.7f
+        private const val RELAXED_STRAIGHT_TOLERANCE = 1.25f
         /** 每个轨迹位置接着往后走的状态数。 */
         const val BEAM = 96
         /** 命中点至少这么多个才按平均偏移把轨迹挪回去再认一遍；最多挪这么远（键宽）。 */

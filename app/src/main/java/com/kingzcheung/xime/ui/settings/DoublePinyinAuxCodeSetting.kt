@@ -35,7 +35,7 @@ import kotlinx.coroutines.launch
  * 形码表（用户 11-15 双拼辅助码；12-01 搬到「语言与方案 › 辅助码」，全拼也能用，键名不变）：关 / 自然码辅助码 / 小鹤形码，
  * 三选一，默认关。形码不再写进方案（AuxCodeController 交给引擎筛），这里改完照旧跑一遍 [SpellingPatches.apply]，把以前写进去的清掉；
  * 改完在后台写方案补丁再重新部署（[SpellingPatches.apply]），和「双拼简拼」同一条路。
- * 打字时左下角的 Shift 键变成「辅」，和「Shift 键分词」互锁（[InputGestureLocks]）。
+ * 首次选表默认开启「双拼直接辅助」（不自动开启「大写字母输入形码」或「候选栏显示『辅』键」，避免抢占组词中 Shift 中英混输）。
  */
 @Composable
 internal fun DoublePinyinAuxCodeSetting(keyboardPrefs: KeyboardInputPreferences) {
@@ -52,15 +52,28 @@ internal fun DoublePinyinAuxCodeSetting(keyboardPrefs: KeyboardInputPreferences)
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).testTag("double-pinyin-aux-code")) {
         Text("形码表", style = MaterialTheme.typography.bodyLarge)
-        Text("选择形码表后即可用形码筛字，全拼和双拼均可用。",
+        Text("全拼与双拼通用（26 键、14 键及自建字母/合并键）；选择形码表本身不会强制显示候选栏「辅」键，请配合下方触发方式使用。",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Column(Modifier.selectableGroup()) {
             (listOf(null) + SpellingPatches.AuxCode.entries).forEach { code ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("double-pinyin-aux-code:${code?.id ?: "off"}")
                     .selectable(selected == code, enabled = true, role = Role.RadioButton) {
                         if (selected == code) return@selectable
+                        val prefs = SettingsPreferences.getPrefsPublic(context)
+                        // 首次选用形码表时默认启用双拼直接辅助与分号引导，不改动 26 键布局开关，也不自动开大写形码或弹「辅」键。
+                        if (code != null) {
+                            val editor = prefs.edit()
+                            if (!prefs.contains(com.kingzcheung.xime.service.AuxCodeController.AUTO_KEY)) {
+                                editor.putBoolean(com.kingzcheung.xime.service.AuxCodeController.AUTO_KEY, true)
+                            }
+                            if (!prefs.contains(com.kingzcheung.xime.service.AuxCodeController.SEMICOLON_KEY)) {
+                                editor.putBoolean(com.kingzcheung.xime.service.AuxCodeController.SEMICOLON_KEY, true)
+                            }
+                            editor.apply()
+                        }
                         selected = code
                         SpellingPatches.setAuxCode(context, code)
+                        com.kingzcheung.xime.rime.AuxCodeComments.prepare(context)
                         scope.launch(Dispatchers.IO) { runCatching { SpellingPatches.apply(context) } }
                     }, verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(selected = selected == code, onClick = null, enabled = true)

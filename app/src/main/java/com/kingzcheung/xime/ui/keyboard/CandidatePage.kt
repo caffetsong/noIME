@@ -108,6 +108,12 @@ data class CandidatePageState(
     val onStroke: ((Char) -> Unit)? = null,
     /** 已经点了的笔画（h s p n z），这一排右边显示出来，点它清掉。 */
     val strokeCode: String = "",
+    /** 引擎侧辅助码/笔画筛选是否生效（无匹配时同样显示空结果提示，不丢失输入）。 */
+    val auxCodeActive: Boolean = false,
+    /** 当前笔画/引导筛选模式：true = 逐字筛选，false = 末字筛选（与设置页共用同一开关）。 */
+    val strokeFilterFromFirst: Boolean = false,
+    /** 展开页笔画栏旁的「逐字 / 末字」快捷切换回调。 */
+    val onToggleStrokeFilterMode: (() -> Unit)? = null,
     val onClearStrokes: (() -> Unit)? = null,
     /** 候选栏上还有字（列表只放候选栏之后的）：列表空了不算「没有这样起笔的候选」。 */
     val barHasCandidates: Boolean = false,
@@ -331,6 +337,7 @@ private fun CandidatePageContent(
                                 CandidateRailSymbolKey(
                                     text = item,
                                     onClick = {
+                                        onHapticFeedback?.invoke()
                                         if (isPinyinRail) callbacks.onRailPinyinSelect?.invoke(index)
                                         else callbacks.onCommitText?.invoke(item)
                                     },
@@ -359,6 +366,7 @@ private fun CandidatePageContent(
                                     CandidateRailSymbolKey(
                                         text = item,
                                         onClick = {
+                                            onHapticFeedback?.invoke()
                                             if (isPinyinRail) callbacks.onRailPinyinSelect?.invoke(index)
                                             else callbacks.onCommitText?.invoke(item)
                                         },
@@ -405,9 +413,8 @@ private fun CandidatePageContent(
                 Spacer(modifier = Modifier.width(8.dp))
 
                 }
-                // ── 中间：候选行分组列表（LazyColumn 只渲染可见行），联想词在末尾
-                // 随内容一并滚动 ──
-                BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().swipeToCollapse(callbacks.onCollapse)) {
+                // ── 中间：候选行分组列表（LazyColumn 只渲染可见行，仅纵向滚动，不挂左右横滑手势）──
+                BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
                     val showComments = candidateCommentsVisible(maxWidth.value, LocalDensity.current.fontScale,
                         candidateTextSize.toFloat(), rememberCandidateCommentsAllowed())
                     val rowWidthUnits = with(LocalDensity.current) {
@@ -430,9 +437,11 @@ private fun CandidatePageContent(
                             requestMore()
                         }
                     }
+                    val hasStrokeRow = state.onStroke != null
                     Column(Modifier.fillMaxSize()) {
                     LazyColumn(
-                        modifier = Modifier.fillMaxWidth().weight(1f)
+                        modifier = Modifier.fillMaxWidth()
+                            .weight(if (hasStrokeRow && (matchKeyboard || compactRail)) 3f else 1f)
                             .onSizeChanged { viewportHeightPx = it.height }
                             .gamepadScrollRegion(listState, horizontal = false)
                             .testTag("expanded-candidates"),
@@ -440,9 +449,9 @@ private fun CandidatePageContent(
                         flingBehavior = rememberCandidateFlingBehavior(),
                         contentPadding = PaddingValues(vertical = 6.dp)
                     ) {
-                        if (candidateRows.isEmpty() && state.strokeCode.isNotEmpty() && !state.barHasCandidates) {
+                        if (candidateRows.isEmpty() && (state.strokeCode.isNotEmpty() || state.auxCodeActive) && !state.barHasCandidates) {
                             item(contentType = "strokeEmpty") {
-                                Text("没有这样起笔的候选，按退格删掉一笔",
+                                Text("没有匹配的候选，按退格可删去筛选条件",
                                     color = state.textColor.copy(alpha = 0.6f), fontSize = 13.sp,
                                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp).testTag("stroke-filter-empty"))
                             }
@@ -507,7 +516,20 @@ private fun CandidatePageContent(
                         }
                     }
                     state.onStroke?.let { onStroke ->
-                        StrokeFilterRow(state.strokeCode, onStroke, state.onClearStrokes, keyBg, state.textColor)
+                        StrokeFilterRow(
+                            onStroke = onStroke,
+                            fromFirst = state.strokeFilterFromFirst,
+                            onToggleMode = state.onToggleStrokeFilterMode,
+                            accentColor = if (state.railAccentColor != Color.Unspecified) state.railAccentColor else state.textColor,
+                            keyBg = keyBg,
+                            textColor = state.textColor,
+                            matchKeyboard = matchKeyboard,
+                            modifier = when {
+                                matchKeyboard -> Modifier.fillMaxWidth().weight(1f)
+                                compactRail -> Modifier.fillMaxWidth().weight(1f).padding(top = 4.dp, bottom = 6.dp)
+                                else -> Modifier.fillMaxWidth().height(STROKE_FILTER_ROW_HEIGHT).padding(bottom = 6.dp)
+                            },
+                        )
                     }
                     }
 
@@ -595,47 +617,89 @@ private fun CandidatePageContent(
     }
 }
 
-/** 展开页候选区下面固定的一排笔画键：点一下加一笔（不滚动，和列表的上下滑不冲突）；最右边是已点的笔画，点它全清。 */
+/** 展开页候选区底排五等分笔画键 + 紧凑「逐字 / 末字」切换键：高度与左右栏底键同占 1/4 键区，已点笔画显示在顶部拼音栏并参与退格删除。 */
 @Composable
 private fun StrokeFilterRow(
-    code: String,
     onStroke: (Char) -> Unit,
-    onClear: (() -> Unit)?,
+    fromFirst: Boolean,
+    onToggleMode: (() -> Unit)?,
+    accentColor: Color,
     keyBg: Color,
     textColor: Color,
+    matchKeyboard: Boolean,
+    modifier: Modifier = Modifier,
 ) {
-    Row(
-        Modifier.fillMaxWidth().height(STROKE_FILTER_ROW_HEIGHT).padding(top = 2.dp, bottom = 4.dp)
-            .testTag("stroke-filter-row"),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        STROKE_FILTER_KEYS.forEach { (stroke, glyph) ->
-            RailKey(onClick = { onStroke(stroke) }, keyBg = keyBg, textColor = textColor, cornerRadius = 8.dp,
-                modifier = Modifier.weight(1f).fillMaxHeight().testTag("stroke-filter:$stroke")
-                    .semantics { contentDescription = "笔画 $glyph" }) {
-                Text(glyph, color = textColor, fontSize = 16.sp, maxLines = 1)
+    val modeLabel = if (fromFirst) "逐字" else "末字"
+    val modeDescription = if (fromFirst) "逐字筛选，点按切换为末字筛选" else "末字筛选，点按切换为逐字筛选"
+    if (matchKeyboard) {
+        Row(
+            modifier.testTag("stroke-filter-row"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            STROKE_FILTER_KEYS.forEach { (stroke, glyph) ->
+                KeyButton(
+                    text = glyph,
+                    onClick = { onStroke(stroke) },
+                    backgroundColor = keyBg,
+                    textColor = textColor,
+                    modifier = Modifier.weight(1f).fillMaxHeight().testTag("stroke-filter:$stroke")
+                        .semantics { contentDescription = "笔画 $glyph" },
+                    shadowEnabled = false,
+                )
+            }
+            if (onToggleMode != null) {
+                KeyButton(
+                    text = modeLabel,
+                    onClick = onToggleMode,
+                    backgroundColor = if (fromFirst) accentColor.copy(alpha = 0.14f) else keyBg,
+                    textColor = if (fromFirst) accentColor else textColor.copy(alpha = 0.78f),
+                    fontSize = 12.sp,
+                    modifier = Modifier.weight(1.15f).fillMaxHeight().testTag("stroke-filter-mode")
+                        .semantics { contentDescription = modeDescription },
+                    shadowEnabled = false,
+                )
             }
         }
-        val shown = candidateStrokeLabel(code)
-        Box(
-            Modifier.weight(1.6f).fillMaxHeight().testTag("stroke-filter-code"),
-            contentAlignment = Alignment.Center,
+    } else {
+        Row(
+            modifier.testTag("stroke-filter-row"),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (code.isEmpty()) {
-                Text("笔画筛选", color = textColor.copy(alpha = 0.5f), fontSize = 12.sp, maxLines = 1)
-            } else {
-                RailKey(onClick = { onClear?.invoke() }, keyBg = keyBg, textColor = textColor, cornerRadius = 8.dp,
-                    enabled = onClear != null,
-                    modifier = Modifier.fillMaxHeight().semantics { contentDescription = "清除笔画 $shown" }) {
-                    Text("$shown ✕", color = textColor, fontSize = 13.sp, maxLines = 1)
+            STROKE_FILTER_KEYS.forEach { (stroke, glyph) ->
+                RailKey(
+                    onClick = { onStroke(stroke) },
+                    keyBg = keyBg,
+                    textColor = textColor,
+                    cornerRadius = 8.dp,
+                    modifier = Modifier.weight(1f).fillMaxHeight().testTag("stroke-filter:$stroke")
+                        .semantics { contentDescription = "笔画 $glyph" },
+                ) {
+                    Text(glyph, color = textColor, fontSize = 16.sp, maxLines = 1)
+                }
+            }
+            if (onToggleMode != null) {
+                RailKey(
+                    onClick = onToggleMode,
+                    keyBg = if (fromFirst) accentColor.copy(alpha = 0.16f) else keyBg,
+                    textColor = if (fromFirst) accentColor else textColor.copy(alpha = 0.78f),
+                    cornerRadius = 8.dp,
+                    modifier = Modifier.weight(1.15f).fillMaxHeight().testTag("stroke-filter-mode")
+                        .semantics { contentDescription = modeDescription },
+                ) {
+                    Text(
+                        modeLabel,
+                        color = if (fromFirst) accentColor else textColor.copy(alpha = 0.78f),
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                    )
                 }
             }
         }
     }
 }
 
-private val STROKE_FILTER_ROW_HEIGHT = 38.dp
+private val STROKE_FILTER_ROW_HEIGHT = 46.dp
 private val STROKE_FILTER_KEYS = listOf('h' to "一", 's' to "丨", 'p' to "丿", 'n' to "丶", 'z' to "乛")
 
 /**
@@ -655,7 +719,8 @@ private fun CandidatePageItem(
 ) {
     val displayComment = if (showComment) entry.comment.replace("~", "") else ""
     val annotated = remember(entry.text, displayComment, textColor, textSizeSp) {
-        buildAnnotatedString {
+        // 手机字体缺字形的字（𰻝 这类扩展区字）换内置补字字体，见 ExtHanGlyphs。
+        ExtHanGlyphs.styled(buildAnnotatedString {
             withStyle(
                 SpanStyle(
                     color = textColor,
@@ -677,16 +742,26 @@ private fun CandidatePageItem(
                     append(displayComment)
                 }
             }
-        }
+        })
     }
 
     val interactionSource = remember { MutableInteractionSource() }
     val keyDown by interactionSource.collectIsPressedAsState()
     val isPressed = LocalKeyboardInputPreferences.current.keyHighlightEnabled && keyDown
     val currentLongClick by rememberUpdatedState(onLongClick)
+    val currentClick by rememberUpdatedState(onClick)
+    val pressCapture by rememberUpdatedState(LocalCandidatePressCapture.current)
+    val currentGlobalIndex by rememberUpdatedState(entry.globalIndex)
+    // A02: 按下瞬间锁定当时的候选点击快照，防止按下至抬起之间异步重排把同一位置换成别的词后误提交新词。
+    var pressedClick by remember { androidx.compose.runtime.mutableStateOf<(() -> Unit)?>(null) }
+    val candidateSpeech = LocalCandidateSpeech.current
 
     Box(
         modifier = modifier.then(gamepadTarget(GamepadTargetKind.CANDIDATE))
+            .then(if (candidateSpeech == null) Modifier else Modifier.semantics(mergeDescendants = true) {
+                role = Role.Button
+                onClick { currentClick(); true }
+            })
             .clip(RoundedCornerShape(6.dp))
             .background(if (isPressed) textColor.copy(alpha = 0.12f) else Color.Transparent)
             // 鼠标右键 = 长按，见 secondaryClick。
@@ -694,16 +769,28 @@ private fun CandidatePageItem(
             .tolerantClick(
                 showRipple = false,
                 interactionSource = interactionSource,
-                onLongClick = onLongClick,
-                onClick = onClick
+                onPressDown = {
+                    if (currentGlobalIndex >= 0) pressCapture?.invoke(currentGlobalIndex, true)
+                    pressedClick = currentClick
+                },
+                onLongClick = onLongClick?.let { { pressedClick = null; currentLongClick?.invoke() } },
+                onClick = {
+                    val tap = pressedClick ?: currentClick
+                    pressedClick = null
+                    tap()
+                },
             )
             .padding(horizontal = 4.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
+        // 单字读屏时念「张，紧张的张」，见 CandidateSpeech；写在字自己身上，读屏才不会把字再念一遍。
+        val spoken = candidateSpeech?.invoke(entry.text)?.let { if (displayComment.isBlank()) it else "$it，$displayComment" }
         BasicText(
             text = annotated,
+            modifier = if (spoken == null) Modifier else Modifier.semantics { contentDescription = spoken },
             style = TextStyle(fontWeight = FontWeight.Normal, lineHeight = 25.sp,
                 platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)).withInputTextLocale(),
+            inlineContent = ExtHanGlyphs.inlineContent(annotated, textColor),
         )
     }
 }
@@ -919,7 +1006,6 @@ private fun CandidateRailSymbolKey(
         BoxWithConstraints(contentAlignment = Alignment.Center) {
             val meaning = if (approximate) Modifier.semantics { contentDescription = "相近读音 $text" } else Modifier
             val railWidth = maxWidth
-            val railHeight = maxHeight
             if (isSelected) {
                 Box(
                     modifier = meaning
@@ -928,12 +1014,12 @@ private fun CandidateRailSymbolKey(
                         .padding(horizontal = 3.dp, vertical = 1.dp)
                 ) {
                     FittedRailText(text, pillColor, 13.sp, FontWeight.Medium, approximate,
-                        if (isPinyin) railWidth - 12.dp else null, fitTo = fitTo, slotHeight = railHeight)
+                        if (isPinyin) railWidth - 12.dp else null, fitTo = fitTo)
                 }
             } else {
                 FittedRailText(text, if (approximate) approximateRailColor(textColor) else textColor,
                     if (isPinyin) 13.sp else 16.sp, FontWeight.Normal, approximate,
-                    if (isPinyin) railWidth - 12.dp else null, meaning, fitTo = fitTo, slotHeight = railHeight)
+                    if (isPinyin) railWidth - 12.dp else null, meaning, fitTo = fitTo)
             }
         }
     }
@@ -995,10 +1081,10 @@ private fun CandidatePagingButton(
         BoxWithConstraints(modifier.semantics(mergeDescendants = true) { if (!enabled) disabled() }) {
             val padding = scaledKeyVisualPadding()
             val capHeight = (maxHeight - padding.calculateTopPadding() - padding.calculateBottomPadding()).coerceAtLeast(0.dp)
-            val radius = minOf(14.dp * keyContentScale(maxWidth.value, capHeight.value), minOf(maxWidth, capHeight) * .3f)
             val iconSize = keyIconSizeDp(maxWidth.value, capHeight.value, 20f).dp
             RailKey(onClick, keyBg, foreground, Modifier.fillMaxSize(), enabled,
-                cornerRadius = radius, visualPadding = padding) {
+                // 和同一栏的退格、确认键同一个圆角（#831）。
+                cornerRadius = LocalKeyCornerRadius.current, visualPadding = padding) {
                 Icon(if (previous) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
                     contentDescription = if (previous) "上一页" else "下一页",
                     tint = foreground.copy(alpha = if (enabled) 1f else .3f),

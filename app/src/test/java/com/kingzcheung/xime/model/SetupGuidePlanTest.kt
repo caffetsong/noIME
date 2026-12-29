@@ -14,7 +14,8 @@ class SetupGuidePlanTest {
         SpeechModelCatalog.SENSEVOICE to 228 * mb, SpeechModelCatalog.PARAFORMER to 226 * mb, SpeechModelCatalog.XASR to 136 * mb,
         SpeechModelCatalog.ZIPFORMER to 133 * mb, SpeechModelCatalog.ZIPFORMER_JA_INT8 to 153 * mb, SpeechModelCatalog.ZIPFORMER_JA to 586 * mb,
         BuiltinModelCatalog.SPEAKER_MODEL to 27 * mb,
-        CandidateModelCatalog.NGRAM to 203 * mb, CandidateModelCatalog.NGRAM_SMALL to 105 * mb, CandidateModelCatalog.NGRAM_LITE to 17 * mb,
+        CandidateModelCatalog.NGRAM to 213 * mb, CandidateModelCatalog.NGRAM_ENHANCED to 96 * mb,
+        CandidateModelCatalog.NGRAM_SMALL to 49 * mb, CandidateModelCatalog.NGRAM_LITE to 16 * mb,
         CandidateModelCatalog.GRAMMAR to 399 * mb,
         "ochwpro" to 7 * mb,
     )
@@ -479,5 +480,37 @@ class SetupGuidePlanTest {
         assertNull(SetupGuidePlanner.plan(facts(DeviceModelTier.ENHANCED).copy(typing = TypingWay.KEEP), keep).t9Model)
         assertFalse(SetupGuidePlanner.usesPinyin(facts(DeviceModelTier.ENHANCED).copy(typing = TypingWay.KEEP), keep))
         assertTrue(SetupGuidePlanner.usesPinyin(facts(DeviceModelTier.ENHANCED), keep))
+    }
+
+    // 12-14 他：轻量版必定装上整句模型。不管用什么打法、布局都留一档，推荐配置不把它列进「可以删掉」。
+    @Test fun liteEditionAlwaysKeepsOneSentenceModelTier() {
+        val ways = listOf(TypingWay.WUBI, TypingWay.KEEP, TypingWay.FULL_PINYIN, TypingWay.DOUBLE_PINYIN)
+        for (typing in ways) for (t9 in listOf(false, true)) for (saver in listOf(false, true)) {
+            val answers = SetupAnswers(VoiceUse.SOMETIMES, t9 = t9, caption = false, typing = typing, memorySaver = saver)
+            val fresh = facts(DeviceModelTier.ENHANCED).copy(sentenceModelRequired = true, typing = TypingWay.KEEP)
+            val plan = SetupGuidePlanner.plan(fresh, answers)
+            assertTrue("$typing t9=$t9 saver=$saver", plan.keepIds().any { it in CandidateModelCatalog.NGRAM_TIERS })
+            for (tier in CandidateModelCatalog.NGRAM_TIERS) {
+                val has = SetupGuidePlanner.plan(facts(DeviceModelTier.ENHANCED, installed = setOf(tier))
+                    .copy(sentenceModelRequired = true, typing = TypingWay.KEEP), answers)
+                assertTrue("$tier $typing t9=$t9 saver=$saver", has.keepIds().any { it in CandidateModelCatalog.NGRAM_TIERS })
+            }
+        }
+        // 用五笔的也问下哪一档（不再因为不用拼音就不要）。
+        assertTrue(SetupGuidePlanner.asksSentenceModel(facts(DeviceModelTier.ENHANCED).copy(sentenceModelRequired = true),
+            SetupAnswers(VoiceUse.SOMETIMES, t9 = false, caption = false, typing = TypingWay.WUBI)))
+    }
+
+    // 移动数据下小模型现在就下（不等 Wi-Fi），提示里要照实说；其余照旧等 Wi-Fi。
+    @Test fun meteredNoteSaysTheSmallModelDownloadsNow() {
+        val metered = facts(DeviceModelTier.ENHANCED, metered = true).copy(sentenceModelRequired = true)
+        val answers = SetupAnswers(VoiceUse.SOMETIMES, t9 = true, caption = false)
+        val plan = SetupGuidePlanner.plan(metered, answers)
+        assertTrue(plan.notes.toString(), plan.notes.any { "整句小模型现在就下载（16 MB）" in it && "连接 Wi-Fi 后自动下载" in it })
+        val full = SetupGuidePlanner.plan(metered, answers.copy(sentenceModel = CandidateModelCatalog.NGRAM))
+        assertTrue(full.notes.toString(), full.notes.any { "整句小模型现在就下载" in it && "会替换小模型" in it })
+        // 完整版或已经有一档时照旧。
+        assertTrue(SetupGuidePlanner.plan(facts(DeviceModelTier.ENHANCED, metered = true), answers).notes
+            .any { it.startsWith("当前使用移动数据。连接 Wi-Fi 后将自动下载") })
     }
 }

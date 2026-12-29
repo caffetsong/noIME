@@ -26,8 +26,9 @@ internal object PortableBackupIO {
         return PortableBackup.decode(text)
     }
 
-    data class Export(val bytes: ByteArray, val skipped: Int) {
-        fun message(success: String) = success + if (skipped == 0) "" else "，跳过 $skipped 条不兼容的短语"
+    data class Export(val bytes: ByteArray, val skipped: Int, val skippedPicks: Int = 0) {
+        fun message(success: String) = success + (if (skipped == 0) "" else "，跳过 $skipped 条不兼容的短语") +
+            if (skippedPicks == 0) "" else "，跳过 $skippedPicks 条读不出的选词记录"
     }
 
     suspend fun build(context: Context, includePersonal: Boolean): Export {
@@ -65,10 +66,10 @@ internal object PortableBackupIO {
                 }
             }
         }
-        val learning = if (includePersonal) AssociationManager.learningData(context) else null
-        val databases = if (includePersonal) PortableUserDb.export(context) else emptyList()
-        val document = PortableBackup.encode(typing, phrases, learning, cells, databases, PortablePreferences.export(context))
-        return Export(document.toByteArray(), skipped)
+        val learning = if (includePersonal) AssociationManager.learningData(context).boundedForStorage() else null
+        val picks = if (includePersonal) PortableUserDb.export(context) else null
+        val document = PortableBackup.encode(typing, phrases, learning, cells, picks?.records.orEmpty(), PortablePreferences.export(context))
+        return Export(document.toByteArray(), skipped, picks?.skipped ?: 0)
     }
 
     suspend fun export(context: Context, uri: Uri, includePersonal: Boolean): String {

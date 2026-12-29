@@ -22,10 +22,29 @@ internal class DeletionRecovery {
         const val REPEAT_GAP_MS = 800L
         const val VISIBLE_MS = 2500L
         const val HOMOPHONE_LIMIT = 12
+        const val CONTEXT_WINDOW = 25
 
         fun eligible(deleted: String, remaining: String): Boolean =
             remaining.isNotBlank() && deleted.codePointCount(0, deleted.length) == 1 &&
                 Character.UnicodeScript.of(deleted.codePointAt(0)) == Character.UnicodeScript.HAN
+
+        /**
+         * 同一输入框因退格删字重设文字而触发 onStartInput(restarting=true)（如 QQ 部分输入框每改一次字就重启连接）时，
+         * 只要重启后仍是非秘密框、折叠选区且光标前文字仍等于刚删完的 [committedBeforeDelete]，就保留刚弹出的同音字。
+         */
+        fun keepAcrossSameFieldRestart(
+            sameField: Boolean,
+            secretOrTerminal: Boolean,
+            selStart: Int,
+            selEnd: Int,
+            previousRecovery: List<String>,
+            committedBeforeDelete: String,
+            liveTextBeforeCursor: String?,
+            maxContextLength: Int = CONTEXT_WINDOW,
+        ): Boolean = sameField && !secretOrTerminal && selStart == selEnd &&
+            previousRecovery.isNotEmpty() && committedBeforeDelete.isNotBlank() &&
+            !liveTextBeforeCursor.isNullOrEmpty() &&
+            liveTextBeforeCursor.takeLast(maxContextLength) == committedBeforeDelete.takeLast(maxContextLength)
     }
 }
 

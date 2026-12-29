@@ -28,15 +28,22 @@ class ClipboardRelayTest {
     /** 内存里的 WebDAV 文件夹（按设备存文件，ETag 是内容摘要）。 */
     private class MemoryStore : RelayStore {
         val files = LinkedHashMap<String, ByteArray>()
+        val blobs = LinkedHashMap<String, ByteArray>()
+        val ops = ArrayList<String>()
         var gets = 0
         var puts = 0
         var folders = 0
         override suspend fun ensureFolder() { folders++ }
-        override suspend fun put(deviceId: String, file: ByteArray) { files[deviceId] = file; puts++ }
+        override suspend fun put(deviceId: String, file: ByteArray) { ops += "put:$deviceId"; files[deviceId] = file; puts++ }
         override suspend fun list() = files.map { (device, data) ->
             RelayEntry(device, MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }.take(12), data.size.toLong())
         }
         override suspend fun get(deviceId: String): ByteArray? { gets++; return files[deviceId] }
+        override suspend fun putBlob(blobName: String, file: ByteArray) { ops += "putBlob:$blobName"; blobs[blobName] = file }
+        override suspend fun getBlob(blobName: String): ByteArray? = blobs[blobName]
+        override suspend fun deleteBlob(blobName: String) { ops += "delBlob:$blobName"; blobs.remove(blobName) }
+        override suspend fun listDeviceBlobs(deviceId: String): List<String> =
+            blobs.keys.filter { RelayItem.validBlobName(it, expectedDeviceId = deviceId) }
     }
 
     @Test fun `envelope opens only with the same key, group, device and bytes`() {
@@ -100,6 +107,38 @@ class ClipboardRelayTest {
         assertEquals("每台设备只建一次文件夹", 2, store.folders)
         // 进程重启后接着上次保存的序号：网盘上已经见过的旧条目不再写进剪贴板。
         assertNull(RelaySync(store, key, group, pc, seen = mine.seen).poll())
+    }
+
+    @Test fun `a round cut short while reading is read again`() = runBlocking {
+        val tablet = UUID.randomUUID().toString()
+        val store = MemoryStore()
+        val now = System.currentTimeMillis()
+        store.put(pc, RelayEnvelope.seal(key, group, pc, RelayItem.fromText("电脑复制的", now, "电脑")))
+        store.put(tablet, RelayEnvelope.seal(key, group, tablet, RelayItem.fromText("平板更早的", now - 1_000, "平板")))
+        var cut = true
+        val sync = RelaySync(object : RelayStore by store {
+            override suspend fun get(deviceId: String): ByteArray? {
+                if (cut && deviceId == tablet) throw kotlinx.coroutines.CancellationException("keyboard hidden")
+                return store.get(deviceId)
+            }
+        }, key, group, phone)
+        assertTrue(runCatching { sync.poll() }.isFailure)
+        cut = false
+        assertEquals("电脑复制的", sync.poll()?.text)
+        assertNull(sync.poll())
+    }
+
+    @Test fun `an item the clipboard refused comes again next round`() = runBlocking {
+        val store = MemoryStore()
+        RelaySync(store, key, group, pc).upload(RelayItem.fromText("电脑复制的", 5000, "电脑"))
+        val phoneSync = RelaySync(store, key, group, phone)
+        assertTrue(runCatching { phoneSync.poll { throw SecurityException("clipboard refused") } }.isFailure)
+        assertEquals("写不进剪贴板的那条不算收到", 0L, phoneSync.seen)
+        var written: String? = null
+        assertEquals("电脑复制的", phoneSync.poll { written = it.text }?.text)
+        assertEquals("电脑复制的", written)
+        assertEquals(5000L, phoneSync.seen)
+        assertNull(phoneSync.poll { error("没有新的不该再写") })
     }
 
     @Test fun `sync code round trips and matches the Windows form`() {
@@ -166,6 +205,114 @@ class ClipboardRelayTest {
         }
         try { WebDavRelayStore("http://dav.example.com/", group, "me", "x"); fail("plain http refused") } catch (_: IllegalArgumentException) {}
         Unit
+    }
+
+    @Test fun `groups already on the storage are listed, files and odd names ignored`() {
+        val other = UUID.randomUUID().toString()
+        val xml = """<?xml version="1.0" encoding="utf-8"?><D:multistatus xmlns:D="DAV:">
+            <D:response><D:href>/dav/%E6%88%91/CyIME-Sync/</D:href></D:response>
+            <D:response><D:href>/dav/%E6%88%91/CyIME-Sync/$group/</D:href></D:response>
+            <D:response><D:href>https://dav.example.com/dav/%E6%88%91/CyIME-Sync/${other.uppercase()}/</D:href></D:response>
+            <D:response><D:href>/dav/%E6%88%91/CyIME-Sync/$group/</D:href></D:response>
+            <D:response><D:href>/dav/%E6%88%91/CyIME-Sync/notes/</D:href></D:response>
+            <D:response><D:href>/dav/%E6%88%91/CyIME-Sync/$pc.cyr</D:href></D:response>
+            </D:multistatus>"""
+        assertEquals(listOf(group, other), parseRelayGroups(xml))
+        assertEquals(emptyList<String>(), parseRelayGroups("<oops"))
+    }
+
+    @Test fun `poll counts the other devices of the group`() = runBlocking {
+        val store = MemoryStore()
+        val mine = RelaySync(store, key, group, phone)
+        assertNull(mine.poll())
+        assertEquals("nobody else yet", 0, mine.peers)
+        mine.upload(RelayItem.fromText("自己的", 1000, "手机"))
+        mine.poll()
+        assertEquals("own file does not count", 0, mine.peers)
+        RelaySync(store, key, group, pc).upload(RelayItem.fromText("电脑的", 2000, "电脑"))
+        assertNotNull(mine.poll())
+        assertEquals(1, mine.peers)
+    }
+
+    @Test fun `same storage ignores case, default port and trailing slash`() {
+        assertTrue(sameStorage("https://dav.jianguoyun.com/dav/", "HTTPS://DAV.jianguoyun.com:443/dav"))
+        assertFalse(sameStorage("https://dav.jianguoyun.com/dav/", "https://dav.jianguoyun.com/dav/other/"))
+        assertFalse(sameStorage("https://dav.jianguoyun.com/dav/", "https://example.com/dav/"))
+        assertFalse(sameStorage("https://dav.jianguoyun.com/dav/", "不是地址"))
+    }
+
+    @Test fun `group listing asks CyIME-Sync with depth 1`() = runBlocking {
+        val seen = ArrayList<String>()
+        val other = UUID.randomUUID().toString()
+        var status = 207
+        val client = OkHttpClient.Builder().addInterceptor(Interceptor { chain ->
+            val request = chain.request()
+            seen += "${request.method} ${request.url.encodedPath} ${request.header("Depth").orEmpty()}".trim()
+            val body = "<D:multistatus xmlns:D=\"DAV:\"><D:response><D:href>${request.url.encodedPath}$other/</D:href></D:response></D:multistatus>"
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(status)
+                .message("x").body(body.toResponseBody("application/xml".toMediaType())).build()
+        }).build()
+        val store = WebDavRelayStore("https://dav.example.com/dav/我的 文件夹", group, "me", "密码", client)
+        assertEquals(listOf(other), store.listGroups())
+        assertEquals(listOf("PROPFIND /dav/%E6%88%91%E7%9A%84%20%E6%96%87%E4%BB%B6%E5%A4%B9/CyIME-Sync/ 1"), seen)
+        status = 404
+        assertEquals("no CyIME-Sync folder yet", emptyList<String>(), store.listGroups())
+    }
+
+    @Test fun `image blob seals with CYB1 AAD, uploads before manifest, retries transient missing blob and retains two blobs`() = runBlocking {
+        val img1 = ByteArray(1024) { (it * 7 + 3).toByte() }
+        val hash1 = com.kingzcheung.xime.plugin.core.api.ClipboardProfile.sha256Hex(img1)
+        val sealedBlob = RelayBlobEnvelope.seal(key, group, pc, hash1, img1)
+        assertEquals("CYB1", String(sealedBlob, 0, 4, Charsets.US_ASCII))
+        assertArrayEquals(img1, RelayBlobEnvelope.open(key, group, pc, hash1, sealedBlob))
+        assertNull(RelayBlobEnvelope.open(ByteArray(32) { 9 }, group, pc, hash1, sealedBlob))
+        assertNull(RelayBlobEnvelope.open(key, UUID.randomUUID().toString(), pc, hash1, sealedBlob))
+        assertNull(RelayBlobEnvelope.open(key, group, phone, hash1, sealedBlob))
+        assertNull(RelayBlobEnvelope.open(key, group, pc, "0".repeat(64), sealedBlob))
+
+        val store = MemoryStore()
+        val mine = RelaySync(store, key, group, pc)
+        val theirs = RelaySync(store, key, group, phone)
+
+        val item1 = RelayItem.fromImage(hash1, img1.size.toLong(), 5000L, "PC", pc, "image/png")
+        mine.upload(item1, img1)
+        assertEquals(listOf("putBlob:${item1.blob}", "put:$pc"), store.ops)
+
+        // Simulate eventual-consistency lag where .cyr is visible before .blob: seen MUST NOT advance!
+        val savedBlob = store.blobs.remove(item1.blob!!)!!
+        assertNull(theirs.pollWithBlob())
+        assertEquals(0L, theirs.seen)
+
+        // Once .blob appears on next poll, image is recovered without losing the item!
+        store.blobs[item1.blob!!] = savedBlob
+        val got1 = theirs.pollWithBlob()
+        assertNotNull(got1)
+        assertEquals("image", got1!!.item.type)
+        assertArrayEquals(img1, got1.blobBytes)
+        assertEquals(5000L, theirs.seen)
+
+        // Uploading img2 and img3 keeps the 2 newest blobs (img2 + img3) and garbage-collects img1.
+        val img2 = ByteArray(512) { (it + 11).toByte() }
+        val hash2 = com.kingzcheung.xime.plugin.core.api.ClipboardProfile.sha256Hex(img2)
+        val item2 = RelayItem.fromImage(hash2, img2.size.toLong(), 6000L, "PC", pc, "image/jpeg")
+        mine.upload(item2, img2)
+
+        val img3 = ByteArray(768) { (it + 29).toByte() }
+        val hash3 = com.kingzcheung.xime.plugin.core.api.ClipboardProfile.sha256Hex(img3)
+        val item3 = RelayItem.fromImage(hash3, img3.size.toLong(), 7000L, "PC", pc, "image/webp")
+        mine.upload(item3, img3)
+
+        assertEquals(setOf(item2.blob!!, item3.blob!!), store.blobs.keys)
+        val got3 = theirs.pollWithBlob()
+        assertNotNull(got3)
+        assertArrayEquals(img3, got3!!.blobBytes)
+
+        val blobXml = """<?xml version="1.0" encoding="utf-8"?><D:multistatus xmlns:D="DAV:">
+            <D:response><D:href>/dav/CyIME-Sync/$group/clip/${item2.blob}</D:href></D:response>
+            <D:response><D:href>/dav/CyIME-Sync/$group/clip/$pc.cyr</D:href></D:response>
+            <D:response><D:href>/dav/CyIME-Sync/$group/clip/${RelayItem.makeBlobName(phone, hash1)}</D:href></D:response>
+            </D:multistatus>"""
+        assertEquals(listOf(item2.blob!!), parseRelayDeviceBlobs(blobXml, pc))
     }
 
     private fun hex(text: String) = ByteArray(text.length / 2) { text.substring(it * 2, it * 2 + 2).toInt(16).toByte() }

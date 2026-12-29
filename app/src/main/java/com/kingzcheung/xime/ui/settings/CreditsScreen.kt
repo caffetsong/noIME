@@ -83,6 +83,7 @@ object Credits {
             CreditItem("Gboard", "Google", "键盘交互和外观", null,
                 "https://play.google.com/store/apps/details?id=com.google.android.inputmethod.latin"),
             CreditItem("Typewise", "", "蜂窝六边形布局", null, "https://www.typewise.app/"),
+            CreditItem("ClearFlow", "", "滑行优化 5×6 网格布局（公有领域）", null, "https://clearflowkeyboard.github.io/"),
             CreditItem("首道双拼", "", "首道双拼键位", null, "https://sspai.com/post/108949"),
             CreditItem("小鹤双拼", "小鹤音形", "小鹤双拼键位", null, "https://flypy.cc/"),
         ),

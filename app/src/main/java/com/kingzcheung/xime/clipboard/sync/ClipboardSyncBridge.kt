@@ -46,8 +46,11 @@ class ClipboardSyncBridge(
     private val openThrottle = clampPullInterval(pullIntervalMs)
     private var visible = false
     private var requested = false
+    /** 下一轮不等重试间隔。上一次来往还没结束时也有效：它失败后会重新开始计时，早清掉就白清了。 */
+    private var skipBackoff = false
     private var worker: Job? = null
     private var pollingWatch: Job? = null
+    private var imagePushJob: Job? = null
     private var session: ClipboardSyncSession? = null
     private var lastPullAt = Long.MIN_VALUE
     /** 上次和对方成功来往（推出去或拉回来）的时间。 */
@@ -116,6 +119,8 @@ class ClipboardSyncBridge(
             if (pluginId == WindowsDevices.ID && !failing) {
                 val msg = transfer?.message ?: LanSyncDiagnostics.toastMessage(error, WindowsDevices.paired.value?.origin)
                 Toast.makeText(appContext, msg, Toast.LENGTH_LONG).show()
+                // 对方答了话（HTTP 状态码）说明地址没错，不用重新找。
+                if (transfer == null) WindowsDevices.linkLost()
             }
             failing = true
         }, maxTextBytes = maxTextBytes.takeIf { it > 0 } ?: Int.MAX_VALUE,
@@ -127,6 +132,46 @@ class ClipboardSyncBridge(
         if (mesh) {
             // 收起键盘时也要能收到对方推来的内容。先开接收端口：后面网盘那一步出错也不能让局域网同步跟着停。
             DeviceHost.setReceiving(true)
+            (plugin as? WindowsSecureTransport)?.onImagePulled = { profile, bytes ->
+                clipboardManager.receiveSyncedImage(bytes, profile.dataName ?: "clipboard.png", profile.hash)
+            }
+            clipboardManager.images.onLocalImageCaptured = localImage@{ image, bytes ->
+                if (com.kingzcheung.xime.settings.IncognitoState.active ||
+                    com.kingzcheung.xime.settings.SettingsPreferences.isIncognito(appContext)) return@localImage
+                if (bytes.isEmpty() || bytes.size > ClipboardProfile.MAX_IMAGE_BYTES) return@localImage
+                val hash = image.sha256 ?: ClipboardProfile.sha256Hex(bytes)
+                if (ClipboardClock.isReceived(hash)) return@localImage
+                val dataName = when (image.mimeType) {
+                    "image/jpeg" -> "clipboard.jpg"
+                    "image/webp" -> "clipboard.webp"
+                    else -> "clipboard.png"
+                }
+                val stamp = ClipboardClock.noteLocal(hash, image.timestamp)
+                val profile = ClipboardProfile.fromImage(hash, bytes.size.toLong(), dataName, "CyIME-Android")
+                DeviceHost.cacheLocalImage(profile, bytes, image.timestamp)
+                ClipboardRelayChannel.localCopiedImage(hash, image.mimeType, bytes, image.timestamp)
+                val transport = plugin as? WindowsSecureTransport ?: return@localImage
+                imagePushJob?.cancel()
+                imagePushJob = scope.launch {
+                    val waits = longArrayOf(0L, 30_000L, 120_000L, 600_000L)
+                    for (w in waits) {
+                        if (w > 0) kotlinx.coroutines.delay(w)
+                        if (!ClipboardClock.isCurrent(hash)) return@launch
+                        try {
+                            if (transport.pushImage(profile, bytes, stamp)) {
+                                failing = false
+                                lastContactAt = SystemClock.elapsedRealtime()
+                                return@launch
+                            }
+                        } catch (e: WindowsSecureTransport.SyncPaused) {
+                            return@launch
+                        } catch (e: WindowsSecureTransport.TransferFailure) {
+                            if (e.status in intArrayOf(400, 401, 403, 413, 415)) return@launch
+                        } catch (_: Exception) {
+                        }
+                    }
+                }
+            }
             try { ClipboardRelayChannel.attach(appContext, clipboardManager) }
             catch (e: Exception) { FileLogger.w("ClipboardSync", "relay attach failed (${e.javaClass.simpleName})") }
             noteLocal(port.read())
@@ -139,10 +184,13 @@ class ClipboardSyncBridge(
                 val periodic = visible && polling && (lastPullAt == Long.MIN_VALUE || now - lastPullAt >= pollInterval)
                 val pull = visible && (requested || periodic)
                 val requestVisibility = visibilityGeneration
-                requested = false
-                if (pull) lastPullAt = now
+                // 键盘收起时留着，下次弹出再拉。
+                if (pull) { requested = false; lastPullAt = now }
+                if (skipBackoff) { skipBackoff = false; session?.retryNow() }
                 session?.pump { pull && visible && visibilityGeneration == requestVisibility &&
                     (plugin as? WindowsSecureTransport)?.receiveAllowed != false }
+                // 拉到一半键盘收起（换输入框时常常收起马上又弹出）：那次拉到的没用上，下次弹出接着拉。
+                if (pull && visibilityGeneration != requestVisibility) requested = true
                 val backoff = session?.retryInMs ?: 0L
                 val wait = when {
                     backoff > MAX_TIMER_MS -> null
@@ -168,7 +216,7 @@ class ClipboardSyncBridge(
                 // 亮屏或换网络后第一次打开键盘报到一次：拉一次最新，没推出去的再推一次。平时靠对方推送。
                 // 另外上次联系上已过一分钟也报到一次：电脑推来时手机正被冻着就会失败，重试几次后不再推。
                 val due = WindowsDevices.setKeyboardShown(true)
-                if (meshCatchUpDue(due, failing, lastContactAt, now)) { session?.retryNow(); requested = true }
+                if (requested || meshCatchUpDue(due, failing, lastContactAt, now)) { skipBackoff = true; requested = true }
             }
             // 其他同步服务（WebDAV 等）：打开键盘时距上次拉取满所选间隔（默认 30 秒）才再拉。
             else if (pollInterval > 0 || lastPullAt == Long.MIN_VALUE || now - lastPullAt >= openThrottle) requested = true
@@ -178,14 +226,19 @@ class ClipboardSyncBridge(
     }
 
     /** Explicit refresh bypasses the automatic visibility throttle. */
-    fun pullOnce() { session?.retryNow(); requested = true; wake.trySend(Unit) }
+    fun pullOnce() { skipBackoff = true; requested = true; wake.trySend(Unit) }
 
     fun usesPlugin(instance: ClipboardSyncPlugin): Boolean = plugin === instance
 
     fun stop() {
         // 同步关掉或重建：键盘显示的标记一并清掉，免得之后在后台一直找电脑。
         if (visible && mesh) { visible = false; WindowsDevices.setKeyboardShown(false) }
-        if (mesh && worker != null) { WindowsDevices.onCatchUp = null; DeviceHost.setReceiving(false); ClipboardRelayChannel.detach() }
+        if (mesh && worker != null) {
+            imagePushJob?.cancel(); imagePushJob = null
+            clipboardManager.images.onLocalImageCaptured = null
+            (plugin as? WindowsSecureTransport)?.onImagePulled = null
+            WindowsDevices.onCatchUp = null; DeviceHost.setReceiving(false); ClipboardRelayChannel.detach()
+        }
         pollingWatch?.cancel()
         pollingWatch = null
         session?.close()

@@ -1461,6 +1461,12 @@ common-14-zhineng	14	ZGUBEBG	只能	1	user	2026-11-25	他：只能 竟然排在 
 common-9-shihou	9	744468	时候	1	user	2026-11-25	九键：只打时候首选不能是事后（t9/whole_word_weight_margin）
 common-9-tongzhi	9	8664944	通知	1	user	2026-11-25	九键：只打通知首选不能是同志
 common-9-yangzi	9	926494	样子	1	user	2026-11-25	九键：只打样子首选不能是王子
+common-9-xinxin	9	946946	信心	1	自查	2026-12-22	九键：首选不能是拼出来的「昕昕」（t9/whole_word_pieces_margin）
+common-9-keji	9	5354	科技	1	自查	2026-12-22	九键：首选不能是拼出来的「可莉」（t9/whole_word_pieces_margin）
+common-9-zhaoji	9	942654	着急	1	自查	2026-12-22	九键：首选不能是拼出来的「赵丽」（t9/whole_word_pieces_margin）
+common-9-haiguan	9	4244826	海关	1	自查	2026-12-22	九键：首选不能是拼出来的「还换」（t9/whole_word_pieces_margin）
+common-9-renke	9	73653	认可	1	自查	2026-12-22	九键：首选不能是拼出来的「人了」（t9/whole_word_pieces_margin）
+common-9-jinle	9	54653	进了	1	自查	2026-12-22	九键：首选不能是拼出来的「斤了」（t9/whole_word_pieces_margin）
 xmeix-fameifa	26	fameifa	发没发	1	user	2026-11-25	x没x；补前首选 发没法；语料次数 133
 xmeix-jiaomeijiao	26	jiaomeijiao	交没交	1	user	2026-11-25	x没x；补前首选 娇媚叫；语料次数 32
 xmeix-xiemeixie	26	xiemeixie	写没写	1	user	2026-11-25	x没x；补前首选 些没写；语料次数 60

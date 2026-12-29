@@ -166,6 +166,17 @@ inline size_t ActiveSpans(const Lock& lock, size_t caret) {
   return active;
 }
 
+// Whether a reading chosen on the left rail is in force before the caret: the reader asked for Chinese there, so
+// English words and mixed sentences for the same letters are not offered (12-10 他：「我选了 bei 为什么…反而是一堆英文」).
+// Off in ascii mode, after the rail choice is undone, and while the caret sits inside the chosen reading.
+inline bool HasActiveSelection(const rime::Context& context, const rime::Schema* schema) {
+  if (!schema || context.get_option("ascii_mode")) return false;
+  Lock lock;
+  if (!Decode(context.get_property(kProperty), &lock) || lock.schema != schema->schema_id() ||
+      lock.input != context.input()) return false;
+  return ActiveSpans(lock, context.caret_pos()) > 0;
+}
+
 inline void ClearLock(rime::Context* context) {
   if (!context) return;
   if (!context->get_property(kProperty).empty()) context->set_property(kProperty, "");
@@ -301,6 +312,11 @@ inline bool ConstrainGraph(rime::SyllableGraph* graph, size_t start, size_t end,
                           target->second.type == rime::kCompletion)))) return false;
   auto chosen = target->second;
   chosen.ambiguous_source_positions.clear();
+  if (chosen.is_correction) {
+    chosen.is_correction = false;
+    chosen.cyime_edit = false;
+    chosen.credibility = 0.0;
+  }
   // #573: the 模糊音 equivalents still on these keys, ranked after the chosen reading.
   std::vector<std::pair<rime::SyllableId, rime::EdgeProperties>> equivalents;
   for (const auto id : fuzzy) {
@@ -648,7 +664,15 @@ inline std::vector<Option> OptionsAt(rime::Context* context, rime::Schema* schem
   const bool need_completion = result.empty() && completion && !strict;
   bool correction = false;
   std::unique_ptr<rime::Corrector> corrector;
-  if (engine && !context->get_property("cyime_neighbors").empty() &&
+  bool has_neighbors = !context->get_property("cyime_neighbors").empty();
+  if (!has_neighbors && !context->get_option("_cyime_merged_neighbor_off")) {
+    std::string merged_nb, merged_opt;
+    if (schema->config()->GetString("translator/cyime_merged_key_neighbors", &merged_nb) && !merged_nb.empty()) {
+      has_neighbors = !schema->config()->GetString("translator/cyime_merged_neighbor_option", &merged_opt) ||
+                      merged_opt.empty() || context->get_option(merged_opt);
+    }
+  }
+  if (engine && has_neighbors &&
       schema->config()->GetBool("translator/enable_correction", &correction) && correction) {
     auto component = rime::Corrector::Require("corrector");
     if (component) corrector.reset(component->Create(
@@ -684,6 +708,9 @@ inline std::vector<Option> OptionsAt(rime::Context* context, rime::Schema* schem
       }
     }
   }
+  // -hui, the 会儿 of yihuir (cyime_erhua; =tou 头儿), is a spelling of the build's own, not a reading to choose.
+  result.erase(std::remove_if(result.begin(), result.end(),
+      [](const Option& option) { return option.pinyin[0] == '-' || option.pinyin[0] == '='; }), result.end());
   // Prefer readings used by already-visible candidates, in their existing
   // order. Use the actual syllable IDs and spans rather than formatted comments.
   std::map<std::pair<size_t, rime::SyllableId>, size_t> candidate_rank;

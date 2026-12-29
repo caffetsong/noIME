@@ -66,3 +66,13 @@ fun resolveToolbarButtonItem(
     ToolbarButton.fromId(id)?.let { ToolbarButtonItem.Builtin(it) }
         ?: id.takeIf(ToolbarBlanks::isBlank)?.let { ToolbarButtonItem.Blank(it) }
         ?: pluginItems.find { it.id == id }
+
+/**
+ * 工具栏上按住这个按钮会不会弹列表（12-14）。
+ *
+ * 他 12-14：「我之前不是长按是拖动顺序吗 长按3秒 怎么现在变成弹出菜单了」。工具栏按钮按住的老规矩是按满两秒拖动排序
+ * （待办「工具栏图标支持长按 2～3 秒后调整顺序，避免普通长按误触」）；12-08 合入的长按快捷选项（0b13dfa）他没点过头，撤掉。
+ * 只有插件自己要了列表的按钮（翻译：按住选目标语言，他 11-14 要的）弹列表；内置按钮一律不弹，按住只会进拖动排序。
+ * 内置按钮要第二功能，放到菜单格子里长按（进这一项的设置）或按钮自己打开的面板里，别再占工具栏的按住。
+ */
+fun ToolbarButtonItem.holdOpensList(): Boolean = this is ToolbarButtonItem.Plugin && action == "open_panel"

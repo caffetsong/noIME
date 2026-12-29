@@ -1,7 +1,8 @@
-# 英文滑行补充词：english.txt 没有、电影对白里也少见的聊天用词。每行一个词，# 后面是说明。
-# tools/glide_lab/build_english_bigrams.py 生成 english_glide_words.txt 时按网页词频插进滑行词表。
+# 英文滑行补充词：english.txt 没有、Tatoeba 例句和 Taskmaster 对话里也少见的聊天用词。每行一个词，# 后面是说明。
+# tools/glide_lab/build_english_bigrams.py 生成 english_glide_words.txt 时按语料词频插进滑行词表。
 # 以后发现划不出来的常用词，加在这里再重新生成。
-god  # 对白里多写成 God，按人名筛掉了
+god  # 多写成 God，按人名筛掉了
+alright  # 例句里多写成 all right
 lol
 lmao
 omg
@@ -18,3 +19,58 @@ selfie
 emoji
 emojis
 texting
+# 2026-12-14 换成 Tatoeba 例句后，例句里少见的口语写法和语气词（原来对白里有）：
+outta
+gimme
+dunno
+nah
+nope
+yep
+yup
+yeah
+hmm
+hmmm
+whoa
+lemme
+gonna
+wanna
+gotta
+gotcha
+kinda
+sorta
+shoulda
+coulda
+woulda
+oughta
+lotta
+cuz
+gosh
+jeez
+geez
+ugh
+duh
+ouch
+oops
+heh
+hah
+ahh
+ooh
+umm
+uhh
+mmm
+shh
+howdy
+hiya
+kiddo
+dude
+dudes
+mommy
+mama
+papa
+goddamn
+dammit
+damnit
+motherfucker
+fucker
+fuckers
+bitches

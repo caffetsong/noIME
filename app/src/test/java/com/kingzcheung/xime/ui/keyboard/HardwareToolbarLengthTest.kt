@@ -13,4 +13,33 @@ class HardwareToolbarLengthTest {
         org.junit.Assert.assertEquals(184, hardwareToolbarFullLengthDp(1))
         org.junit.Assert.assertEquals(136, hardwareToolbarFullLengthDp(0))
     }
+
+    @Test
+    fun windowsStyleCapsuleIsShorterWhenCollapsedAndGrowsWithCustomSymbols() {
+        // 默认收起态：把手 24 + 键盘 40 + 语言 40 + ⋯ 36 + 内边距 8 = 148dp（远短于原 312dp）。
+        val collapsed = hardwareToolbarCapsuleLengthDp(
+            expanded = false,
+            expandableActionCount = 5,
+            customSymbols = listOf("、", "「」"),
+            symbolsInCollapsed = false,
+        )
+        org.junit.Assert.assertEquals(148, collapsed)
+        // 展开态包含 5 个功能按钮（200dp）+ 自定义符号（「、」36dp + 「「」」43dp = 79dp）= 427dp。
+        val expanded = hardwareToolbarCapsuleLengthDp(
+            expanded = true,
+            expandableActionCount = 5,
+            customSymbols = listOf("、", "「」"),
+            symbolsInCollapsed = false,
+        )
+        org.junit.Assert.assertEquals(427, expanded)
+        org.junit.Assert.assertTrue(collapsed < expanded / 2)
+        // 开启「收起时保留自定义符号」时，收起态也包含自定义符号宽度。
+        val collapsedWithPinnedSymbols = hardwareToolbarCapsuleLengthDp(
+            expanded = false,
+            expandableActionCount = 5,
+            customSymbols = listOf("、", "「」"),
+            symbolsInCollapsed = true,
+        )
+        org.junit.Assert.assertEquals(148 + 36 + 43, collapsedWithPinnedSymbols)
+    }
 }

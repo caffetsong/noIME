@@ -5,9 +5,12 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
@@ -159,6 +162,152 @@ class GlassEraRenderTest {
             }
         }
         custom.delete()
+    }
+
+    /** 1.16.13 回归守卫：同一玻璃透明度设置下，默认「iOS 渐变」与「黑白」一样真正透出底层宿主页面与卡片底色，不能锁死 100% 不透明。 */
+    @Test fun iosGradientShowsBackdropThroughCustomOpacity() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        KeysConfigHelper.loadConfig(app)
+        KeyboardThemes.reload(app)
+        com.kingzcheung.xime.ui.keyboard.AppFonts.initialize(app)
+        val vm = KeyboardViewModel(app)
+        val t9 = org.mockito.kotlin.mock<T9InputController> {
+            on { leftPanelState } doReturn T9InputController.LeftPanelState.IDLE
+            on { firstOptions } doReturn emptyList()
+        }
+        val customGlass = FrostedGlassConfig(
+            enabled = true,
+            blurRadiusDp = 10f,
+            backgroundOpacity = 0.20f,
+            keyOpacity = 0.72f,
+            lightPanelCustom = true,
+        )
+        val profiles = com.kingzcheung.xime.settings.FrostedGlassProfiles(
+            light = customGlass,
+            dark = FrostedGlassConfig(enabled = true, blurRadiusDp = 10f, backgroundOpacity = 0.25f, keyOpacity = 0.25f),
+        )
+        var theme by mutableStateOf("transparent_glass")
+        var hostDark by mutableStateOf(false)
+        var rev by mutableStateOf(0)
+        rule.setContent {
+            @Suppress("UNUSED_EXPRESSION") rev
+            val palette = resolveKeyboardPalette(theme, false)
+            val config = customGlass.legibleForTheme(theme, false)
+            CompositionLocalProvider(
+                LocalKeyboardExplicitWidth provides true,
+                LocalKeyboardPalette provides palette,
+                LocalKeyboardInputPreferences provides KeyboardInputPreferences(frostedGlass = config),
+            ) {
+                MaterialTheme {
+                    Column(
+                        Modifier
+                            .requiredSize(380.dp, 430.dp)
+                            .background(Color(0xFFF5F5F7))
+                            .testTag("opacity-proof"),
+                    ) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                        ) {
+                            for (id in listOf("transparent_glass", "pure_black")) {
+                                com.kingzcheung.xime.ui.settings.KeyboardThemeCard(
+                                    theme = KeyboardThemes.getThemeById(id),
+                                    glass = profiles,
+                                    isSelected = id == theme,
+                                    onClick = {},
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                        Box(Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
+                            Host(hostDark, Modifier.offset(y = (-250).dp), soft = true)
+                            Column(
+                                Modifier
+                                    .fillMaxSize()
+                                    .keyboardBackground(
+                                        KeyboardThemes.getRenderingScheme(theme).keyboardBackground,
+                                        isDark = false,
+                                        fallbackColor = palette.background,
+                                        frostedGlass = config,
+                                    ),
+                            ) {
+                                CandidateBar(
+                                    state = CandidateBarState.Idle,
+                                    visuals = CandidateBarVisuals(
+                                        Color.Transparent, palette.candidateText,
+                                        KeyboardThemes.getDividerColor(theme, false),
+                                        palette.accent, palette.selectedText, false, palette.key,
+                                    ),
+                                    callbacks = CandidateBarCallbacks(onCandidateSelect = {}, onShowMoreCandidates = {}),
+                                    showPreeditPreview = false,
+                                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                                )
+                                KeyboardLayoutScreen(
+                                    keyboardState = KeyboardLayoutState.T9Pinyin,
+                                    uiState = KeyboardUiState(currentSchemaId = "t9_pinyin", themeId = theme, isDarkTheme = false),
+                                    viewModel = vm,
+                                    callbacks = KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {}),
+                                    onKeyPress = {},
+                                    modifier = Modifier.fillMaxWidth().weight(1f),
+                                    t9Controller = t9,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        fun grab(): Bitmap {
+            rule.waitForIdle()
+            val body = rule.onNodeWithTag("opacity-proof", true).fetchSemanticsNode().boundsInRoot
+            val root = rule.activity.window.decorView
+            val full = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+            rule.runOnIdle { root.draw(android.graphics.Canvas(full)) }
+            return Bitmap.createBitmap(
+                full,
+                body.left.toInt().coerceAtLeast(0),
+                body.top.toInt().coerceAtLeast(0),
+                body.width.toInt().coerceAtMost(full.width),
+                body.height.toInt().coerceAtMost(full.height),
+            )
+        }
+        KeysConfigHelper.setActiveKeyboardSchema("t9_pinyin")
+        SettingsPreferences.getPrefsPublic(app).edit().putString("keyboard_theme", "transparent_glass").commit()
+        rule.runOnIdle { vm.resetKeyboard(false, "t9_pinyin"); theme = "transparent_glass"; hostDark = false; rev++ }
+        val iosOverLight = grab()
+        rule.runOnIdle { hostDark = true; rev++ }
+        val iosOverDark = grab()
+
+        // 采样键盘区内的候选栏空白处（y ≈ 43%，位于上方卡片行之下、Host 之上）：宿主由浅切深时亮度必须明显变化。
+        val sampleX = iosOverLight.width / 2
+        val sampleY = (iosOverLight.height * 0.43f).toInt()
+        val cLight = iosOverLight.getPixel(sampleX, sampleY)
+        val cDark = iosOverDark.getPixel(sampleX, sampleY)
+        val diff = kotlin.math.abs(android.graphics.Color.red(cLight) - android.graphics.Color.red(cDark)) +
+            kotlin.math.abs(android.graphics.Color.green(cLight) - android.graphics.Color.green(cDark)) +
+            kotlin.math.abs(android.graphics.Color.blue(cLight) - android.graphics.Color.blue(cDark))
+        org.junit.Assert.assertTrue("iOS 渐变在 20% 背景不透明度下必须透出底层宿主变化，实测通道差=$diff", diff >= 240)
+
+        val out = System.getenv("CYIME_RENDER_OUT")
+        if (!out.isNullOrEmpty()) {
+            File(out).mkdirs()
+            SettingsPreferences.getPrefsPublic(app).edit().putString("keyboard_theme", "pure_black").commit()
+            rule.runOnIdle { theme = "pure_black"; hostDark = false; rev++ }
+            val pbOverLight = grab()
+            val gap = 16
+            val merged = Bitmap.createBitmap(iosOverLight.width * 2 + gap, iosOverLight.height, Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(merged)
+            canvas.drawColor(android.graphics.Color.rgb(235, 236, 240))
+            canvas.drawBitmap(iosOverLight, 0f, 0f, null)
+            canvas.drawBitmap(pbOverLight, (iosOverLight.width + gap).toFloat(), 0f, null)
+            File(out, "ios-vs-pureblack-opacity20.png").outputStream().use { merged.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            merged.recycle()
+            pbOverLight.recycle()
+        }
+        iosOverLight.recycle()
+        iosOverDark.recycle()
     }
 
     /** 深色聊天页（像截图里的 Claude）或浅色网页：大块文字条、气泡和一张彩色图。 */

@@ -178,8 +178,29 @@ class EnglishWordsSchemeTest {
         assertTrue(weight.getValue("don't\tdont") > 1000)
         assertNull(weight["dont\tdont"])
         assertTrue(weight.getValue("its\tits") > weight.getValue("it's\tits"))
+        // english.txt 没有的日常词按补充表的排名排，不再垫底或打不出（#774）。
+        assertTrue(weight.getValue("goodbye\tgoodbye") > 5000)
+        assertTrue(weight.getValue("embarrassed\tembarrassed") > 5000)
         // 编码全是小写字母（和撇号），大写由方案的拼写运算派生。
         assertTrue(rows.all { row -> row[1].first() in 'a'..'z' && row[1].all { it in 'a'..'z' || it == '\'' } })
+    }
+
+    @Test fun `Chinese layouts can type everyday words rime-ice lacks`() {
+        val root = "build/generated/chinese-assets/rime_ice"
+        fun rows(name: String) = repoFile("$root/$name").readLines().filter { it.isNotBlank() && !it.startsWith("#") }
+        val full = rows("en_dicts/en.dict.yaml")
+        val nine = rows("cyime_t9_english.dict.yaml")
+        val fourteen = rows("cyime_k14_english.dict.yaml")
+        for (word in listOf("embarrassed", "pizzas", "pretending")) {
+            assertEquals(word, 1, full.count { it.substringBefore('\t') == word })
+            // 九键、14 键放在最低一档，同键的常用词仍在前。
+            assertTrue(word, nine.any { it.startsWith("$word\t") && it.endsWith("\t1") })
+            assertTrue(word, fourteen.any { it.startsWith("$word\t") && it.endsWith("\t1") })
+        }
+        // 雾凇特意注释掉的（# mama）不加回来：中文里打的是妈妈。
+        assertTrue(full.none { it.substringBefore('\t') == "mama" })
+        // 四个字母以下不加：hens、womb 是「很少」「我们不」的简拼。
+        assertTrue(full.none { it.substringBefore('\t') in setOf("yup", "hens", "womb") })
     }
 
     private fun <T> assertNotNullAndGet(value: T?): T { assertNotNull(value); return value!! }

@@ -10,7 +10,7 @@ object KeyboardDimensions {
     // 按键尺寸
     val KeyHeight = 44.dp
 
-    val BubbleHeightDown = 40.dp  // 下滑气泡主体高度
+    val BubbleHeightDown = 50.dp  // 长按与按压胶囊主体高度（对齐 Gboard 饱满胶囊比例）
     val BubbleCornerRadius = 8.dp
     
     // 气泡底部pointer（覆盖按键的部分�?

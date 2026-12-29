@@ -32,10 +32,12 @@ import com.kingzcheung.xime.ui.keyboard.LocalKeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.SwipeableKeyButton
 import com.kingzcheung.xime.ui.menubar.ClipboardView
 import com.kingzcheung.xime.viewmodel.KeyboardViewModel
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -44,6 +46,9 @@ import org.robolectric.annotation.Config
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w420dp-h900dp-xhdpi")
 class GithubIssueBatch1209Test {
+    @Before fun resetClipboardBefore() = com.kingzcheung.xime.clipboard.ClipboardTestReset.reset()
+    @After fun resetClipboardAfter() = com.kingzcheung.xime.clipboard.ClipboardTestReset.reset()
+
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
     @Test fun symbolBoardWeightsStayStrictlyPositiveAcrossAllLayoutsAndEdgeInputs() {
@@ -170,6 +175,10 @@ class GithubIssueBatch1209Test {
         assertTrue(InputScheme.STROKE in SIMPLIFIED_DICTIONARY_SCHEMES)
         assertFalse(InputScheme.CANGJIE in SIMPLIFIED_DICTIONARY_SCHEMES)
         assertFalse(InputScheme.ZHUYIN in SIMPLIFIED_DICTIONARY_SCHEMES)
+        // 光标前的字给整句模型看的写法：注音的词库和模型也是简体的。
+        for (scheme in SIMPLIFIED_DICTIONARY_SCHEMES + InputScheme.ZHUYIN)
+            assertTrue(scheme.name, com.kingzcheung.xime.service.readsContextAsSimplified(scheme))
+        assertFalse(com.kingzcheung.xime.service.readsContextAsSimplified(InputScheme.CANGJIE))
 
         assertEquals("這裡", com.kingzcheung.xime.rime.resolveLearnedText("這裡", learnAsSimplified = false) { "这里" })
         assertEquals("这里", com.kingzcheung.xime.rime.resolveLearnedText("這裡", learnAsSimplified = true) { "这里" })

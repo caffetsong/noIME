@@ -1,0 +1,16 @@
+[
+ {"text": "帮我找个景点", "pinyin": "bang wo zhao ge jing dian", "layouts": ["t9_pinyin", "pinyin_14jian", "rime_ice"]},
+ {"text": "这个景点的地址是什么", "pinyin": "zhe ge jing dian de di zhi shi shen me", "layouts": ["t9_pinyin", "pinyin_14jian", "rime_ice"]},
+ {"text": "然后评分在", "pinyin": "ran hou ping fen zai", "layouts": ["t9_pinyin", "pinyin_14jian", "rime_ice"]},
+ {"text": "当当就喜欢骗人", "pinyin": "dang dang jiu xi huan pian ren", "layouts": ["t9_pinyin", "pinyin_14jian", "rime_ice"]},
+ {"text": "书签怎么也没有", "pinyin": "shu qian zen me ye mei you", "layouts": ["pinyin_14jian"]},
+ {"text": "我想去景点看看", "pinyin": "wo xiang qu jing dian kan kan", "layouts": ["t9_pinyin", "pinyin_14jian", "rime_ice"]},
+ {"text": "周边的景点有哪些", "pinyin": "zhou bian de jing dian you na xie", "layouts": ["t9_pinyin", "pinyin_14jian", "rime_ice"]},
+ {"text": "你今天怎么起这么早", "pinyin": "ni jin tian zen me qi zhe me zao", "layouts": ["t9_pinyin", "pinyin_14jian", "rime_ice"]},
+ {"text": "楼下买了俩包子", "pinyin": "lou xia mai le lia bao zi", "layouts": ["t9_pinyin", "pinyin_14jian", "rime_ice"]},
+ {"text": "晚上一起吃饭吧", "pinyin": "wan shang yi qi chi fan ba", "layouts": ["t9_pinyin", "pinyin_14jian", "rime_ice"]},
+ {"text": "这部电影很经典", "pinyin": "zhe bu dian ying hen jing dian", "layouts": ["t9_pinyin", "pinyin_14jian", "rime_ice"]},
+ {"text": "你把文件发给我", "pinyin": "ni ba wen jian fa gei wo", "layouts": ["t9_pinyin", "pinyin_14jian", "rime_ice"]},
+ {"text": "经典老歌真好听", "pinyin": "jing dian lao ge zhen hao ting", "layouts": ["t9_pinyin", "pinyin_14jian", "rime_ice"]},
+ {"text": "平分这笔钱", "pinyin": "ping fen zhe bi qian", "layouts": ["pinyin_14jian", "rime_ice"]}
+]

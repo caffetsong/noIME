@@ -25,12 +25,23 @@ class EmailSuffixesTest {
     @Test
     fun typedPartKeepsOnlyMatchingSuffixes() {
         assertEquals(listOf("gmail.com"), EmailSuffixes.suggestions("abc@g"))
-        assertEquals(listOf("163.com", "126.com"), EmailSuffixes.suggestions("abc@1"))
+        assertEquals(listOf("163.com", "126.com", "139.com"), EmailSuffixes.suggestions("abc@1"))
+        assertEquals(listOf("vip.qq.com"), EmailSuffixes.suggestions("abc@v"))
+        assertEquals(listOf("yahoo.com", "yeah.net"), EmailSuffixes.suggestions("abc@y"))
         assertEquals(listOf("hotmail.com"), EmailSuffixes.suggestions("abc@HO"))
         assertEquals(emptyList<String>(), EmailSuffixes.suggestions("abc@company"))
         // 打完了就不再给。
         assertEquals(emptyList<String>(), EmailSuffixes.suggestions("abc@gmail.com"))
         assertEquals(listOf("gmail.com"), EmailSuffixes.matching("gm"))
+    }
+
+    @Test
+    fun symbolPanelAndCandidateBarOfferTheSameSuffixes() {
+        // #863：符号面板「@」页 15 个、打 @ 候选栏只有 10 个。现在两处一份名单。
+        val panel = com.kingzcheung.xime.data.SymbolData.categories.first { it.id == "emailSuffixes" }.symbols
+            .filter { it.startsWith("@") }.map { it.removePrefix("@") }
+        assertEquals(EmailSuffixes.DOMAINS, panel)
+        assertTrue(EmailSuffixes.DOMAINS.containsAll(listOf("vip.qq.com", "139.com", "yeah.net", "aliyun.com", "sohu.com")))
     }
 
     @Test

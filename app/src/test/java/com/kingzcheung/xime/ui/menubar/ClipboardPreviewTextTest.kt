@@ -23,4 +23,17 @@ class ClipboardPreviewTextTest {
         val preview = clipboardPreviewText(text)
         assertEquals("a".repeat(CLIPBOARD_PREVIEW_CHARS - 1) + "…", preview)
     }
+
+    /** #941：开头是空行或纯空格行时，预览跳过空行展示首条有效内容，不影响粘贴原文。 */
+    @Test fun leadingBlankLinesAreSkippedInPreview() {
+        assertEquals("第一行正文\n第二行", clipboardPreviewText("\n第一行正文\n第二行"))
+        assertEquals("  /index.php", clipboardPreviewText("   \r\n \t \n  /index.php"))
+        assertEquals("前面有空格", clipboardPreviewText("前面有空格"))
+        assertEquals("   \n  ", clipboardPreviewText("   \n  "))
+        val longAfterBlanks = "\n\n" + "字".repeat(CLIPBOARD_PREVIEW_CHARS + 5)
+        val trimmedPreview = clipboardPreviewText(longAfterBlanks)
+        assertEquals(CLIPBOARD_PREVIEW_CHARS + 1, trimmedPreview.length)
+        assertTrue(trimmedPreview.startsWith("字"))
+        assertTrue(trimmedPreview.endsWith("…"))
+    }
 }

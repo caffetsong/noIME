@@ -94,4 +94,14 @@ class CorrectionGuardTest {
         // Single-character utterance cannot be blindly rewritten 100%
         assertFalse(CorrectionGuard.accept("是", "事"))
     }
+
+    @Test
+    fun `protects English model names and rejects shorter dropped or merged forms`() {
+        assertFalse(CorrectionGuard.accept("比如说 Gemini Claude", "比如说 Germanymanclo"))
+        assertFalse(CorrectionGuard.accept("我在用 Codex 和 Gemini Claude", "我在用 Codex 和 Gemini"))
+        assertFalse(CorrectionGuard.accept("用 Codex 写代码", "用 Cex 写代码"))
+        // Legitimate ASR spelling/casing repairs stay allowed
+        assertTrue(CorrectionGuard.accept("我在用 codeex 写代码", "我在用 Codex 写代码"))
+        assertTrue(CorrectionGuard.accept("比如说 geminiclaude 很好", "比如说 Gemini Claude 很好"))
+    }
 }

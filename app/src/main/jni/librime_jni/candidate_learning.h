@@ -13,6 +13,9 @@ namespace cyime::learning {
 inline bool ForgetCredits(rime::UserDictionary& user, rime::Dictionary& dict,
                           const rime::Sentence& sentence) {
     if (sentence.size() < 2) return false;
+    // Only what these words were credited here goes. Where else each was typed after which characters (the places,
+    // learned_context.h) stays: forgetting 妁双侧 must not take 双侧 from every other text.
+    user.set_context_learning(false);
     bool forgotten = false;
     for (const auto& part : sentence.components()) {
         if (part.text.empty() || part.commit_count > 0) continue;

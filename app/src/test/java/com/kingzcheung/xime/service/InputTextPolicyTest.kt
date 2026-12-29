@@ -125,4 +125,13 @@ class InputTextPolicyTest {
         assertEquals(".", keyboardLiteralWidth(".", full = true, japanese = false, before = "3"))
         assertEquals("。", keyboardLiteralWidth(".", full = true, japanese = false, before = "好"))
     }
+
+    /** #1275：符号面板「数」页半角 < > 在原主位（全角 ＜ ＞ 与 ＋ － 一并保留在后），「英」页为半角 < >。 */
+    @Test fun mathAndEnglishSymbolTabsKeepHalfWidthAngleBrackets() {
+        val math = com.kingzcheung.xime.data.SymbolData.categories.first { it.id == "mathematicalSymbols" }.symbols
+        assertTrue("<" in math && ">" in math)
+        assertTrue(math.indexOf("<") < math.indexOf("＜") && math.indexOf(">") < math.indexOf("＞"))
+        val english = com.kingzcheung.xime.data.SymbolData.categories.first { it.id == "englishSymbols" }.symbols
+        assertTrue("<" in english && ">" in english)
+    }
 }

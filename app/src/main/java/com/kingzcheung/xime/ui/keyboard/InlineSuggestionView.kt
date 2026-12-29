@@ -9,11 +9,14 @@ import android.view.inputmethod.InlineSuggestion
 import android.widget.inline.InlineContentView
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -42,7 +45,9 @@ fun InlineSuggestionView(
     val context = LocalContext.current
     val density = LocalDensity.current
 
-    BoxWithConstraints(modifier = modifier) {
+    // 建议那层图按要到的高度画在 View 顶上：候选栏比 44dp 高时格子比图高，图靠上、比两边的箭头偏高（12-14 模拟器）。
+    // 格子里上下居中，View 只给图那么高。
+    BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.Center) {
         val targetHeightPx = with(density) { maxHeight.toPx().toInt() }
 
         // InlineSuggestion#inflate 对同一对象只能调用一次（平台限制），
@@ -59,11 +64,23 @@ fun InlineSuggestionView(
 
         val view = InlineSuggestionViews[realSuggestion]
         if (view != null) {
-            val widthLimit = if (maxWidthPx > 0) Modifier.widthIn(max = with(density) { maxWidthPx.toDp() }) else Modifier
+            val exactPx = InlineSuggestionViews.exactWidthPx(realSuggestion)
+            val cappedPx = if (exactPx != null && maxWidthPx > 0) exactPx.coerceAtMost(maxWidthPx) else exactPx
+            val widthModifier = when {
+                cappedPx != null && cappedPx > 0 -> Modifier.width(with(density) { cappedPx.toDp() })
+                maxWidthPx > 0 -> Modifier.widthIn(max = with(density) { maxWidthPx.toDp() })
+                else -> Modifier
+            }
+            val heightModifier = InlineSuggestionViews.inflatedHeightPx(realSuggestion)
+                ?.takeIf { it in 1 until targetHeightPx }
+                ?.let { Modifier.height(with(density) { it.toDp() }) } ?: Modifier.fillMaxHeight()
             key(System.identityHashCode(realSuggestion)) {
                 AndroidView(
-                    factory = { view },
-                    modifier = Modifier.fillMaxHeight().then(widthLimit),
+                    factory = {
+                        (view.parent as? ViewGroup)?.removeView(view)
+                        view
+                    },
+                    modifier = heightModifier.then(widthModifier),
                     update = { it.keepSurfaceVisible() },
                 )
             }

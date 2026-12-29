@@ -16,7 +16,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -119,13 +124,28 @@ internal fun <T> SettingsStepSlider(
 ) {
     val index = options.indexOf(value).coerceAtLeast(0)
     val last = (options.size - 1).coerceAtLeast(1)
+    // Material3 Slider 点选轨道或快速松手时，onValueChange 与 onValueChangeFinished 会在重组前同步先后触发；
+    // 不能在 onValueChangeFinished 里直接读按值捕获的旧 index（同 GitHub #128）。
+    var latestIndex by remember { mutableIntStateOf(index) }
+    SideEffect { latestIndex = index }
+    val currentOptions by rememberUpdatedState(options)
+    val currentOnChange by rememberUpdatedState(onChange)
+    val currentOnCommit by rememberUpdatedState(onCommit)
     Column(modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             start()
             Slider(
                 value = index.toFloat(),
-                onValueChange = { onChange(options[it.roundToInt().coerceIn(0, options.size - 1)]) },
-                onValueChangeFinished = { onCommit(options[index]) },
+                onValueChange = { raw ->
+                    if (currentOptions.isEmpty()) return@Slider
+                    val next = raw.roundToInt().coerceIn(0, currentOptions.lastIndex)
+                    latestIndex = next
+                    currentOnChange(currentOptions[next])
+                },
+                onValueChangeFinished = {
+                    if (currentOptions.isEmpty()) return@Slider
+                    currentOnCommit(currentOptions[latestIndex.coerceIn(0, currentOptions.lastIndex)])
+                },
                 valueRange = 0f..last.toFloat(),
                 steps = (options.size - 2).coerceAtLeast(0),
                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp).testTag(tag),

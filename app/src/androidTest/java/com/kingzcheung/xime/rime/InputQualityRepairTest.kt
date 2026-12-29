@@ -37,6 +37,12 @@ class InputQualityRepairTest {
         }
         File(user).listFiles()?.filter { it.isFile && it.extension == "lua" }
             ?.forEach { it.copyTo(File(fixture, it.name)) }
+        // The shipped sentence model (整句模型: rime/t9_ngram.lm and the pause rerank beside it) is part of the decoder
+        // this test runs. 12-14 emulator: the fixture copied only yaml/json, so 3 -> 的, 我晚上 and ddzm were measured
+        // without it and failed although the app with the model gets them right. A build without the model cannot pass.
+        File(user).listFiles()?.filter { it.isFile && (it.name.startsWith("t9_ngram") || it.name.startsWith("t9_rerank")) }
+            ?.forEach { it.copyTo(File(fixture, it.name)) }
+        assertTrue("整句模型不在 ${'$'}user：测试包要像正式包一样带 t9_ngram.lm", File(fixture, "t9_ngram.lm").isFile)
         val args = InstrumentationRegistry.getArguments()
         args.getString("maxHomophones")?.toInt()?.let { count ->
             require(count in 1..16)
@@ -88,12 +94,15 @@ class InputQualityRepairTest {
             for ((code, accepted) in listOf("65" to setOf("OK", "ok"), "77" to setOf("QQ", "qq"))) {
                 val rows = query("t9_pinyin", code)
                 if (rows.take(20).none { it[0] in accepted }) failures += "$code: missing English $accepted"
-                if (code == "77" && rows.any { it[2] == "date" }) failures += "77 must not trigger date"
+                if (code == "77" && rows.any { it[2] == "cyime_datetime" }) failures += "77 must not trigger date"
             }
-            if (query("t9_pinyin", "7474").none { it[2] == "date" }) failures += "7474 missing date"
+            // The date filter's candidates are typed cyime_datetime (datetime_filter.cc), not date.
+            if (query("t9_pinyin", "7474").none { it[2] == "cyime_datetime" }) failures += "7474 missing date"
             for (code in listOf("ddzm", "d'd'z'm", "wbzd", "njsm")) {
                 val rows = query("rime_ice", code)
-                if (rows.take(20).any { it[0].all { ch -> ch in '\u3400'..'\u9fff' } && it[0].length > 4 })
+                // Completions (到底怎么了 for ddzm, type completion) are offered as longer words on purpose; what may not
+                // carry an untyped suffix is a candidate shown as the reading of the keys.
+                if (rows.take(20).any { it[2] != "completion" && it[0].all { ch -> ch in '\u3400'..'\u9fff' } && it[0].length > 4 })
                     failures += "$code: untyped suffix leaked into candidates"
             }
             val t9 = query("t9_pinyin", "743663484")

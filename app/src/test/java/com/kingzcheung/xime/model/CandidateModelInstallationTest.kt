@@ -16,10 +16,10 @@ class CandidateModelInstallationTest {
         val bytes = "grammar:\n  language: wanxiang-lts-zh-hans".toByteArray()
         File(runtime, "t9_pinyin.schema.yaml").writeBytes(bytes)
         val manifest = "${hash(bytes)}\t${bytes.size}\trime_chinese/t9_pinyin.schema.yaml\tt9_pinyin.schema.yaml\n"
-        assertFalse(hasExternalGrammarConsumer(runtime, manifest, grammar))
+        assertFalse(hasExternalGrammarConsumer(runtime, File(runtime, "build"), manifest, grammar))
         File(runtime, "wanxiang.schema.yaml").writeText("schema:\n  schema_id: wanxiang\n")
         File(runtime, "build/wanxiang.schema.yaml").apply { parentFile!!.mkdirs(); writeBytes(bytes) }
-        assertTrue(hasExternalGrammarConsumer(runtime, manifest, grammar))
+        assertTrue(hasExternalGrammarConsumer(runtime, File(runtime, "build"), manifest, grammar))
     }
     @get:Rule val temporary = TemporaryFolder()
     private fun hash(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
@@ -88,9 +88,18 @@ class CandidateModelInstallationTest {
 
     @Test fun retiredVersionsStayRecognizableButAreNotOfferedForDownload() {
         val full = CandidateModelCatalog.models.first { it.id == CandidateModelCatalog.NGRAM }
-        assertEquals(listOf("v3-ls-tri-jue1105-c3"), full.downloadableVersions.map { it.version })
-        assertEquals("v3-ls-tri-jue1105-c3", full.resolvedVersion()?.version)
+        assertEquals(listOf("v11b-190m-r7pro", "v10d-r6pro", "v10d-dr5pro"), full.downloadableVersions.map { it.version })
+        assertEquals("v11b-190m-r7pro", full.resolvedVersion()?.version)
         assertTrue(full.versions.any { it.retired && it.files.single().sizeBytes == 367598664L })
+        val enhanced = CandidateModelCatalog.models.first { it.id == CandidateModelCatalog.NGRAM_ENHANCED }
+        assertEquals("v11b-67m-r7pro", enhanced.resolvedVersion()?.version)
+        val balanced = CandidateModelCatalog.models.first { it.id == CandidateModelCatalog.NGRAM_SMALL }
+        assertEquals("v11b-34m-dr6pro", balanced.resolvedVersion()?.version)
+        val lite = CandidateModelCatalog.models.first { it.id == CandidateModelCatalog.NGRAM_LITE }
+        assertEquals("v11b-9m-rs2pro", lite.resolvedVersion()?.version)
+        val second = CandidateModelCatalog.models.first { it.id == CandidateModelCatalog.SECOND_OPINION }
+        assertEquals("v2-orth35", second.resolvedVersion()?.version)
+        assertFalse(CandidateModelCatalog.SECOND_OPINION in CandidateModelCatalog.NGRAM_TIERS)
         val sentence = CandidateModelCatalog.models.first { it.id == CandidateModelCatalog.SENTENCE }
         assertTrue(sentence.downloadableVersions.isEmpty())
         // 语法增强被九键词组模型取代：不再提供下载，但最新一份仍认得出来（可删、可被自动清理）。

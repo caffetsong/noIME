@@ -9,110 +9,97 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
+import com.kingzcheung.xime.speech.caption.CaptionSpectrum
 import kotlinx.coroutines.flow.first
-import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.exp
-import kotlin.math.sin
 
-// Cylenx menu ribbon (core/ui/pulse_geometry.gd, pulse_recipe): 19 hairlines over 96 points.
-private const val LINES = 19
-private const val POINTS = 96
-private const val CYCLES = 1.65f
-private const val AMPLITUDE = .36f
+// Follows a sound within a few frames, falls back over about half a second, so a word stays visible
+// instead of flicking once and vanishing.
 private const val ATTACK = 32f
-// Falls back over about half a second, so a word stays visible instead of flicking once and vanishing.
 private const val RELEASE = 7f
 private const val QUIET = .001f
 /** Room hum below this stays flat, so a quiet room costs no redraws. */
 private const val FLOOR = .06f
 /**
- * Loudness stays absolute (the spectrum's fixed dB window), so quiet, normal and loud speech look
+ * Level stays absolute (the spectrum's fixed dB window), so quiet, normal and loud speech look
  * different; a curve lifts the middle so normal speech uses most of the height. A linear scale on a
  * 24 dp strip left normal speech a sliver that flicked once and vanished (user 2026-10-27).
  */
 // Tablet recordings (2026-10-18): speech frames' loudest band sits at .46-.72 of the window, so .55 is loud.
 private const val LOUD = .55f
 private const val CURVE = .5f
-/** Every band rises with the loudest one, so the whole ribbon swells with the voice, not one bump. */
-private const val CARRY = .7f
+/** Points across the width; the bands are smoothly joined between them. */
+private const val POINTS = 128
+/** Share of the half height the loudest band may take, so the shape never touches the strip's edge. */
+private const val REACH = .92f
 internal fun ribbonLevel(band: Float): Float =
     if (band < FLOOR) 0f else ((band - FLOOR) / (LOUD - FLOOR)).coerceIn(0f, 1f).let { Math.pow(it.toDouble(), CURVE.toDouble()).toFloat() }
 
 /**
- * Sound made visible for a reader who cannot hear it: a ribbon of fine lines that opens where
- * the voice has energy (low pitches left, high right) and lies flat in silence. Purely
+ * Sound made visible for a reader who cannot hear it: the log-mel spectrum ([CaptionSpectrum])
+ * drawn as a shape mirrored about the divider line, low pitch on the left, high on the right, each
+ * band as tall as it is loud (user 2026-12-14: the old 19 sine hairlines only followed loudness).
+ * A man's voice opens the left third, an 「s」 the right end; silence leaves the line flat. Purely
  * decorative and touch-transparent; it never animates while the room is quiet.
+ *
+ * Cheap on purpose: [bands] is read by the animation and never in composition, so a new spectrum (30 a
+ * second) recomposes nothing; the line has a layer of its own, so a redraw records this line and not the
+ * page around it; and it moves at the caption tick ([awaitCaptionFrame]), not at the screen's refresh rate.
  */
 @Composable
-internal fun SoundRibbon(bands: FloatArray, active: Boolean, color: Color, modifier: Modifier = Modifier) {
-    val target by rememberUpdatedState(if (active) bands else null)
-    val shown = remember { FloatArray(bands.size) }
+internal fun SoundRibbon(bands: () -> FloatArray, active: Boolean, color: Color, modifier: Modifier = Modifier,
+    bandCount: Int = CaptionSpectrum.BANDS) {
+    val source by rememberUpdatedState(bands)
+    val listening by rememberUpdatedState(active)
+    val shown = remember(bandCount) { FloatArray(bandCount) }
     var frame by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(shown) {
         var last = 0L
         while (true) {
             // Sleep until there is sound to follow or a shape to let settle.
             if (shown.all { it == 0f }) {
-                snapshotFlow { target?.any { it > FLOOR } == true }.first { it }
+                snapshotFlow { listening && source().any { it > FLOOR } }.first { it }
                 last = 0L
             }
-            withFrameNanos { now ->
-                val dt = if (last == 0L) 1f / 60 else ((now - last) / 1e9f).coerceIn(0f, .1f)
-                last = now
-                val goal = target
-                val loudest = goal?.maxOrNull() ?: 0f
-                for (i in shown.indices) {
-                    val want = ribbonLevel(maxOf(goal?.getOrNull(i) ?: 0f, loudest * CARRY))
-                    val speed = if (want > shown[i]) ATTACK else RELEASE
-                    shown[i] += (want - shown[i]) * (1f - exp(-dt * speed))
-                    if (want == 0f && shown[i] < QUIET) shown[i] = 0f
-                }
-                frame = now
+            val now = awaitCaptionFrame()
+            val dt = if (last == 0L) CAPTION_TICK_MS / 1000f else ((now - last) / 1e9f).coerceIn(0f, .1f)
+            last = now
+            val goal = if (listening) source() else null
+            for (i in shown.indices) {
+                val want = ribbonLevel(goal?.getOrNull(i) ?: 0f)
+                val speed = if (want > shown[i]) ATTACK else RELEASE
+                shown[i] += (want - shown[i]) * (1f - exp(-dt * speed))
+                if (want == 0f && shown[i] < QUIET) shown[i] = 0f
             }
+            frame = now
         }
     }
-    Canvas(modifier) {
+    val path = remember { Path() }
+    Canvas(modifier.graphicsLayer()) {
         @Suppress("UNUSED_VARIABLE") val tick = frame
-        val w = size.width; val h = size.height
-        val stroke = 1.2.dp.toPx()
-        val ys = Array(LINES) { FloatArray(POINTS + 1) }
-        for (line in 0 until LINES) {
-            val layer = line.toFloat() / (LINES - 1)
-            for (p in 0..POINTS) {
-                val t = p.toFloat() / POINTS
-                val position = t * (shown.size - 1)
-                val index = position.toInt().coerceAtMost(shown.size - 1)
-                val next = (index + 1).coerceAtMost(shown.size - 1)
-                val f = position - index
-                val energy = shown[index] + (shown[next] - shown[index]) * f * f * (3 - 2 * f)
-                val curvature = sin(t * 2 * PI.toFloat() * CYCLES + layer * 2.8f)
-                ys[line][p] = h * (.5f + AMPLITUDE * energy * (curvature + (layer - .5f) * .7f))
-            }
+        if (shown.isEmpty() || shown.all { it == 0f }) return@Canvas
+        val w = size.width; val mid = size.height / 2; val reach = mid * REACH
+        fun level(p: Int): Float {
+            val t = p.toFloat() / POINTS
+            // Band centres sit evenly across the width (equal mel steps); smoothstep between neighbours.
+            val position = (t * shown.size - .5f).coerceIn(0f, (shown.size - 1).toFloat())
+            val index = position.toInt().coerceAtMost(shown.size - 1)
+            val next = (index + 1).coerceAtMost(shown.size - 1)
+            val f = position - index
+            val energy = shown[index] + (shown[next] - shown[index]) * f * f * (3 - 2 * f)
+            // The two ends taper into the line, so the shape never ends in a cliff.
+            return energy * smooth(t / .04f) * (1f - smooth((t - .96f) / .04f))
         }
-        val peak = shown.maxOrNull() ?: 0f
-        for (line in 0 until LINES) {
-            val layer = line.toFloat() / (LINES - 1)
-            val activeAlpha = .2f + .6f * (1f - abs(layer - .5f) * 2f) + peak * .12f
-            for (p in 0 until POINTS) {
-                val t = (p + .5f) / POINTS
-                var top = ys[0][p]; var bottom = top
-                for (l in 1 until LINES) { top = minOf(top, ys[l][p]); bottom = maxOf(bottom, ys[l][p]) }
-                val spread = ((bottom - top) / 8f).coerceIn(0f, 1f)
-                val activity = spread * spread * (3 - 2 * spread)
-                val edge = smooth(t / .06f) * (1f - smooth((t - .94f) / .06f))
-                val alpha = (.12f / LINES + (activeAlpha - .12f / LINES) * activity) * edge
-                if (alpha <= .002f) continue
-                drawLine(color.copy(alpha = color.alpha * alpha.coerceIn(0f, 1f)),
-                    Offset(w * p / POINTS, ys[line][p]), Offset(w * (p + 1) / POINTS, ys[line][p + 1]), stroke, StrokeCap.Round)
-            }
-        }
+        path.reset()
+        path.moveTo(0f, mid)
+        for (p in 0..POINTS) path.lineTo(w * p / POINTS, mid - reach * level(p))
+        for (p in POINTS downTo 0) path.lineTo(w * p / POINTS, mid + reach * level(p))
+        path.close()
+        drawPath(path, color.copy(alpha = color.alpha * .75f))
     }
 }
 

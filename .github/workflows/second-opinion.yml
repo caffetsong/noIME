@@ -1,0 +1,54 @@
+# 停一下挑整句时再问一个公开的语言模型，能多对几句：离线比较，做法见 tools/ime_lab/second_opinion/models.py。只用公开语料。
+name: Second Opinion
+
+permissions:
+  contents: write  # rel.py: the converted files go into a draft release (never published)
+
+on:
+  push:
+    branches: ['claude/autodev-twoscorers*']
+    paths: ['tools/ime_lab/second_opinion/models.txt']
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      models: ${{ steps.plan.outputs.models }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: plan
+        run: python3 -c "import json; print('models=' + json.dumps([l.strip() for l in open('tools/ime_lab/second_opinion/models.txt') if l.strip() and not l.startswith('#')]))" >> "$GITHUB_OUTPUT"
+  score:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        model: ${{ fromJSON(needs.plan.outputs.models) }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: pip install -q torch --index-url https://download.pytorch.org/whl/cpu && pip install -q 'transformers<5' numpy onnx onnxruntime
+      - name: license
+        run: |
+          m=$(echo "${{ matrix.model }}" | cut -d' ' -f1)
+          curl -fsSL "https://huggingface.co/api/models/$m" | python3 -c "import json,sys; d=json.load(sys.stdin); print('LICENSE', d.get('id'), d.get('cardData'), [t for t in d.get('tags', []) if 'license' in t], d.get('sha'), [f['rfilename'] for f in d.get('siblings', [])])"
+          curl -fsSL "https://huggingface.co/$m/raw/main/README.md" | head -120 || true
+      - name: score
+        run: cd tools/ime_lab/second_opinion && python3 models.py pool-9.json.xz,pool-14.json.xz,pool-26.json.xz ${{ matrix.model }}
+      # "convert": the engine's file of it (convert.py), read back over the same pools; the file is kept as an attachment.
+      - name: convert
+        if: contains(matrix.model, 'convert')
+        run: |
+          cd tools/ime_lab/second_opinion
+          curl -fsSL -o t9_rerank.vocab https://github.com/Cyletix/CyIME/releases/download/models/t9_rerank-v1.vocab
+          python3 convert.py "$(echo '${{ matrix.model }}' | cut -d' ' -f1)" t9_rerank.vocab t9_second.onnx
+          ls -l t9_second.onnx; sha256sum t9_second.onnx
+          python3 read_onnx.py t9_second.onnx t9_rerank.vocab pool-9.json.xz,pool-14.json.xz,pool-26.json.xz
+      - if: contains(matrix.model, 'convert')
+        env: { GITHUB_TOKEN: '${{ github.token }}' }
+        run: cd tools/ime_lab/second_opinion && python3 rel.py put "t9_second-$(echo '${{ matrix.model }}' | cut -d' ' -f1 | tr '/' '_').onnx" t9_second.onnx
+      - if: contains(matrix.model, 'convert')
+        uses: actions/upload-artifact@v7
+        with: { name: 'second-${{ strategy.job-index }}', path: tools/ime_lab/second_opinion/t9_second.onnx, retention-days: 14, compression-level: 0 }

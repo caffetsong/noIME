@@ -1,9 +1,6935 @@
 {
   "format": "cyime.cell-words.v1",
-  "revision": 1,
+  "revision": 2,
   "dictionaries": {
     "builtin_arknights": [
-      { "word": "精一队", "code": "jing yi dui" }
+      {
+        "word": "万国信使",
+        "code": "wan guo xin shi"
+      },
+      {
+        "word": "专业人士分队",
+        "code": "zhuan ye ren shi fen dui"
+      },
+      {
+        "word": "东国",
+        "code": "dong guo"
+      },
+      {
+        "word": "中坚寻访",
+        "code": "zhong jian xun fang"
+      },
+      {
+        "word": "中坚甄选",
+        "code": "zhong jian zhen xuan"
+      },
+      {
+        "word": "中继器",
+        "code": "zhong ji qi"
+      },
+      {
+        "word": "临光家",
+        "code": "lin guang jia"
+      },
+      {
+        "word": "乌萨斯",
+        "code": "wu sa si"
+      },
+      {
+        "word": "乌萨斯内卫",
+        "code": "wu sa si nei wei"
+      },
+      {
+        "word": "乌萨斯学生自治团",
+        "code": "wu sa si xue sheng zi zhi tuan"
+      },
+      {
+        "word": "云母",
+        "code": "yun mu"
+      },
+      {
+        "word": "亚历山德丽娜",
+        "code": "ya li shan de li na"
+      },
+      {
+        "word": "代理人分队",
+        "code": "dai li ren fen dui"
+      },
+      {
+        "word": "以人为本分队",
+        "code": "yi ren wei ben fen dui"
+      },
+      {
+        "word": "伊万杰利斯塔",
+        "code": "yi wan jie li si ta"
+      },
+      {
+        "word": "伊比利亚",
+        "code": "yi bi li ya"
+      },
+      {
+        "word": "伊比利亚审判庭",
+        "code": "yi bi li ya shen pan ting"
+      },
+      {
+        "word": "众魂",
+        "code": "zhong hun"
+      },
+      {
+        "word": "伦蒂尼姆",
+        "code": "lun di ni mu"
+      },
+      {
+        "word": "作战记录",
+        "code": "zuo zhan ji lu"
+      },
+      {
+        "word": "佣兵",
+        "code": "yong bing"
+      },
+      {
+        "word": "依律镇抚",
+        "code": "yi lv zhen fu"
+      },
+      {
+        "word": "促融共竞",
+        "code": "cu rong gong jing"
+      },
+      {
+        "word": "保存者",
+        "code": "bao cun zhe"
+      },
+      {
+        "word": "信用交易所",
+        "code": "xin yong jiao yi suo"
+      },
+      {
+        "word": "傀影与猩红孤钻",
+        "code": "kui ying yu xing hong gu zuan"
+      },
+      {
+        "word": "克里斯滕",
+        "code": "ke li si teng"
+      },
+      {
+        "word": "内化宇宙",
+        "code": "nei hua yu zhou"
+      },
+      {
+        "word": "冻河",
+        "code": "dong he"
+      },
+      {
+        "word": "净罪作战",
+        "code": "jing zui zuo zhan"
+      },
+      {
+        "word": "切利妮娜",
+        "code": "qie li ni na"
+      },
+      {
+        "word": "切削液",
+        "code": "qie xiao ye"
+      },
+      {
+        "word": "初旬",
+        "code": "chu xun"
+      },
+      {
+        "word": "前文明",
+        "code": "qian wen ming"
+      },
+      {
+        "word": "博闻广记分队",
+        "code": "bo wen guang ji fen dui"
+      },
+      {
+        "word": "卡兹戴尔",
+        "code": "ka zi dai er"
+      },
+      {
+        "word": "卡尔顿",
+        "code": "ka er dun"
+      },
+      {
+        "word": "双子女皇",
+        "code": "shuang zi nv huang"
+      },
+      {
+        "word": "双王记",
+        "code": "shuang wang ji"
+      },
+      {
+        "word": "变形者集群",
+        "code": "bian xing zhe ji qun"
+      },
+      {
+        "word": "叶莲娜",
+        "code": "ye lian na"
+      },
+      {
+        "word": "司岁台",
+        "code": "si sui tai"
+      },
+      {
+        "word": "司岁台分队",
+        "code": "si sui tai fen dui"
+      },
+      {
+        "word": "后勤分队",
+        "code": "hou qin fen dui"
+      },
+      {
+        "word": "启示",
+        "code": "qi shi"
+      },
+      {
+        "word": "哥伦比亚",
+        "code": "ge lun bi ya"
+      },
+      {
+        "word": "商贾分队",
+        "code": "shang gu fen dui"
+      },
+      {
+        "word": "喀兰贸易",
+        "code": "ka lan mao yi"
+      },
+      {
+        "word": "因地制宜分队",
+        "code": "yin di zhi yi fen dui"
+      },
+      {
+        "word": "团结阵线分队",
+        "code": "tuan jie zhen xian fen dui"
+      },
+      {
+        "word": "土块",
+        "code": "tu kuai"
+      },
+      {
+        "word": "地质调查分队",
+        "code": "di zhi diao cha fen dui"
+      },
+      {
+        "word": "地面突破分队",
+        "code": "di mian tu po fen dui"
+      },
+      {
+        "word": "坍缩",
+        "code": "tan suo"
+      },
+      {
+        "word": "坍缩体",
+        "code": "tan suo ti"
+      },
+      {
+        "word": "坍缩值",
+        "code": "tan suo zhi"
+      },
+      {
+        "word": "埃芒加德",
+        "code": "ai mang jia de"
+      },
+      {
+        "word": "堡垒战术分队",
+        "code": "bao lei zhan shu fen dui"
+      },
+      {
+        "word": "塑灵术师",
+        "code": "su ling shu shi"
+      },
+      {
+        "word": "塞西莉亚",
+        "code": "sai xi li ya"
+      },
+      {
+        "word": "多维合作",
+        "code": "duo wei he zuo"
+      },
+      {
+        "word": "多边贸易分队",
+        "code": "duo bian mao yi fen dui"
+      },
+      {
+        "word": "大弓",
+        "code": "da gong"
+      },
+      {
+        "word": "大炎",
+        "code": "da yan"
+      },
+      {
+        "word": "大理寺",
+        "code": "da li si"
+      },
+      {
+        "word": "大祭司",
+        "code": "da ji si"
+      },
+      {
+        "word": "大群",
+        "code": "da qun"
+      },
+      {
+        "word": "大荒城",
+        "code": "da huang cheng"
+      },
+      {
+        "word": "天使之城",
+        "code": "tian shi zhi cheng"
+      },
+      {
+        "word": "天师府",
+        "code": "tian shi fu"
+      },
+      {
+        "word": "天师府分队",
+        "code": "tian shi fu fen dui"
+      },
+      {
+        "word": "天灾",
+        "code": "tian zai"
+      },
+      {
+        "word": "太傅",
+        "code": "tai fu"
+      },
+      {
+        "word": "奥尔佳",
+        "code": "ao er jia"
+      },
+      {
+        "word": "奶羊",
+        "code": "nai yang"
+      },
+      {
+        "word": "如星空般深蓝",
+        "code": "ru xing kong ban shen lan"
+      },
+      {
+        "word": "宁辞秋",
+        "code": "ning ci qiu"
+      },
+      {
+        "word": "安史之乱",
+        "code": "an shi zhi luan"
+      },
+      {
+        "word": "安多恩",
+        "code": "an duo en"
+      },
+      {
+        "word": "定向甄选",
+        "code": "ding xiang zhen xuan"
+      },
+      {
+        "word": "审判官",
+        "code": "shen pan guan"
+      },
+      {
+        "word": "审判庭",
+        "code": "shen pan ting"
+      },
+      {
+        "word": "家具零件",
+        "code": "jia ju ling jian"
+      },
+      {
+        "word": "密文板",
+        "code": "mi wen ban"
+      },
+      {
+        "word": "寻访参数模型",
+        "code": "xun fang can shu mo xing"
+      },
+      {
+        "word": "小自在",
+        "code": "xiao zi zai"
+      },
+      {
+        "word": "尚蜀",
+        "code": "shang shu"
+      },
+      {
+        "word": "尤里卡",
+        "code": "you li ka"
+      },
+      {
+        "word": "岁兽",
+        "code": "sui shou"
+      },
+      {
+        "word": "岁影回音分队",
+        "code": "sui ying hui yin fen dui"
+      },
+      {
+        "word": "岁片",
+        "code": "sui pian"
+      },
+      {
+        "word": "岁的界园志异",
+        "code": "sui de jie yuan zhi yi"
+      },
+      {
+        "word": "崔林特尔梅",
+        "code": "cui lin te er mei"
+      },
+      {
+        "word": "巡空者",
+        "code": "xun kong zhe"
+      },
+      {
+        "word": "左宣辽",
+        "code": "zuo xuan liao"
+      },
+      {
+        "word": "左将军",
+        "code": "zuo jiang jun"
+      },
+      {
+        "word": "巨兽",
+        "code": "ju shou"
+      },
+      {
+        "word": "巫王",
+        "code": "wu wang"
+      },
+      {
+        "word": "巴别塔",
+        "code": "ba bie ta"
+      },
+      {
+        "word": "巴别塔恶灵",
+        "code": "ba bie ta e ling"
+      },
+      {
+        "word": "帕尔维斯",
+        "code": "pa er wei si"
+      },
+      {
+        "word": "干员密录",
+        "code": "gan yuan mi lu"
+      },
+      {
+        "word": "平凡即是喜乐",
+        "code": "ping fan ji shi xi le"
+      },
+      {
+        "word": "应急承重小组",
+        "code": "ying ji cheng zhong xiao zu"
+      },
+      {
+        "word": "应急理智顶液",
+        "code": "ying ji li zhi ding ye"
+      },
+      {
+        "word": "开拓者分队",
+        "code": "kai tuo zhe fen dui"
+      },
+      {
+        "word": "异想天开分队",
+        "code": "yi xiang tian kai fen dui"
+      },
+      {
+        "word": "引航者试炼",
+        "code": "yin hang zhe shi lian"
+      },
+      {
+        "word": "弗莱蒙特",
+        "code": "fu lai meng te"
+      },
+      {
+        "word": "弦惊",
+        "code": "xian jing"
+      },
+      {
+        "word": "弧光作战",
+        "code": "hu guang zuo zhan"
+      },
+      {
+        "word": "强制重启",
+        "code": "qiang zhi chong qi"
+      },
+      {
+        "word": "彩虹小队",
+        "code": "cai hong xiao dui"
+      },
+      {
+        "word": "征服者传说",
+        "code": "zheng fu zhe chuan shuo"
+      },
+      {
+        "word": "德托莱多",
+        "code": "de tuo lai duo"
+      },
+      {
+        "word": "德米特里",
+        "code": "de mi te li"
+      },
+      {
+        "word": "心胜于物分队",
+        "code": "xin sheng yu wu fen dui"
+      },
+      {
+        "word": "思绪",
+        "code": "si xu"
+      },
+      {
+        "word": "恩斯特",
+        "code": "en si te"
+      },
+      {
+        "word": "息潮的代价",
+        "code": "xi chao de dai jia"
+      },
+      {
+        "word": "感染生物",
+        "code": "gan ran sheng wu"
+      },
+      {
+        "word": "感染者",
+        "code": "gan ran zhe"
+      },
+      {
+        "word": "手性屈光体",
+        "code": "shou xing qu guang ti"
+      },
+      {
+        "word": "技巧概要",
+        "code": "ji qiao gai yao"
+      },
+      {
+        "word": "抗干扰指数",
+        "code": "kang gan rao zhi shu"
+      },
+      {
+        "word": "折光",
+        "code": "zhe guang"
+      },
+      {
+        "word": "拉特兰公证所",
+        "code": "la te lan gong zheng suo"
+      },
+      {
+        "word": "拉特兰教宗",
+        "code": "la te lan jiao zong"
+      },
+      {
+        "word": "拟态学者分队",
+        "code": "ni tai xue zhe fen dui"
+      },
+      {
+        "word": "指挥分队",
+        "code": "zhi hui fen dui"
+      },
+      {
+        "word": "探索者的银凇止境",
+        "code": "tan suo zhe de yin song zhi jing"
+      },
+      {
+        "word": "撼地者",
+        "code": "han di zhe"
+      },
+      {
+        "word": "整合运动",
+        "code": "zheng he yun dong"
+      },
+      {
+        "word": "文明开化分队",
+        "code": "wen ming kai hua fen dui"
+      },
+      {
+        "word": "文明的存续",
+        "code": "wen ming de cun xu"
+      },
+      {
+        "word": "文月",
+        "code": "wen yue"
+      },
+      {
+        "word": "旅骨",
+        "code": "lv gu"
+      },
+      {
+        "word": "无瑕之日",
+        "code": "wu xia zhi ri"
+      },
+      {
+        "word": "无胄盟",
+        "code": "wu zhou meng"
+      },
+      {
+        "word": "旧日重燃",
+        "code": "jiu ri chong ran"
+      },
+      {
+        "word": "星星不愿入睡",
+        "code": "xing xing bu yuan ru shui"
+      },
+      {
+        "word": "普瑞赛斯",
+        "code": "pu rui sai si"
+      },
+      {
+        "word": "朝陇山",
+        "code": "zhao long shan"
+      },
+      {
+        "word": "本源研修分队",
+        "code": "ben yuan yan xiu fen dui"
+      },
+      {
+        "word": "本源近卫",
+        "code": "ben yuan jin wei"
+      },
+      {
+        "word": "本源铁卫",
+        "code": "ben yuan tie wei"
+      },
+      {
+        "word": "杜卡雷",
+        "code": "du ka lei"
+      },
+      {
+        "word": "构想",
+        "code": "gou xiang"
+      },
+      {
+        "word": "柳德米拉",
+        "code": "liu de mi la"
+      },
+      {
+        "word": "标准寻访",
+        "code": "biao zhun xun fang"
+      },
+      {
+        "word": "格拉斯哥帮",
+        "code": "ge la si ge bang"
+      },
+      {
+        "word": "梁洵",
+        "code": "liang xun"
+      },
+      {
+        "word": "棋行险着分队",
+        "code": "qi xing xian zhao fen dui"
+      },
+      {
+        "word": "森蚺",
+        "code": "sen ran"
+      },
+      {
+        "word": "槐天裴",
+        "code": "huai tian pei"
+      },
+      {
+        "word": "武者",
+        "code": "wu zhe"
+      },
+      {
+        "word": "死魂灵",
+        "code": "si hun ling"
+      },
+      {
+        "word": "水月与深蓝之树",
+        "code": "shui yue yu shen lan zhi shu"
+      },
+      {
+        "word": "永恒狩猎分队",
+        "code": "yong heng shou lie fen dui"
+      },
+      {
+        "word": "汐斯塔",
+        "code": "xi si ta"
+      },
+      {
+        "word": "沃尔西尼",
+        "code": "wo er xi ni"
+      },
+      {
+        "word": "沉沦者的黑流树海",
+        "code": "chen lun zhe de hei liu shu hai"
+      },
+      {
+        "word": "沉默之章",
+        "code": "chen mo zhi zhang"
+      },
+      {
+        "word": "法术造物",
+        "code": "fa shu zao wu"
+      },
+      {
+        "word": "泥岩小队",
+        "code": "ni yan xiao dui"
+      },
+      {
+        "word": "泰拉",
+        "code": "tai la"
+      },
+      {
+        "word": "泰拉大陆",
+        "code": "tai la da lu"
+      },
+      {
+        "word": "浊燃作战",
+        "code": "zhuo ran zuo zhan"
+      },
+      {
+        "word": "浮士德",
+        "code": "fu shi de"
+      },
+      {
+        "word": "海嗣",
+        "code": "hai si"
+      },
+      {
+        "word": "涤墨作战",
+        "code": "di mo zuo zhan"
+      },
+      {
+        "word": "液化醚吸聚体",
+        "code": "ye hua mi xi ju ti"
+      },
+      {
+        "word": "液化高能气体",
+        "code": "ye hua gao neng qi ti"
+      },
+      {
+        "word": "深海猎人",
+        "code": "shen hai lie ren"
+      },
+      {
+        "word": "温蒂戈",
+        "code": "wen di ge"
+      },
+      {
+        "word": "游击手",
+        "code": "you ji shou"
+      },
+      {
+        "word": "游客分队",
+        "code": "you ke fen dui"
+      },
+      {
+        "word": "源石宇宙",
+        "code": "yuan shi yu zhou"
+      },
+      {
+        "word": "源石计划",
+        "code": "yuan shi ji hua"
+      },
+      {
+        "word": "源石造物",
+        "code": "yuan shi zao wu"
+      },
+      {
+        "word": "滑稽喜剧",
+        "code": "hua ji xi ju"
+      },
+      {
+        "word": "潮曦作战",
+        "code": "chao xi zuo zhan"
+      },
+      {
+        "word": "炎国",
+        "code": "yan guo"
+      },
+      {
+        "word": "炎魔",
+        "code": "yan mo"
+      },
+      {
+        "word": "点刺成锭分队",
+        "code": "dian ci cheng ding fen dui"
+      },
+      {
+        "word": "炼金师",
+        "code": "lian jin shi"
+      },
+      {
+        "word": "烛火",
+        "code": "zhu huo"
+      },
+      {
+        "word": "熔炉还魂记",
+        "code": "rong lu huan hun ji"
+      },
+      {
+        "word": "燧石",
+        "code": "sui shi"
+      },
+      {
+        "word": "物尽其用分队",
+        "code": "wu jin qi yong fen dui"
+      },
+      {
+        "word": "特勤分队",
+        "code": "te qin fen dui"
+      },
+      {
+        "word": "特训分队",
+        "code": "te xun fen dui"
+      },
+      {
+        "word": "特里蒙",
+        "code": "te li meng"
+      },
+      {
+        "word": "狗剩",
+        "code": "gou sheng"
+      },
+      {
+        "word": "独眼巨人",
+        "code": "du yan ju ren"
+      },
+      {
+        "word": "猎潮的骑士",
+        "code": "lie chao de qi shi"
+      },
+      {
+        "word": "玉门",
+        "code": "yu men"
+      },
+      {
+        "word": "玻利瓦尔",
+        "code": "bo li wa er"
+      },
+      {
+        "word": "理智合剂",
+        "code": "li zhi he ji"
+      },
+      {
+        "word": "理智顶液",
+        "code": "li zhi ding ye"
+      },
+      {
+        "word": "生活至上分队",
+        "code": "sheng huo zhi shang fen dui"
+      },
+      {
+        "word": "电极单元",
+        "code": "dian ji dan yuan"
+      },
+      {
+        "word": "白垩",
+        "code": "bai e"
+      },
+      {
+        "word": "百灶",
+        "code": "bai zao"
+      },
+      {
+        "word": "监工专员",
+        "code": "jian gong zhuan yuan"
+      },
+      {
+        "word": "盛大揭幕",
+        "code": "sheng da jie mu"
+      },
+      {
+        "word": "直至冬夜降临",
+        "code": "zhi zhi dong ye jiang lin"
+      },
+      {
+        "word": "矛头分队",
+        "code": "mao tou fen dui"
+      },
+      {
+        "word": "知学分队",
+        "code": "zhi xue fen dui"
+      },
+      {
+        "word": "短暂光芒",
+        "code": "duan zan guang mang"
+      },
+      {
+        "word": "石棺",
+        "code": "shi guan"
+      },
+      {
+        "word": "矿石杀手",
+        "code": "kuang shi sha shou"
+      },
+      {
+        "word": "矿石病",
+        "code": "kuang shi bing"
+      },
+      {
+        "word": "研究分队",
+        "code": "yan jiu fen dui"
+      },
+      {
+        "word": "破坏战术分队",
+        "code": "po huai zhan shu fen dui"
+      },
+      {
+        "word": "碎骨",
+        "code": "sui gu"
+      },
+      {
+        "word": "秉烛人",
+        "code": "bing zhu ren"
+      },
+      {
+        "word": "科学主义分队",
+        "code": "ke xue zhu yi fen dui"
+      },
+      {
+        "word": "科西切",
+        "code": "ke xi qie"
+      },
+      {
+        "word": "移动城市",
+        "code": "yi dong cheng shi"
+      },
+      {
+        "word": "突击战术分队",
+        "code": "tu ji zhan shu fen dui"
+      },
+      {
+        "word": "策士",
+        "code": "ce shi"
+      },
+      {
+        "word": "米莎",
+        "code": "mi sha"
+      },
+      {
+        "word": "米诺斯",
+        "code": "mi nuo si"
+      },
+      {
+        "word": "类凝结核",
+        "code": "lei ning jie he"
+      },
+      {
+        "word": "精一队",
+        "code": "jing yi dui"
+      },
+      {
+        "word": "精英干员",
+        "code": "jing ying gan yuan"
+      },
+      {
+        "word": "红松骑士团",
+        "code": "hong song qi shi tuan"
+      },
+      {
+        "word": "终始",
+        "code": "zhong shi"
+      },
+      {
+        "word": "维多利亚",
+        "code": "wei duo li ya"
+      },
+      {
+        "word": "维度重构",
+        "code": "wei du chong gou"
+      },
+      {
+        "word": "耀阳",
+        "code": "yao yang"
+      },
+      {
+        "word": "联锁竞赛",
+        "code": "lian suo jing sai"
+      },
+      {
+        "word": "聚能动力单元",
+        "code": "ju neng dong li dan yuan"
+      },
+      {
+        "word": "自深处的一瞥",
+        "code": "zi shen chu de yi pie"
+      },
+      {
+        "word": "至纯源石",
+        "code": "zhi chun yuan shi"
+      },
+      {
+        "word": "舞会终场",
+        "code": "wu hui zhong chang"
+      },
+      {
+        "word": "花团锦簇分队",
+        "code": "hua tuan jin cu fen dui"
+      },
+      {
+        "word": "莎草",
+        "code": "sha cao"
+      },
+      {
+        "word": "莎草",
+        "code": "suo cao"
+      },
+      {
+        "word": "莱塔尼亚",
+        "code": "lai ta ni ya"
+      },
+      {
+        "word": "莱欧斯小队",
+        "code": "lai ou si xiao dui"
+      },
+      {
+        "word": "莱特",
+        "code": "lai te"
+      },
+      {
+        "word": "莱茵生命",
+        "code": "lai yin sheng ming"
+      },
+      {
+        "word": "菲舍尔",
+        "code": "fei she er"
+      },
+      {
+        "word": "萨卡兹",
+        "code": "sa ka zi"
+      },
+      {
+        "word": "萨卡兹的无终奇语",
+        "code": "sa ka zi de wu zhong qi yu"
+      },
+      {
+        "word": "萨米",
+        "code": "sa mi"
+      },
+      {
+        "word": "落子无悔",
+        "code": "luo zi wu hui"
+      },
+      {
+        "word": "蒸汽骑士",
+        "code": "zheng qi qi shi"
+      },
+      {
+        "word": "蓝图测绘分队",
+        "code": "lan tu ce hui fen dui"
+      },
+      {
+        "word": "蓝天使",
+        "code": "lan tian shi"
+      },
+      {
+        "word": "血骑士",
+        "code": "xue qi shi"
+      },
+      {
+        "word": "血魔大君",
+        "code": "xue mo da jun"
+      },
+      {
+        "word": "行商",
+        "code": "xing shang"
+      },
+      {
+        "word": "行铃",
+        "code": "xing ling"
+      },
+      {
+        "word": "裂空炮手",
+        "code": "lie kong pao shou"
+      },
+      {
+        "word": "西西里夫人",
+        "code": "xi xi li fu ren"
+      },
+      {
+        "word": "观测者",
+        "code": "guan ce zhe"
+      },
+      {
+        "word": "调度者",
+        "code": "diao du zhe"
+      },
+      {
+        "word": "贝尔纳多",
+        "code": "bei er na duo"
+      },
+      {
+        "word": "质检专员",
+        "code": "zhi jian zhuan yuan"
+      },
+      {
+        "word": "费尔迪南",
+        "code": "fei er di nan"
+      },
+      {
+        "word": "贾斯汀",
+        "code": "jia si ting"
+      },
+      {
+        "word": "贾维团伙",
+        "code": "jia wei tuan huo"
+      },
+      {
+        "word": "资质凭证",
+        "code": "zi zhi ping zheng"
+      },
+      {
+        "word": "赦罪师",
+        "code": "she zui shi"
+      },
+      {
+        "word": "赫尔昏佐伦",
+        "code": "he er hun zuo lun"
+      },
+      {
+        "word": "越过群山",
+        "code": "yue guo qun shan"
+      },
+      {
+        "word": "踏足遍历分队",
+        "code": "ta zu bian li fen dui"
+      },
+      {
+        "word": "达里奥",
+        "code": "da li ao"
+      },
+      {
+        "word": "迈凯伦",
+        "code": "mai kai lun"
+      },
+      {
+        "word": "远程战术分队",
+        "code": "yuan cheng zhan shu fen dui"
+      },
+      {
+        "word": "通宝",
+        "code": "tong bao"
+      },
+      {
+        "word": "通用凭证",
+        "code": "tong yong ping zheng"
+      },
+      {
+        "word": "遁入阇那",
+        "code": "dun ru she na"
+      },
+      {
+        "word": "邪魔",
+        "code": "xie mo"
+      },
+      {
+        "word": "郁金香",
+        "code": "yu jin xiang"
+      },
+      {
+        "word": "采购凭证",
+        "code": "cai gou ping zheng"
+      },
+      {
+        "word": "重相位对映体",
+        "code": "zhong xiang wei dui ying ti"
+      },
+      {
+        "word": "铜钱",
+        "code": "tong qian"
+      },
+      {
+        "word": "银枪天马",
+        "code": "yin qiang tian ma"
+      },
+      {
+        "word": "镜匠",
+        "code": "jing jiang"
+      },
+      {
+        "word": "长卷留痕",
+        "code": "chang juan liu hen"
+      },
+      {
+        "word": "闪击",
+        "code": "shan ji"
+      },
+      {
+        "word": "阵地射手",
+        "code": "zhen di she shou"
+      },
+      {
+        "word": "阿丽娜",
+        "code": "a li na"
+      },
+      {
+        "word": "阿兹卡班",
+        "code": "a zi ka ban"
+      },
+      {
+        "word": "阿图罗",
+        "code": "a tu luo"
+      },
+      {
+        "word": "阿尔萨斯",
+        "code": "a er sa si"
+      },
+      {
+        "word": "阿巴阿巴",
+        "code": "a ba a ba"
+      },
+      {
+        "word": "陈晖洁",
+        "code": "chen hui jie"
+      },
+      {
+        "word": "限定寻访",
+        "code": "xian ding xun fang"
+      },
+      {
+        "word": "陨星",
+        "code": "yun xing"
+      },
+      {
+        "word": "雅赛努斯",
+        "code": "ya sai nu si"
+      },
+      {
+        "word": "集群分队",
+        "code": "ji qun fen dui"
+      },
+      {
+        "word": "雪鸡",
+        "code": "xue ji"
+      },
+      {
+        "word": "雷姆必拓",
+        "code": "lei mu bi tuo"
+      },
+      {
+        "word": "静谧时代",
+        "code": "jing mi shi dai"
+      },
+      {
+        "word": "风暴眼",
+        "code": "feng bao yan"
+      },
+      {
+        "word": "风絮",
+        "code": "feng xu"
+      },
+      {
+        "word": "食腐者之王",
+        "code": "shi fu zhe zhi wang"
+      },
+      {
+        "word": "高台突破分队",
+        "code": "gao tai tu po fen dui"
+      },
+      {
+        "word": "高级凭证",
+        "code": "gao ji ping zheng"
+      },
+      {
+        "word": "高规格分队",
+        "code": "gao gui ge fen dui"
+      },
+      {
+        "word": "魂灵护送分队",
+        "code": "hun ling hu song fen dui"
+      },
+      {
+        "word": "魂灵熔炉",
+        "code": "hun ling rong lu"
+      },
+      {
+        "word": "魏彦吾",
+        "code": "wei yan wu"
+      },
+      {
+        "word": "鱼贩",
+        "code": "yu fan"
+      },
+      {
+        "word": "鲤氏侦探事务所",
+        "code": "li shi zhen tan shi wu suo"
+      },
+      {
+        "word": "麦克雷",
+        "code": "mai ke lei"
+      },
+      {
+        "word": "黑白入玄",
+        "code": "hei bai ru xuan"
+      },
+      {
+        "word": "黑角",
+        "code": "hei jiao"
+      },
+      {
+        "word": "黑钢国际",
+        "code": "hei gang guo ji"
+      },
+      {
+        "word": "龙门近卫局",
+        "code": "long men jin wei ju"
+      }
     ]
-  }
+  },
+  "main": [
+    {
+      "word": "一个键",
+      "code": "yi ge jian",
+      "weight": 5000
+    },
+    {
+      "word": "一直到了",
+      "code": "yi zhi dao le",
+      "weight": 344
+    },
+    {
+      "word": "一键切换",
+      "code": "yi jian qie huan",
+      "weight": 5000
+    },
+    {
+      "word": "一键粘贴",
+      "code": "yi jian zhan tie",
+      "weight": 5000
+    },
+    {
+      "word": "七日世界",
+      "code": "qi ri shi jie",
+      "weight": 3000
+    },
+    {
+      "word": "万民",
+      "code": "wan min",
+      "weight": 4256
+    },
+    {
+      "word": "三十六年",
+      "code": "san shi liu nian",
+      "weight": 232
+    },
+    {
+      "word": "三品",
+      "code": "san pin",
+      "weight": 6082
+    },
+    {
+      "word": "三巨头",
+      "code": "san ju tou",
+      "weight": 139
+    },
+    {
+      "word": "三端",
+      "code": "san duan",
+      "weight": 5000
+    },
+    {
+      "word": "三角洲行动",
+      "code": "san jiao zhou xing dong",
+      "weight": 3000
+    },
+    {
+      "word": "上分",
+      "code": "shang fen",
+      "weight": 3000
+    },
+    {
+      "word": "上完",
+      "code": "shang wan",
+      "weight": 26743
+    },
+    {
+      "word": "上屏",
+      "code": "shang ping",
+      "weight": 5000
+    },
+    {
+      "word": "上月",
+      "code": "shang yue",
+      "weight": 20106
+    },
+    {
+      "word": "上滑",
+      "code": "shang hua",
+      "weight": 5000
+    },
+    {
+      "word": "上角标",
+      "code": "shang jiao biao",
+      "weight": 5000
+    },
+    {
+      "word": "下一项",
+      "code": "xia yi xiang",
+      "weight": 5000
+    },
+    {
+      "word": "下到",
+      "code": "xia dao",
+      "weight": 12838
+    },
+    {
+      "word": "下单",
+      "code": "xia dan",
+      "weight": 11058
+    },
+    {
+      "word": "下意识",
+      "code": "xia yi shi",
+      "weight": 5018
+    },
+    {
+      "word": "下滑",
+      "code": "xia hua",
+      "weight": 5000
+    },
+    {
+      "word": "下火",
+      "code": "xia huo",
+      "weight": 1055
+    },
+    {
+      "word": "下角标",
+      "code": "xia jiao biao",
+      "weight": 5000
+    },
+    {
+      "word": "不像话了",
+      "code": "bu xiang hua le",
+      "weight": 241
+    },
+    {
+      "word": "不出了吗",
+      "code": "bu chu le ma",
+      "weight": 177
+    },
+    {
+      "word": "不想等了",
+      "code": "bu xiang deng le",
+      "weight": 222
+    },
+    {
+      "word": "不河里",
+      "code": "bu he li",
+      "weight": 3000
+    },
+    {
+      "word": "不知什么",
+      "code": "bu zhi shen me",
+      "weight": 367
+    },
+    {
+      "word": "不能再熟了",
+      "code": "bu neng zai shu le",
+      "weight": 211
+    },
+    {
+      "word": "不说他了",
+      "code": "bu shuo ta le",
+      "weight": 322
+    },
+    {
+      "word": "不说算了",
+      "code": "bu shuo suan le",
+      "weight": 178
+    },
+    {
+      "word": "不起你了",
+      "code": "bu qi ni le",
+      "weight": 414
+    },
+    {
+      "word": "不隔脚吗",
+      "code": "bu ge jiao ma",
+      "weight": 94
+    },
+    {
+      "word": "专业词",
+      "code": "zhuan ye ci",
+      "weight": 5000
+    },
+    {
+      "word": "世界奇观",
+      "code": "shi jie qi guan",
+      "weight": 85
+    },
+    {
+      "word": "世界形势",
+      "code": "shi jie xing shi",
+      "weight": 109
+    },
+    {
+      "word": "世界是个草台班子",
+      "code": "shi jie shi ge cao tai ban zi",
+      "weight": 3000
+    },
+    {
+      "word": "世界计划",
+      "code": "shi jie ji hua",
+      "weight": 3000
+    },
+    {
+      "word": "个税",
+      "code": "ge shui",
+      "weight": 6608
+    },
+    {
+      "word": "中介",
+      "code": "zhong jie",
+      "weight": 56164
+    },
+    {
+      "word": "中印关系",
+      "code": "zhong yin guan xi",
+      "weight": 85
+    },
+    {
+      "word": "中和剂",
+      "code": "zhong he ji",
+      "weight": 101
+    },
+    {
+      "word": "中排",
+      "code": "zhong pai",
+      "weight": 3219
+    },
+    {
+      "word": "中文大学",
+      "code": "zhong wen da xue",
+      "weight": 88
+    },
+    {
+      "word": "中英互切",
+      "code": "zhong ying hu qie",
+      "weight": 5000
+    },
+    {
+      "word": "中英混打",
+      "code": "zhong ying hun da",
+      "weight": 5000
+    },
+    {
+      "word": "中英混输",
+      "code": "zhong ying hun shu",
+      "weight": 5000
+    },
+    {
+      "word": "中配",
+      "code": "zhong pei",
+      "weight": 5000
+    },
+    {
+      "word": "中间站",
+      "code": "zhong jian zhan",
+      "weight": 1801
+    },
+    {
+      "word": "临期",
+      "code": "lin qi",
+      "weight": 7436
+    },
+    {
+      "word": "临死时",
+      "code": "lin si shi",
+      "weight": 227
+    },
+    {
+      "word": "主打陪伴",
+      "code": "zhu da pei ban",
+      "weight": 3000
+    },
+    {
+      "word": "乌拉",
+      "code": "wu la",
+      "weight": 11880
+    },
+    {
+      "word": "乌梅",
+      "code": "wu mei",
+      "weight": 989
+    },
+    {
+      "word": "乐器",
+      "code": "yue qi",
+      "weight": 161600
+    },
+    {
+      "word": "乐曲",
+      "code": "yue qu",
+      "weight": 24038
+    },
+    {
+      "word": "乐曲声",
+      "code": "yue qu sheng",
+      "weight": 107
+    },
+    {
+      "word": "乐见",
+      "code": "le jian",
+      "weight": 698
+    },
+    {
+      "word": "九天玄女",
+      "code": "jiu tian xuan nv",
+      "weight": 237
+    },
+    {
+      "word": "九键",
+      "code": "jiu jian",
+      "weight": 5000
+    },
+    {
+      "word": "九键全拼",
+      "code": "jiu jian quan pin",
+      "weight": 5000
+    },
+    {
+      "word": "书太多了",
+      "code": "shu tai duo le",
+      "weight": 201
+    },
+    {
+      "word": "乱局",
+      "code": "luan ju",
+      "weight": 2453
+    },
+    {
+      "word": "二十六键",
+      "code": "er shi liu jian",
+      "weight": 5000
+    },
+    {
+      "word": "二游",
+      "code": "er you",
+      "weight": 3000
+    },
+    {
+      "word": "二重螺旋",
+      "code": "er chong luo xuan",
+      "weight": 3000
+    },
+    {
+      "word": "互传",
+      "code": "hu chuan",
+      "weight": 20000
+    },
+    {
+      "word": "互切",
+      "code": "hu qie",
+      "weight": 5000
+    },
+    {
+      "word": "五年期",
+      "code": "wu nian qi",
+      "weight": 86
+    },
+    {
+      "word": "五笔",
+      "code": "wu bi",
+      "weight": 5000
+    },
+    {
+      "word": "亚铁",
+      "code": "ya tie",
+      "weight": 2045
+    },
+    {
+      "word": "些什么呀",
+      "code": "xie shen me ya",
+      "weight": 727
+    },
+    {
+      "word": "交互系统",
+      "code": "jiao hu xi tong",
+      "weight": 104
+    },
+    {
+      "word": "交易网站",
+      "code": "jiao yi wang zhan",
+      "weight": 131
+    },
+    {
+      "word": "产量",
+      "code": "chan liang",
+      "weight": 28415
+    },
+    {
+      "word": "亲口",
+      "code": "qin kou",
+      "weight": 3781
+    },
+    {
+      "word": "亲爹",
+      "code": "qin die",
+      "weight": 514
+    },
+    {
+      "word": "人机感",
+      "code": "ren ji gan",
+      "weight": 3000
+    },
+    {
+      "word": "人权卡",
+      "code": "ren quan ka",
+      "weight": 3000
+    },
+    {
+      "word": "人渣",
+      "code": "ren zha",
+      "weight": 4975
+    },
+    {
+      "word": "什么",
+      "code": "shen mo",
+      "weight": 100000
+    },
+    {
+      "word": "今日事",
+      "code": "jin ri shi",
+      "weight": 63
+    },
+    {
+      "word": "从下到上",
+      "code": "cong xia dao shang",
+      "weight": 2000
+    },
+    {
+      "word": "从东到西",
+      "code": "cong dong dao xi",
+      "weight": 2000
+    },
+    {
+      "word": "从低到高",
+      "code": "cong di dao gao",
+      "weight": 2000
+    },
+    {
+      "word": "从内到外",
+      "code": "cong nei dao wai",
+      "weight": 2000
+    },
+    {
+      "word": "从冷到热",
+      "code": "cong leng dao re",
+      "weight": 2000
+    },
+    {
+      "word": "从前到后",
+      "code": "cong qian dao hou",
+      "weight": 2000
+    },
+    {
+      "word": "从后到前",
+      "code": "cong hou dao qian",
+      "weight": 2000
+    },
+    {
+      "word": "从坏到好",
+      "code": "cong huai dao hao",
+      "weight": 2000
+    },
+    {
+      "word": "从外到内",
+      "code": "cong wai dao nei",
+      "weight": 2000
+    },
+    {
+      "word": "从多到少",
+      "code": "cong duo dao shao",
+      "weight": 2000
+    },
+    {
+      "word": "从好到坏",
+      "code": "cong hao dao huai",
+      "weight": 2000
+    },
+    {
+      "word": "从少到多",
+      "code": "cong shao dao duo",
+      "weight": 2000
+    },
+    {
+      "word": "从弱到强",
+      "code": "cong ruo dao qiang",
+      "weight": 5000
+    },
+    {
+      "word": "从强到弱",
+      "code": "cong qiang dao ruo",
+      "weight": 5000
+    },
+    {
+      "word": "从快到慢",
+      "code": "cong kuai dao man",
+      "weight": 2000
+    },
+    {
+      "word": "从慢到快",
+      "code": "cong man dao kuai",
+      "weight": 2000
+    },
+    {
+      "word": "从新到旧",
+      "code": "cong xin dao jiu",
+      "weight": 2000
+    },
+    {
+      "word": "从旧到新",
+      "code": "cong jiu dao xin",
+      "weight": 2000
+    },
+    {
+      "word": "从易到难",
+      "code": "cong yi dao nan",
+      "weight": 2000
+    },
+    {
+      "word": "从浅到深",
+      "code": "cong qian dao shen",
+      "weight": 2000
+    },
+    {
+      "word": "从深到浅",
+      "code": "cong shen dao qian",
+      "weight": 2000
+    },
+    {
+      "word": "从热到冷",
+      "code": "cong re dao leng",
+      "weight": 2000
+    },
+    {
+      "word": "从短到长",
+      "code": "cong duan dao chang",
+      "weight": 2000
+    },
+    {
+      "word": "从简到繁",
+      "code": "cong jian dao fan",
+      "weight": 2000
+    },
+    {
+      "word": "从粗到细",
+      "code": "cong cu dao xi",
+      "weight": 2000
+    },
+    {
+      "word": "从西到东",
+      "code": "cong xi dao dong",
+      "weight": 2000
+    },
+    {
+      "word": "从轻到重",
+      "code": "cong qing dao zhong",
+      "weight": 2000
+    },
+    {
+      "word": "从近到远",
+      "code": "cong jin dao yuan",
+      "weight": 2000
+    },
+    {
+      "word": "从远到近",
+      "code": "cong yuan dao jin",
+      "weight": 2000
+    },
+    {
+      "word": "从重到轻",
+      "code": "cong zhong dao qing",
+      "weight": 2000
+    },
+    {
+      "word": "从长到短",
+      "code": "cong chang dao duan",
+      "weight": 2000
+    },
+    {
+      "word": "从难到易",
+      "code": "cong nan dao yi",
+      "weight": 2000
+    },
+    {
+      "word": "他不爱我了",
+      "code": "ta bu ai wo le",
+      "weight": 395
+    },
+    {
+      "word": "他为什么",
+      "code": "ta wei shen me",
+      "weight": 601
+    },
+    {
+      "word": "他也会来的",
+      "code": "ta ye hui lai de",
+      "weight": 20000
+    },
+    {
+      "word": "他背叛了",
+      "code": "ta bei pan le",
+      "weight": 425
+    },
+    {
+      "word": "代表建议",
+      "code": "dai biao jian yi",
+      "weight": 164
+    },
+    {
+      "word": "令人尊敬",
+      "code": "ling ren zun jing",
+      "weight": 227
+    },
+    {
+      "word": "以一年",
+      "code": "yi yi nian",
+      "weight": 91
+    },
+    {
+      "word": "以及",
+      "code": "yi ji",
+      "weight": 503319
+    },
+    {
+      "word": "以感谢",
+      "code": "yi gan xie",
+      "weight": 123
+    },
+    {
+      "word": "仲裁法",
+      "code": "zhong cai fa",
+      "weight": 193
+    },
+    {
+      "word": "伊藤",
+      "code": "yi teng",
+      "weight": 9837
+    },
+    {
+      "word": "优惠",
+      "code": "you hui",
+      "weight": 127421
+    },
+    {
+      "word": "优雅永不过时",
+      "code": "you ya yong bu guo shi",
+      "weight": 3000
+    },
+    {
+      "word": "但做",
+      "code": "dan zuo",
+      "weight": 4881
+    },
+    {
+      "word": "但看",
+      "code": "dan kan",
+      "weight": 27387
+    },
+    {
+      "word": "低于",
+      "code": "di yu",
+      "weight": 35078
+    },
+    {
+      "word": "体温度",
+      "code": "ti wen du",
+      "weight": 163
+    },
+    {
+      "word": "余弦",
+      "code": "yu xian",
+      "weight": 5196
+    },
+    {
+      "word": "余晖",
+      "code": "yu hui",
+      "weight": 11295
+    },
+    {
+      "word": "余票",
+      "code": "yu piao",
+      "weight": 839
+    },
+    {
+      "word": "佛祖",
+      "code": "fo zu",
+      "weight": 27692
+    },
+    {
+      "word": "你不会了",
+      "code": "ni bu hui le",
+      "weight": 349
+    },
+    {
+      "word": "你养了吗",
+      "code": "ni yang le ma",
+      "weight": 163
+    },
+    {
+      "word": "你在家啊",
+      "code": "ni zai jia a",
+      "weight": 182
+    },
+    {
+      "word": "你在家嘛",
+      "code": "ni zai jia ma",
+      "weight": 173
+    },
+    {
+      "word": "你就得瑟吧",
+      "code": "ni jiu de se ba",
+      "weight": 374
+    },
+    {
+      "word": "你带着吧",
+      "code": "ni dai zhe ba",
+      "weight": 297
+    },
+    {
+      "word": "你很拽啊",
+      "code": "ni hen zhuai a",
+      "weight": 20
+    },
+    {
+      "word": "你悲剧了",
+      "code": "ni bei ju le",
+      "weight": 367
+    },
+    {
+      "word": "侧键",
+      "code": "ce jian",
+      "weight": 5000
+    },
+    {
+      "word": "保密局",
+      "code": "bao mi ju",
+      "weight": 3274
+    },
+    {
+      "word": "信息素",
+      "code": "xin xi su",
+      "weight": 115
+    },
+    {
+      "word": "倒台",
+      "code": "dao tai",
+      "weight": 3134
+    },
+    {
+      "word": "倒放",
+      "code": "dao fang",
+      "weight": 12705
+    },
+    {
+      "word": "候选",
+      "code": "hou xuan",
+      "weight": 5000
+    },
+    {
+      "word": "候选栏",
+      "code": "hou xuan lan",
+      "weight": 5000
+    },
+    {
+      "word": "候选词",
+      "code": "hou xuan ci",
+      "weight": 5000
+    },
+    {
+      "word": "做丈夫",
+      "code": "zuo zhang fu",
+      "weight": 87
+    },
+    {
+      "word": "做生日",
+      "code": "zuo sheng ri",
+      "weight": 105
+    },
+    {
+      "word": "做空",
+      "code": "zuo kong",
+      "weight": 10237
+    },
+    {
+      "word": "做黄",
+      "code": "zuo huang",
+      "weight": 1312
+    },
+    {
+      "word": "偷拍",
+      "code": "tou pai",
+      "weight": 7283
+    },
+    {
+      "word": "储备库",
+      "code": "chu bei ku",
+      "weight": 206
+    },
+    {
+      "word": "傲慢",
+      "code": "ao man",
+      "weight": 26078
+    },
+    {
+      "word": "傻子",
+      "code": "sha zi",
+      "weight": 20957
+    },
+    {
+      "word": "先遣队",
+      "code": "xian qian dui",
+      "weight": 193
+    },
+    {
+      "word": "光遇",
+      "code": "guang yu",
+      "weight": 1110
+    },
+    {
+      "word": "克虏伯",
+      "code": "ke lu bo",
+      "weight": 698
+    },
+    {
+      "word": "全体",
+      "code": "quan ti",
+      "weight": 323818
+    },
+    {
+      "word": "全写",
+      "code": "quan xie",
+      "weight": 5674
+    },
+    {
+      "word": "全套",
+      "code": "quan tao",
+      "weight": 18085
+    },
+    {
+      "word": "全拼",
+      "code": "quan pin",
+      "weight": 5000
+    },
+    {
+      "word": "全拼键盘",
+      "code": "quan pin jian pan",
+      "weight": 5000
+    },
+    {
+      "word": "全栈",
+      "code": "quan zhan",
+      "weight": 2033
+    },
+    {
+      "word": "全角",
+      "code": "quan jiao",
+      "weight": 5000
+    },
+    {
+      "word": "公主请上车",
+      "code": "gong zhu qing shang che",
+      "weight": 3000
+    },
+    {
+      "word": "公主连结",
+      "code": "gong zhu lian jie",
+      "weight": 3000
+    },
+    {
+      "word": "公交系统",
+      "code": "gong jiao xi tong",
+      "weight": 81
+    },
+    {
+      "word": "公告牌",
+      "code": "gong gao pai",
+      "weight": 221
+    },
+    {
+      "word": "六十三",
+      "code": "liu shi san",
+      "weight": 790
+    },
+    {
+      "word": "六千元",
+      "code": "liu qian yuan",
+      "weight": 232
+    },
+    {
+      "word": "六百年",
+      "code": "liu bai nian",
+      "weight": 214
+    },
+    {
+      "word": "共产",
+      "code": "gong chan",
+      "weight": 9445
+    },
+    {
+      "word": "关她什么",
+      "code": "guan ta shen me",
+      "weight": 988
+    },
+    {
+      "word": "关山",
+      "code": "guan shan",
+      "weight": 8078
+    },
+    {
+      "word": "内乱",
+      "code": "nei luan",
+      "weight": 7561
+    },
+    {
+      "word": "内在关系",
+      "code": "nei zai guan xi",
+      "weight": 125
+    },
+    {
+      "word": "内战",
+      "code": "nei zhan",
+      "weight": 37315
+    },
+    {
+      "word": "冒头",
+      "code": "mao tou",
+      "weight": 76
+    },
+    {
+      "word": "军事人员",
+      "code": "jun shi ren yuan",
+      "weight": 113
+    },
+    {
+      "word": "军事任务",
+      "code": "jun shi ren wu",
+      "weight": 123
+    },
+    {
+      "word": "军事学校",
+      "code": "jun shi xue xiao",
+      "weight": 139
+    },
+    {
+      "word": "军事教育",
+      "code": "jun shi jiao yu",
+      "weight": 119
+    },
+    {
+      "word": "军团长",
+      "code": "jun tuan zhang",
+      "weight": 214
+    },
+    {
+      "word": "冲不动了",
+      "code": "chong bu dong le",
+      "weight": 143
+    },
+    {
+      "word": "冲鸭",
+      "code": "chong ya",
+      "weight": 2227
+    },
+    {
+      "word": "凌云",
+      "code": "ling yun",
+      "weight": 9045
+    },
+    {
+      "word": "减税",
+      "code": "jian shui",
+      "weight": 7449
+    },
+    {
+      "word": "凭证",
+      "code": "ping zheng",
+      "weight": 31183
+    },
+    {
+      "word": "出圈",
+      "code": "chu quan",
+      "weight": 2174
+    },
+    {
+      "word": "出字",
+      "code": "chu zi",
+      "weight": 5000
+    },
+    {
+      "word": "出字速度",
+      "code": "chu zi su du",
+      "weight": 5000
+    },
+    {
+      "word": "出词",
+      "code": "chu ci",
+      "weight": 5000
+    },
+    {
+      "word": "分类词库",
+      "code": "fen lei ci ku",
+      "weight": 5000
+    },
+    {
+      "word": "刑法",
+      "code": "xing fa",
+      "weight": 21861
+    },
+    {
+      "word": "划走",
+      "code": "hua zou",
+      "weight": 448
+    },
+    {
+      "word": "删后台",
+      "code": "shan hou tai",
+      "weight": 5000
+    },
+    {
+      "word": "删字",
+      "code": "shan zi",
+      "weight": 5000
+    },
+    {
+      "word": "别亲",
+      "code": "bie qin",
+      "weight": 1783
+    },
+    {
+      "word": "别啰嗦了",
+      "code": "bie luo suo le",
+      "weight": 355
+    },
+    {
+      "word": "刮痧",
+      "code": "gua sha",
+      "weight": 4715
+    },
+    {
+      "word": "到文件",
+      "code": "dao wen jian",
+      "weight": 949
+    },
+    {
+      "word": "到时",
+      "code": "dao shi",
+      "weight": 57064
+    },
+    {
+      "word": "到账",
+      "code": "dao zhang",
+      "weight": 8820
+    },
+    {
+      "word": "制裁",
+      "code": "zhi cai",
+      "weight": 55376
+    },
+    {
+      "word": "刺痛",
+      "code": "ci tong",
+      "weight": 12490
+    },
+    {
+      "word": "刻章",
+      "code": "ke zhang",
+      "weight": 3461
+    },
+    {
+      "word": "前五强",
+      "code": "qian wu qiang",
+      "weight": 98
+    },
+    {
+      "word": "前进到",
+      "code": "qian jin dao",
+      "weight": 94
+    },
+    {
+      "word": "副指挥",
+      "code": "fu zhi hui",
+      "weight": 158
+    },
+    {
+      "word": "劈哩叭啦",
+      "code": "pi li ba la",
+      "weight": 10
+    },
+    {
+      "word": "办完了吧",
+      "code": "ban wan le ba",
+      "weight": 216
+    },
+    {
+      "word": "功德加一",
+      "code": "gong de jia yi",
+      "weight": 3000
+    },
+    {
+      "word": "功耗",
+      "code": "gong hao",
+      "weight": 5557
+    },
+    {
+      "word": "加塞",
+      "code": "jia sai",
+      "weight": 885
+    },
+    {
+      "word": "加权分",
+      "code": "jia quan fen",
+      "weight": 5000
+    },
+    {
+      "word": "加权得分",
+      "code": "jia quan de fen",
+      "weight": 5000
+    },
+    {
+      "word": "劳改犯",
+      "code": "lao gai fan",
+      "weight": 82
+    },
+    {
+      "word": "包浆",
+      "code": "bao jiang",
+      "weight": 3000
+    },
+    {
+      "word": "包的是什么",
+      "code": "bao de shi shen me",
+      "weight": 4
+    },
+    {
+      "word": "化疗",
+      "code": "hua liao",
+      "weight": 66022
+    },
+    {
+      "word": "区委员",
+      "code": "qu wei yuan",
+      "weight": 47
+    },
+    {
+      "word": "医学系",
+      "code": "yi xue xi",
+      "weight": 1117
+    },
+    {
+      "word": "医疗",
+      "code": "yi liao",
+      "weight": 51320
+    },
+    {
+      "word": "医疗体系",
+      "code": "yi liao ti xi",
+      "weight": 98
+    },
+    {
+      "word": "医疗系统",
+      "code": "yi liao xi tong",
+      "weight": 101
+    },
+    {
+      "word": "十三大",
+      "code": "shi san da",
+      "weight": 113
+    },
+    {
+      "word": "十四键",
+      "code": "shi si jian",
+      "weight": 5000
+    },
+    {
+      "word": "十月十日",
+      "code": "shi yue shi ri",
+      "weight": 214
+    },
+    {
+      "word": "十连",
+      "code": "shi lian",
+      "weight": 3000
+    },
+    {
+      "word": "千分",
+      "code": "qian fen",
+      "weight": 9202
+    },
+    {
+      "word": "千斤重担",
+      "code": "qian jin zhong dan",
+      "weight": 55
+    },
+    {
+      "word": "千问",
+      "code": "qian wen",
+      "weight": 2680
+    },
+    {
+      "word": "半月板",
+      "code": "ban yue ban",
+      "weight": 116
+    },
+    {
+      "word": "半角",
+      "code": "ban jiao",
+      "weight": 5000
+    },
+    {
+      "word": "协商",
+      "code": "xie shang",
+      "weight": 48753
+    },
+    {
+      "word": "单击",
+      "code": "dan ji",
+      "weight": 52978
+    },
+    {
+      "word": "单抽",
+      "code": "dan chou",
+      "weight": 3000
+    },
+    {
+      "word": "单按",
+      "code": "dan an",
+      "weight": 5000
+    },
+    {
+      "word": "单选",
+      "code": "dan xuan",
+      "weight": 11954
+    },
+    {
+      "word": "卖的什么",
+      "code": "mai de shen me",
+      "weight": 344
+    },
+    {
+      "word": "南方小土豆",
+      "code": "nan fang xiao tu dou",
+      "weight": 3000
+    },
+    {
+      "word": "卡拉彼丘",
+      "code": "ka la bi qiu",
+      "weight": 3000
+    },
+    {
+      "word": "卡拉扬",
+      "code": "ka la yang",
+      "weight": 221
+    },
+    {
+      "word": "卡比",
+      "code": "ka bi",
+      "weight": 9999
+    },
+    {
+      "word": "卡池",
+      "code": "ka chi",
+      "weight": 2121
+    },
+    {
+      "word": "卢俊义",
+      "code": "lu jun yi",
+      "weight": 193
+    },
+    {
+      "word": "卢瑟福",
+      "code": "lu se fu",
+      "weight": 135
+    },
+    {
+      "word": "印第安语",
+      "code": "yin di an yu",
+      "weight": 68
+    },
+    {
+      "word": "即使到了",
+      "code": "ji shi dao le",
+      "weight": 338
+    },
+    {
+      "word": "即梦",
+      "code": "ji meng",
+      "weight": 3000
+    },
+    {
+      "word": "却无",
+      "code": "que wu",
+      "weight": 35062
+    },
+    {
+      "word": "历史观",
+      "code": "li shi guan",
+      "weight": 207
+    },
+    {
+      "word": "压感",
+      "code": "ya gan",
+      "weight": 5000
+    },
+    {
+      "word": "原名",
+      "code": "yuan ming",
+      "weight": 33280
+    },
+    {
+      "word": "原始征途",
+      "code": "yuan shi zheng tu",
+      "weight": 3000
+    },
+    {
+      "word": "原生鸿蒙",
+      "code": "yuan sheng hong meng",
+      "weight": 3000
+    },
+    {
+      "word": "原石",
+      "code": "yuan shi",
+      "weight": 3000
+    },
+    {
+      "word": "原神",
+      "code": "yuan shen",
+      "weight": 12000
+    },
+    {
+      "word": "参照点",
+      "code": "can zhao dian",
+      "weight": 70
+    },
+    {
+      "word": "参照系",
+      "code": "can zhao xi",
+      "weight": 206
+    },
+    {
+      "word": "又便宜了",
+      "code": "you bian yi le",
+      "weight": 316
+    },
+    {
+      "word": "又发不了",
+      "code": "you fa bu le",
+      "weight": 30
+    },
+    {
+      "word": "又受到了",
+      "code": "you shou dao le",
+      "weight": 1406
+    },
+    {
+      "word": "又省下了",
+      "code": "you sheng xia le",
+      "weight": 226
+    },
+    {
+      "word": "友谊赛",
+      "code": "you yi sai",
+      "weight": 3674
+    },
+    {
+      "word": "双减",
+      "code": "shuang jian",
+      "weight": 3000
+    },
+    {
+      "word": "双影奇境",
+      "code": "shuang ying qi jing",
+      "weight": 3000
+    },
+    {
+      "word": "双拼",
+      "code": "shuang pin",
+      "weight": 5000
+    },
+    {
+      "word": "反向传播",
+      "code": "fan xiang chuan bo",
+      "weight": 193
+    },
+    {
+      "word": "反向旅游",
+      "code": "fan xiang lv you",
+      "weight": 3000
+    },
+    {
+      "word": "反向种草",
+      "code": "fan xiang zhong cao",
+      "weight": 3000
+    },
+    {
+      "word": "反应了什么",
+      "code": "fan ying le shen me",
+      "weight": 283
+    },
+    {
+      "word": "反应什么",
+      "code": "fan ying shen me",
+      "weight": 300
+    },
+    {
+      "word": "反扑",
+      "code": "fan pu",
+      "weight": 7091
+    },
+    {
+      "word": "发色",
+      "code": "fa se",
+      "weight": 1187
+    },
+    {
+      "word": "发货",
+      "code": "fa huo",
+      "weight": 48055
+    },
+    {
+      "word": "取得一致",
+      "code": "qu de yi zhi",
+      "weight": 107
+    },
+    {
+      "word": "受不住了",
+      "code": "shou bu zhu le",
+      "weight": 946
+    },
+    {
+      "word": "变现",
+      "code": "bian xian",
+      "weight": 1412
+    },
+    {
+      "word": "变阻器",
+      "code": "bian zu qi",
+      "weight": 123
+    },
+    {
+      "word": "口服",
+      "code": "kou fu",
+      "weight": 29232
+    },
+    {
+      "word": "口边",
+      "code": "kou bian",
+      "weight": 1400
+    },
+    {
+      "word": "只满足",
+      "code": "zhi man zu",
+      "weight": 123
+    },
+    {
+      "word": "只见上不见下",
+      "code": "zhi jian shang bu jian xia",
+      "weight": 300
+    },
+    {
+      "word": "只需用",
+      "code": "zhi xu yong",
+      "weight": 128
+    },
+    {
+      "word": "叫做什么",
+      "code": "jiao zuo shen me",
+      "weight": 407
+    },
+    {
+      "word": "可灵",
+      "code": "ke ling",
+      "weight": 1985
+    },
+    {
+      "word": "可燃性",
+      "code": "ke ran xing",
+      "weight": 119
+    },
+    {
+      "word": "史学",
+      "code": "shi xue",
+      "weight": 94
+    },
+    {
+      "word": "右滑",
+      "code": "you hua",
+      "weight": 5000
+    },
+    {
+      "word": "吃谷",
+      "code": "chi gu",
+      "weight": 3000
+    },
+    {
+      "word": "各线路",
+      "code": "ge xian lu",
+      "weight": 79
+    },
+    {
+      "word": "吊炸天了",
+      "code": "diao zha tian le",
+      "weight": 200
+    },
+    {
+      "word": "名女",
+      "code": "ming nv",
+      "weight": 9921
+    },
+    {
+      "word": "吞吐",
+      "code": "tun tu",
+      "weight": 5318
+    },
+    {
+      "word": "听习惯了",
+      "code": "ting xi guan le",
+      "weight": 206
+    },
+    {
+      "word": "听诊",
+      "code": "ting zhen",
+      "weight": 754
+    },
+    {
+      "word": "启动机",
+      "code": "qi dong ji",
+      "weight": 129
+    },
+    {
+      "word": "吸烟室",
+      "code": "xi yan shi",
+      "weight": 47
+    },
+    {
+      "word": "味道鲜",
+      "code": "wei dao xian",
+      "weight": 193
+    },
+    {
+      "word": "呼叫器",
+      "code": "hu jiao qi",
+      "weight": 91
+    },
+    {
+      "word": "和好了吧",
+      "code": "he hao le ba",
+      "weight": 201
+    },
+    {
+      "word": "咕咾肉",
+      "code": "gu lao rou",
+      "weight": 1000
+    },
+    {
+      "word": "咾",
+      "code": "lao",
+      "weight": 50
+    },
+    {
+      "word": "响度",
+      "code": "xiang du",
+      "weight": 5000
+    },
+    {
+      "word": "响度归一化",
+      "code": "xiang du gui yi hua",
+      "weight": 5000
+    },
+    {
+      "word": "哼出",
+      "code": "heng chu",
+      "weight": 1766
+    },
+    {
+      "word": "商业交易",
+      "code": "shang ye jiao yi",
+      "weight": 136
+    },
+    {
+      "word": "商科",
+      "code": "shang ke",
+      "weight": 2119
+    },
+    {
+      "word": "商讨对策",
+      "code": "shang tao dui ce",
+      "weight": 75
+    },
+    {
+      "word": "啪啪啪",
+      "code": "pa pa pa",
+      "weight": 377
+    },
+    {
+      "word": "啰嗦什么",
+      "code": "luo suo shen me",
+      "weight": 339
+    },
+    {
+      "word": "啰嗦死了",
+      "code": "luo suo si le",
+      "weight": 306
+    },
+    {
+      "word": "喉结",
+      "code": "hou jie",
+      "weight": 1649
+    },
+    {
+      "word": "喷射战士",
+      "code": "pen she zhan shi",
+      "weight": 3000
+    },
+    {
+      "word": "喷水",
+      "code": "pen shui",
+      "weight": 4365
+    },
+    {
+      "word": "嘴替",
+      "code": "zui ti",
+      "weight": 3000
+    },
+    {
+      "word": "噗出来了",
+      "code": "pu chu lai le",
+      "weight": 20
+    },
+    {
+      "word": "回旋曲",
+      "code": "hui xuan qu",
+      "weight": 85
+    },
+    {
+      "word": "因受到",
+      "code": "yin shou dao",
+      "weight": 130
+    },
+    {
+      "word": "固定器",
+      "code": "gu ding qi",
+      "weight": 214
+    },
+    {
+      "word": "国耻",
+      "code": "guo chi",
+      "weight": 7759
+    },
+    {
+      "word": "国际站",
+      "code": "guo ji zhan",
+      "weight": 107
+    },
+    {
+      "word": "图形",
+      "code": "tu xing",
+      "weight": 21767
+    },
+    {
+      "word": "图生视频",
+      "code": "tu sheng shi pin",
+      "weight": 3000
+    },
+    {
+      "word": "土地租赁",
+      "code": "tu di zu lin",
+      "weight": 101
+    },
+    {
+      "word": "土鸡",
+      "code": "tu ji",
+      "weight": 9092
+    },
+    {
+      "word": "圣母",
+      "code": "sheng mu",
+      "weight": 4999
+    },
+    {
+      "word": "在做些什么",
+      "code": "zai zuo xie shen me",
+      "weight": 340
+    },
+    {
+      "word": "在看什么",
+      "code": "zai kan shen me",
+      "weight": 349
+    },
+    {
+      "word": "在词库里没有",
+      "code": "zai ci ku li mei you",
+      "weight": 20000
+    },
+    {
+      "word": "场效应",
+      "code": "chang xiao ying",
+      "weight": 106
+    },
+    {
+      "word": "坦克",
+      "code": "tan ke",
+      "weight": 120517
+    },
+    {
+      "word": "坦克师",
+      "code": "tan ke shi",
+      "weight": 83
+    },
+    {
+      "word": "城市领航",
+      "code": "cheng shi ling hang",
+      "weight": 3000
+    },
+    {
+      "word": "堂堂",
+      "code": "tang tang",
+      "weight": 33724
+    },
+    {
+      "word": "堵死",
+      "code": "du si",
+      "weight": 1083
+    },
+    {
+      "word": "塌房",
+      "code": "ta fang",
+      "weight": 3000
+    },
+    {
+      "word": "塔吊",
+      "code": "ta diao",
+      "weight": 3046
+    },
+    {
+      "word": "塞拉斯",
+      "code": "sai la si",
+      "weight": 193
+    },
+    {
+      "word": "墨水笔",
+      "code": "mo shui bi",
+      "weight": 206
+    },
+    {
+      "word": "声带",
+      "code": "sheng dai",
+      "weight": 4698
+    },
+    {
+      "word": "声母",
+      "code": "sheng mu",
+      "weight": 5000
+    },
+    {
+      "word": "声纹",
+      "code": "sheng wen",
+      "weight": 5000
+    },
+    {
+      "word": "声纹模型",
+      "code": "sheng wen mo xing",
+      "weight": 5000
+    },
+    {
+      "word": "声纹识别",
+      "code": "sheng wen shi bie",
+      "weight": 5000
+    },
+    {
+      "word": "声骸",
+      "code": "sheng hai",
+      "weight": 1515
+    },
+    {
+      "word": "处女",
+      "code": "chu nv",
+      "weight": 16037
+    },
+    {
+      "word": "复制",
+      "code": "fu zhi",
+      "weight": 50000
+    },
+    {
+      "word": "夏娃",
+      "code": "xia wa",
+      "weight": 10378
+    },
+    {
+      "word": "多巴胺穿搭",
+      "code": "duo ba an chuan da",
+      "weight": 3000
+    },
+    {
+      "word": "够伤人",
+      "code": "gou shang ren",
+      "weight": 1000
+    },
+    {
+      "word": "大体积",
+      "code": "da ti ji",
+      "weight": 97
+    },
+    {
+      "word": "大保底",
+      "code": "da bao di",
+      "weight": 3000
+    },
+    {
+      "word": "大写提示",
+      "code": "da xie ti shi",
+      "weight": 5000
+    },
+    {
+      "word": "大反转",
+      "code": "da fan zhuan",
+      "weight": 3000
+    },
+    {
+      "word": "大名府",
+      "code": "da ming fu",
+      "weight": 189
+    },
+    {
+      "word": "大好处",
+      "code": "da hao chu",
+      "weight": 79
+    },
+    {
+      "word": "大学者",
+      "code": "da xue zhe",
+      "weight": 1180
+    },
+    {
+      "word": "大砍刀",
+      "code": "da kan dao",
+      "weight": 221
+    },
+    {
+      "word": "大降价",
+      "code": "da jiang jia",
+      "weight": 110
+    },
+    {
+      "word": "大麻花",
+      "code": "da ma hua",
+      "weight": 193
+    },
+    {
+      "word": "天之蓝",
+      "code": "tian zhi lan",
+      "weight": 500
+    },
+    {
+      "word": "天哪",
+      "code": "tian na",
+      "weight": 3000
+    },
+    {
+      "word": "天宫",
+      "code": "tian gong",
+      "weight": 13804
+    },
+    {
+      "word": "天尊",
+      "code": "tian zun",
+      "weight": 5788
+    },
+    {
+      "word": "天山雪",
+      "code": "tian shan xue",
+      "weight": 99
+    },
+    {
+      "word": "天皇",
+      "code": "tian huang",
+      "weight": 11443
+    },
+    {
+      "word": "太吊了吧",
+      "code": "tai diao le ba",
+      "weight": 282
+    },
+    {
+      "word": "太哇塞了",
+      "code": "tai wa sai le",
+      "weight": 71
+    },
+    {
+      "word": "太啰嗦了",
+      "code": "tai luo suo le",
+      "weight": 43
+    },
+    {
+      "word": "太悲剧了",
+      "code": "tai bei ju le",
+      "weight": 410
+    },
+    {
+      "word": "太素了吧",
+      "code": "tai su le ba",
+      "weight": 48
+    },
+    {
+      "word": "太苏了吧",
+      "code": "tai su le ba",
+      "weight": 55
+    },
+    {
+      "word": "失语",
+      "code": "shi yu",
+      "weight": 9068
+    },
+    {
+      "word": "头型",
+      "code": "tou xing",
+      "weight": 793
+    },
+    {
+      "word": "头孢",
+      "code": "tou bao",
+      "weight": 468
+    },
+    {
+      "word": "头皮",
+      "code": "tou pi",
+      "weight": 24884
+    },
+    {
+      "word": "夺权",
+      "code": "duo quan",
+      "weight": 2266
+    },
+    {
+      "word": "夺笋",
+      "code": "duo sun",
+      "weight": 742
+    },
+    {
+      "word": "奎因",
+      "code": "kui yin",
+      "weight": 2242
+    },
+    {
+      "word": "奥斯曼",
+      "code": "ao si man",
+      "weight": 6172
+    },
+    {
+      "word": "奶妈",
+      "code": "nai ma",
+      "weight": 14405
+    },
+    {
+      "word": "奸臣",
+      "code": "jian chen",
+      "weight": 10331
+    },
+    {
+      "word": "好好地",
+      "code": "hao hao de",
+      "weight": 88235
+    },
+    {
+      "word": "好很多",
+      "code": "hao hen duo",
+      "weight": 17000
+    },
+    {
+      "word": "好运莲莲",
+      "code": "hao yun lian lian",
+      "weight": 161
+    },
+    {
+      "word": "妇科",
+      "code": "fu ke",
+      "weight": 2288
+    },
+    {
+      "word": "始皇帝",
+      "code": "shi huang di",
+      "weight": 85
+    },
+    {
+      "word": "娃娃脸",
+      "code": "wa wa lian",
+      "weight": 2138
+    },
+    {
+      "word": "娱乐室",
+      "code": "yu le shi",
+      "weight": 253
+    },
+    {
+      "word": "婊子",
+      "code": "biao zi",
+      "weight": 6902
+    },
+    {
+      "word": "嫉妒",
+      "code": "ji du",
+      "weight": 35520
+    },
+    {
+      "word": "子弹",
+      "code": "zi dan",
+      "weight": 117195
+    },
+    {
+      "word": "孔乙己文学",
+      "code": "kong yi ji wen xue",
+      "weight": 3000
+    },
+    {
+      "word": "字幕模式",
+      "code": "zi mu mo shi",
+      "weight": 5000
+    },
+    {
+      "word": "字符",
+      "code": "zi fu",
+      "weight": 50000
+    },
+    {
+      "word": "存世",
+      "code": "cun shi",
+      "weight": 661
+    },
+    {
+      "word": "安乐椅",
+      "code": "an le yi",
+      "weight": 55
+    },
+    {
+      "word": "安南",
+      "code": "an nan",
+      "weight": 4594
+    },
+    {
+      "word": "宋元",
+      "code": "song yuan",
+      "weight": 58
+    },
+    {
+      "word": "宗教",
+      "code": "zong jiao",
+      "weight": 88924
+    },
+    {
+      "word": "定投",
+      "code": "ding tou",
+      "weight": 1559
+    },
+    {
+      "word": "定酒店了吗",
+      "code": "ding jiu dian le ma",
+      "weight": 285
+    },
+    {
+      "word": "宝可梦朱紫",
+      "code": "bao ke meng zhu zi",
+      "weight": 3000
+    },
+    {
+      "word": "宝宝怎么",
+      "code": "bao bao zen me",
+      "weight": 240
+    },
+    {
+      "word": "宝藏博主",
+      "code": "bao zang bo zhu",
+      "weight": 3000
+    },
+    {
+      "word": "实体键盘",
+      "code": "shi ti jian pan",
+      "weight": 5000
+    },
+    {
+      "word": "实地测试",
+      "code": "shi di ce shi",
+      "weight": 107
+    },
+    {
+      "word": "实战",
+      "code": "shi zhan",
+      "weight": 25202
+    },
+    {
+      "word": "实操",
+      "code": "shi cao",
+      "weight": 1557
+    },
+    {
+      "word": "实时字幕",
+      "code": "shi shi zi mu",
+      "weight": 5000
+    },
+    {
+      "word": "实机演示",
+      "code": "shi ji yan shi",
+      "weight": 5000
+    },
+    {
+      "word": "实测",
+      "code": "shi ce",
+      "weight": 5000
+    },
+    {
+      "word": "实验组",
+      "code": "shi yan zu",
+      "weight": 111
+    },
+    {
+      "word": "宣传媒体",
+      "code": "xuan chuan mei ti",
+      "weight": 118
+    },
+    {
+      "word": "宣传性",
+      "code": "xuan chuan xing",
+      "weight": 51
+    },
+    {
+      "word": "宫女",
+      "code": "gong nv",
+      "weight": 14396
+    },
+    {
+      "word": "家人们谁懂啊",
+      "code": "jia ren men shui dong a",
+      "weight": 3000
+    },
+    {
+      "word": "宽带",
+      "code": "kuan dai",
+      "weight": 15691
+    },
+    {
+      "word": "宾",
+      "code": "bin",
+      "weight": 117598
+    },
+    {
+      "word": "密码框",
+      "code": "mi ma kuang",
+      "weight": 5000
+    },
+    {
+      "word": "封杀",
+      "code": "feng sha",
+      "weight": 11341
+    },
+    {
+      "word": "射杀",
+      "code": "she sha",
+      "weight": 4249
+    },
+    {
+      "word": "小便",
+      "code": "xiao bian",
+      "weight": 7746
+    },
+    {
+      "word": "小写",
+      "code": "xiao xie",
+      "weight": 50000
+    },
+    {
+      "word": "小吃部",
+      "code": "xiao chi bu",
+      "weight": 107
+    },
+    {
+      "word": "小姐",
+      "code": "xiao jie",
+      "weight": 65152
+    },
+    {
+      "word": "小姐姐",
+      "code": "xiao jie jie",
+      "weight": 256
+    },
+    {
+      "word": "小悬浮条",
+      "code": "xiao xuan fu tiao",
+      "weight": 5000
+    },
+    {
+      "word": "小浮窗",
+      "code": "xiao fu chuang",
+      "weight": 5000
+    },
+    {
+      "word": "小茴香",
+      "code": "xiao hui xiang",
+      "weight": 116
+    },
+    {
+      "word": "小视频",
+      "code": "xiao shi pin",
+      "weight": 2477
+    },
+    {
+      "word": "小鹤双拼",
+      "code": "xiao he shuang pin",
+      "weight": 5000
+    },
+    {
+      "word": "小鹤形码",
+      "code": "xiao he xing ma",
+      "weight": 5000
+    },
+    {
+      "word": "小鹤音形",
+      "code": "xiao he yin xing",
+      "weight": 5000
+    },
+    {
+      "word": "少年队",
+      "code": "shao nian dui",
+      "weight": 113
+    },
+    {
+      "word": "尔滨",
+      "code": "er bin",
+      "weight": 3000
+    },
+    {
+      "word": "尤里卡",
+      "code": "you li ka",
+      "weight": 92
+    },
+    {
+      "word": "就上来了",
+      "code": "jiu shang lai le",
+      "weight": 377
+    },
+    {
+      "word": "就下来了",
+      "code": "jiu xia lai le",
+      "weight": 391
+    },
+    {
+      "word": "就不会了",
+      "code": "jiu bu hui le",
+      "weight": 491
+    },
+    {
+      "word": "就悲剧了",
+      "code": "jiu bei ju le",
+      "weight": 449
+    },
+    {
+      "word": "就起来了",
+      "code": "jiu qi lai le",
+      "weight": 154
+    },
+    {
+      "word": "尿酸",
+      "code": "niao suan",
+      "weight": 3579
+    },
+    {
+      "word": "居住于",
+      "code": "ju zhu yu",
+      "weight": 206
+    },
+    {
+      "word": "崖壁",
+      "code": "ya bi",
+      "weight": 3087
+    },
+    {
+      "word": "崩铁",
+      "code": "beng tie",
+      "weight": 3000
+    },
+    {
+      "word": "工字钢",
+      "code": "gong zi gang",
+      "weight": 193
+    },
+    {
+      "word": "左滑",
+      "code": "zuo hua",
+      "weight": 5000
+    },
+    {
+      "word": "巧思",
+      "code": "qiao si",
+      "weight": 599
+    },
+    {
+      "word": "巨怪",
+      "code": "ju guai",
+      "weight": 4135
+    },
+    {
+      "word": "巨龙",
+      "code": "ju long",
+      "weight": 18177
+    },
+    {
+      "word": "巫师三",
+      "code": "wu shi san",
+      "weight": 3000
+    },
+    {
+      "word": "已出版",
+      "code": "yi chu ban",
+      "weight": 245
+    },
+    {
+      "word": "已经养了",
+      "code": "yi jing yang le",
+      "weight": 163
+    },
+    {
+      "word": "已经疯了",
+      "code": "yi jing feng le",
+      "weight": 431
+    },
+    {
+      "word": "已落实",
+      "code": "yi luo shi",
+      "weight": 106
+    },
+    {
+      "word": "市场监督",
+      "code": "shi chang jian du",
+      "weight": 136
+    },
+    {
+      "word": "布局切换",
+      "code": "bu ju qie huan",
+      "weight": 5000
+    },
+    {
+      "word": "带不了了",
+      "code": "dai bu liao le",
+      "weight": 322
+    },
+    {
+      "word": "带回来了",
+      "code": "dai hui lai le",
+      "weight": 328
+    },
+    {
+      "word": "帮我拿个快递",
+      "code": "bang wo na ge kuai di",
+      "weight": 20000
+    },
+    {
+      "word": "幅度",
+      "code": "fu du",
+      "weight": 65467
+    },
+    {
+      "word": "干呕",
+      "code": "gan ou",
+      "weight": 1259
+    },
+    {
+      "word": "干饭",
+      "code": "gan fan",
+      "weight": 1453
+    },
+    {
+      "word": "平板实测",
+      "code": "ping ban shi ce",
+      "weight": 5000
+    },
+    {
+      "word": "幻塔",
+      "code": "huan ta",
+      "weight": 1660
+    },
+    {
+      "word": "幼年时",
+      "code": "you nian shi",
+      "weight": 256
+    },
+    {
+      "word": "广成子",
+      "code": "guang cheng zi",
+      "weight": 76
+    },
+    {
+      "word": "库洛游戏",
+      "code": "ku luo you xi",
+      "weight": 3000
+    },
+    {
+      "word": "应激",
+      "code": "ying ji",
+      "weight": 5404
+    },
+    {
+      "word": "延期到",
+      "code": "yan qi dao",
+      "weight": 93
+    },
+    {
+      "word": "建立关系",
+      "code": "jian li guan xi",
+      "weight": 193
+    },
+    {
+      "word": "建立者",
+      "code": "jian li zhe",
+      "weight": 103
+    },
+    {
+      "word": "建筑系",
+      "code": "jian zhu xi",
+      "weight": 214
+    },
+    {
+      "word": "异戊二烯",
+      "code": "yi wu er xi",
+      "weight": 75
+    },
+    {
+      "word": "异环",
+      "code": "yi huan",
+      "weight": 3000
+    },
+    {
+      "word": "弹道导弹",
+      "code": "dan dao dao dan",
+      "weight": 221
+    },
+    {
+      "word": "强刺激",
+      "code": "qiang ci ji",
+      "weight": 86
+    },
+    {
+      "word": "强度党",
+      "code": "qiang du dang",
+      "weight": 3000
+    },
+    {
+      "word": "归龙潮",
+      "code": "gui long chao",
+      "weight": 3000
+    },
+    {
+      "word": "当做什么",
+      "code": "dang zuo shen me",
+      "weight": 353
+    },
+    {
+      "word": "当年度",
+      "code": "dang nian du",
+      "weight": 134
+    },
+    {
+      "word": "形态",
+      "code": "xing tai",
+      "weight": 23833
+    },
+    {
+      "word": "形码",
+      "code": "xing ma",
+      "weight": 5000
+    },
+    {
+      "word": "征途",
+      "code": "zheng tu",
+      "weight": 6459
+    },
+    {
+      "word": "微博",
+      "code": "wei bo",
+      "weight": 56823
+    },
+    {
+      "word": "微氪",
+      "code": "wei ke",
+      "weight": 1448
+    },
+    {
+      "word": "心里是什么",
+      "code": "xin li shi shen me",
+      "weight": 273
+    },
+    {
+      "word": "快捷回复",
+      "code": "kuai jie hui fu",
+      "weight": 5000
+    },
+    {
+      "word": "快板",
+      "code": "kuai ban",
+      "weight": 6173
+    },
+    {
+      "word": "急行军",
+      "code": "ji xing jun",
+      "weight": 193
+    },
+    {
+      "word": "性格好吧",
+      "code": "xing ge hao ba",
+      "weight": 172
+    },
+    {
+      "word": "怪物猎人荒野",
+      "code": "guai wu lie ren huang ye",
+      "weight": 3000
+    },
+    {
+      "word": "总督",
+      "code": "zong du",
+      "weight": 18092
+    },
+    {
+      "word": "恒河",
+      "code": "heng he",
+      "weight": 7485
+    },
+    {
+      "word": "悦己消费",
+      "code": "yue ji xiao fei",
+      "weight": 3000
+    },
+    {
+      "word": "悬浮条",
+      "code": "xuan fu tiao",
+      "weight": 5000
+    },
+    {
+      "word": "悬浮窗",
+      "code": "xuan fu chuang",
+      "weight": 5000
+    },
+    {
+      "word": "悬浮键盘",
+      "code": "xuan fu jian pan",
+      "weight": 5000
+    },
+    {
+      "word": "情绪内耗",
+      "code": "qing xu nei hao",
+      "weight": 3000
+    },
+    {
+      "word": "情绪消费",
+      "code": "qing xu xiao fei",
+      "weight": 3000
+    },
+    {
+      "word": "意思都没",
+      "code": "yi si dou mei",
+      "weight": 241
+    },
+    {
+      "word": "意识都没",
+      "code": "yi shi dou mei",
+      "weight": 249
+    },
+    {
+      "word": "慢慢地",
+      "code": "man man de",
+      "weight": 125647
+    },
+    {
+      "word": "成长于",
+      "code": "cheng zhang yu",
+      "weight": 125
+    },
+    {
+      "word": "我了",
+      "code": "wo le",
+      "weight": 9999
+    },
+    {
+      "word": "我们有吗",
+      "code": "wo men you ma",
+      "weight": 2
+    },
+    {
+      "word": "我回复了",
+      "code": "wo hui fu le",
+      "weight": 412
+    },
+    {
+      "word": "我带着呢",
+      "code": "wo dai zhe ne",
+      "weight": 239
+    },
+    {
+      "word": "我悲剧了",
+      "code": "wo bei ju le",
+      "weight": 352
+    },
+    {
+      "word": "我想他了",
+      "code": "wo xiang ta le",
+      "weight": 394
+    },
+    {
+      "word": "我接触了",
+      "code": "wo jie chu le",
+      "weight": 330
+    },
+    {
+      "word": "我要删了",
+      "code": "wo yao shan le",
+      "weight": 11
+    },
+    {
+      "word": "我问他了",
+      "code": "wo wen ta le",
+      "weight": 322
+    },
+    {
+      "word": "战败后",
+      "code": "zhan bai hou",
+      "weight": 214
+    },
+    {
+      "word": "戳",
+      "code": "chuo",
+      "weight": 20671
+    },
+    {
+      "word": "户头",
+      "code": "hu tou",
+      "weight": 3010
+    },
+    {
+      "word": "所在地点",
+      "code": "suo zai di dian",
+      "weight": 110
+    },
+    {
+      "word": "所流",
+      "code": "suo liu",
+      "weight": 1328
+    },
+    {
+      "word": "扎带",
+      "code": "za dai",
+      "weight": 4372
+    },
+    {
+      "word": "打字音",
+      "code": "da zi yin",
+      "weight": 5000
+    },
+    {
+      "word": "打江山",
+      "code": "da jiang shan",
+      "weight": 134
+    },
+    {
+      "word": "打滚",
+      "code": "da gun",
+      "weight": 10693
+    },
+    {
+      "word": "打错了吗",
+      "code": "da cuo le ma",
+      "weight": 204
+    },
+    {
+      "word": "打首字母",
+      "code": "da shou zi mu",
+      "weight": 5000
+    },
+    {
+      "word": "扮演角色",
+      "code": "ban yan jue se",
+      "weight": 87
+    },
+    {
+      "word": "扯闲篇",
+      "code": "che xian pian",
+      "weight": 214
+    },
+    {
+      "word": "批条子",
+      "code": "pi tiao zi",
+      "weight": 193
+    },
+    {
+      "word": "技术局",
+      "code": "ji shu ju",
+      "weight": 81
+    },
+    {
+      "word": "抄底",
+      "code": "chao di",
+      "weight": 3000
+    },
+    {
+      "word": "投射",
+      "code": "tou she",
+      "weight": 4304
+    },
+    {
+      "word": "投票箱",
+      "code": "tou piao xiang",
+      "weight": 74
+    },
+    {
+      "word": "折成",
+      "code": "zhe cheng",
+      "weight": 50000
+    },
+    {
+      "word": "折扣",
+      "code": "zhe kou",
+      "weight": 28518
+    },
+    {
+      "word": "折纸船",
+      "code": "zhe zhi chuan",
+      "weight": 3000
+    },
+    {
+      "word": "抢了先",
+      "code": "qiang le xian",
+      "weight": 237
+    },
+    {
+      "word": "抱猫",
+      "code": "bao mao",
+      "weight": 3000
+    },
+    {
+      "word": "押题",
+      "code": "ya ti",
+      "weight": 914
+    },
+    {
+      "word": "抽干",
+      "code": "chou gan",
+      "weight": 2638
+    },
+    {
+      "word": "抽签",
+      "code": "chou qian",
+      "weight": 6426
+    },
+    {
+      "word": "抽象文化",
+      "code": "chou xiang wen hua",
+      "weight": 3000
+    },
+    {
+      "word": "拂动输入",
+      "code": "fu dong shu ru",
+      "weight": 5000
+    },
+    {
+      "word": "拆字输入",
+      "code": "chai zi shu ru",
+      "weight": 5000
+    },
+    {
+      "word": "拉取",
+      "code": "la qu",
+      "weight": 3000
+    },
+    {
+      "word": "拉法",
+      "code": "la fa",
+      "weight": 1525
+    },
+    {
+      "word": "拉群",
+      "code": "la qun",
+      "weight": 3000
+    },
+    {
+      "word": "拼音九键",
+      "code": "pin yin jiu jian",
+      "weight": 5000
+    },
+    {
+      "word": "拽起来了",
+      "code": "zhuai qi lai le",
+      "weight": 24
+    },
+    {
+      "word": "挂钩",
+      "code": "gua gou",
+      "weight": 12074
+    },
+    {
+      "word": "指数",
+      "code": "zhi shu",
+      "weight": 26457
+    },
+    {
+      "word": "按法律",
+      "code": "an fa lv",
+      "weight": 237
+    },
+    {
+      "word": "按钮",
+      "code": "an niu",
+      "weight": 215000
+    },
+    {
+      "word": "按键音效",
+      "code": "an jian yin xiao",
+      "weight": 5000
+    },
+    {
+      "word": "挤出来",
+      "code": "ji chu lai",
+      "weight": 2094
+    },
+    {
+      "word": "捐款",
+      "code": "juan kuan",
+      "weight": 20479
+    },
+    {
+      "word": "换候选",
+      "code": "huan hou xuan",
+      "weight": 5000
+    },
+    {
+      "word": "据初步",
+      "code": "ju chu bu",
+      "weight": 105
+    },
+    {
+      "word": "掉分",
+      "code": "diao fen",
+      "weight": 3000
+    },
+    {
+      "word": "掉大分",
+      "code": "diao da fen",
+      "weight": 3000
+    },
+    {
+      "word": "控制组",
+      "code": "kong zhi zu",
+      "weight": 145
+    },
+    {
+      "word": "控制终端",
+      "code": "kong zhi zhong duan",
+      "weight": 139
+    },
+    {
+      "word": "推拿",
+      "code": "tui na",
+      "weight": 8998
+    },
+    {
+      "word": "推翻",
+      "code": "tui fan",
+      "weight": 41939
+    },
+    {
+      "word": "推诿",
+      "code": "tui wei",
+      "weight": 3024
+    },
+    {
+      "word": "提取率",
+      "code": "ti qu lv",
+      "weight": 92
+    },
+    {
+      "word": "插卡",
+      "code": "cha ka",
+      "weight": 2818
+    },
+    {
+      "word": "揪起来了",
+      "code": "jiu qi lai le",
+      "weight": 153
+    },
+    {
+      "word": "搭子文化",
+      "code": "da zi wen hua",
+      "weight": 3000
+    },
+    {
+      "word": "搭子社交",
+      "code": "da zi she jiao",
+      "weight": 3000
+    },
+    {
+      "word": "搭子经济",
+      "code": "da zi jing ji",
+      "weight": 3000
+    },
+    {
+      "word": "撑不下了",
+      "code": "cheng bu xia le",
+      "weight": 204
+    },
+    {
+      "word": "撕裂",
+      "code": "si lie",
+      "weight": 13576
+    },
+    {
+      "word": "撤回",
+      "code": "che hui",
+      "weight": 50000
+    },
+    {
+      "word": "撸铁",
+      "code": "lu tie",
+      "weight": 3000
+    },
+    {
+      "word": "操纵",
+      "code": "cao zong",
+      "weight": 10833
+    },
+    {
+      "word": "攫取",
+      "code": "jue qu",
+      "weight": 4084
+    },
+    {
+      "word": "支付",
+      "code": "zhi fu",
+      "weight": 89693
+    },
+    {
+      "word": "收不住了",
+      "code": "shou bu zhu le",
+      "weight": 1044
+    },
+    {
+      "word": "收个尾",
+      "code": "shou ge wei",
+      "weight": 500
+    },
+    {
+      "word": "收录于",
+      "code": "shou lu yu",
+      "weight": 89
+    },
+    {
+      "word": "攻击机",
+      "code": "gong ji ji",
+      "weight": 131
+    },
+    {
+      "word": "放人",
+      "code": "fang ren",
+      "weight": 1041
+    },
+    {
+      "word": "故事集",
+      "code": "gu shi ji",
+      "weight": 94
+    },
+    {
+      "word": "敏感",
+      "code": "min gan",
+      "weight": 15986
+    },
+    {
+      "word": "敏感区",
+      "code": "min gan qu",
+      "weight": 214
+    },
+    {
+      "word": "敏感程度",
+      "code": "min gan cheng du",
+      "weight": 87
+    },
+    {
+      "word": "教务长",
+      "code": "jiao wu zhang",
+      "weight": 260
+    },
+    {
+      "word": "散爆网络",
+      "code": "san bao wang luo",
+      "weight": 3000
+    },
+    {
+      "word": "数学语言",
+      "code": "shu xue yu yan",
+      "weight": 110
+    },
+    {
+      "word": "数百亿",
+      "code": "shu bai yi",
+      "weight": 115
+    },
+    {
+      "word": "数量比",
+      "code": "shu liang bi",
+      "weight": 206
+    },
+    {
+      "word": "整句",
+      "code": "zheng ju",
+      "weight": 5000
+    },
+    {
+      "word": "整句输入",
+      "code": "zheng ju shu ru",
+      "weight": 5000
+    },
+    {
+      "word": "整活",
+      "code": "zheng huo",
+      "weight": 1053
+    },
+    {
+      "word": "整顿职场",
+      "code": "zheng dun zhi chang",
+      "weight": 3000
+    },
+    {
+      "word": "文本编辑",
+      "code": "wen ben bian ji",
+      "weight": 5000
+    },
+    {
+      "word": "文生图",
+      "code": "wen sheng tu",
+      "weight": 3000
+    },
+    {
+      "word": "文生视频",
+      "code": "wen sheng shi pin",
+      "weight": 3000
+    },
+    {
+      "word": "斑点",
+      "code": "ban dian",
+      "weight": 7557
+    },
+    {
+      "word": "斗牛舞",
+      "code": "dou niu wu",
+      "weight": 193
+    },
+    {
+      "word": "断亲",
+      "code": "duan qin",
+      "weight": 3000
+    },
+    {
+      "word": "斯普拉遁",
+      "code": "si pu la dun",
+      "weight": 3000
+    },
+    {
+      "word": "新冠",
+      "code": "xin guan",
+      "weight": 3126
+    },
+    {
+      "word": "新建议",
+      "code": "xin jian yi",
+      "weight": 176
+    },
+    {
+      "word": "新开辟",
+      "code": "xin kai pi",
+      "weight": 206
+    },
+    {
+      "word": "新梗",
+      "code": "xin geng",
+      "weight": 2699
+    },
+    {
+      "word": "新浪微博",
+      "code": "xin lang wei bo",
+      "weight": 12150
+    },
+    {
+      "word": "旅团",
+      "code": "lv tuan",
+      "weight": 4135
+    },
+    {
+      "word": "旅游搭子",
+      "code": "lv you da zi",
+      "weight": 3000
+    },
+    {
+      "word": "族元素",
+      "code": "zu yuan su",
+      "weight": 193
+    },
+    {
+      "word": "无信仰",
+      "code": "wu xin yang",
+      "weight": 193
+    },
+    {
+      "word": "无尽冬日",
+      "code": "wu jin dong ri",
+      "weight": 3000
+    },
+    {
+      "word": "无根据",
+      "code": "wu gen ju",
+      "weight": 105
+    },
+    {
+      "word": "无烟煤",
+      "code": "wu yan mei",
+      "weight": 1042
+    },
+    {
+      "word": "无痕模式",
+      "code": "wu hen mo shi",
+      "weight": 5000
+    },
+    {
+      "word": "无语子",
+      "code": "wu yu zi",
+      "weight": 3000
+    },
+    {
+      "word": "无连接",
+      "code": "wu lian jie",
+      "weight": 193
+    },
+    {
+      "word": "无障碍服务",
+      "code": "wu zhang ai fu wu",
+      "weight": 5000
+    },
+    {
+      "word": "日升",
+      "code": "ri sheng",
+      "weight": 3518
+    },
+    {
+      "word": "早就签了",
+      "code": "zao jiu qian le",
+      "weight": 132
+    },
+    {
+      "word": "时运",
+      "code": "shi yun",
+      "weight": 5586
+    },
+    {
+      "word": "时速达",
+      "code": "shi su da",
+      "weight": 111
+    },
+    {
+      "word": "明太祖",
+      "code": "ming tai zu",
+      "weight": 1521
+    },
+    {
+      "word": "明日方舟终末地",
+      "code": "ming ri fang zhou zhong mo di",
+      "weight": 3000
+    },
+    {
+      "word": "星琼",
+      "code": "xing qiong",
+      "weight": 3000
+    },
+    {
+      "word": "星痕共鸣",
+      "code": "xing hen gong ming",
+      "weight": 3000
+    },
+    {
+      "word": "春招",
+      "code": "chun zhao",
+      "weight": 3000
+    },
+    {
+      "word": "昨晚没有",
+      "code": "zuo wan mei you",
+      "weight": 399
+    },
+    {
+      "word": "是啊",
+      "code": "shi a",
+      "weight": 300000
+    },
+    {
+      "word": "显示",
+      "code": "xian shi",
+      "weight": 550000
+    },
+    {
+      "word": "普京",
+      "code": "pu jing",
+      "weight": 7714
+    },
+    {
+      "word": "晶核",
+      "code": "jing he",
+      "weight": 3000
+    },
+    {
+      "word": "智谱清言",
+      "code": "zhi pu qing yan",
+      "weight": 3000
+    },
+    {
+      "word": "智驾",
+      "code": "zhi jia",
+      "weight": 3000
+    },
+    {
+      "word": "曼波",
+      "code": "man bo",
+      "weight": 511
+    },
+    {
+      "word": "替考",
+      "code": "ti kao",
+      "weight": 2481
+    },
+    {
+      "word": "月光曲",
+      "code": "yue guang qu",
+      "weight": 107
+    },
+    {
+      "word": "有一个月了",
+      "code": "you yi ge yue le",
+      "weight": 1153
+    },
+    {
+      "word": "期期艾艾",
+      "code": "qi qi ai ai",
+      "weight": 70
+    },
+    {
+      "word": "未来主义",
+      "code": "wei lai zhu yi",
+      "weight": 88
+    },
+    {
+      "word": "本手",
+      "code": "ben shou",
+      "weight": 982
+    },
+    {
+      "word": "机械系",
+      "code": "ji xie xi",
+      "weight": 248
+    },
+    {
+      "word": "杀死",
+      "code": "sha si",
+      "weight": 33916
+    },
+    {
+      "word": "李梅",
+      "code": "li mei",
+      "weight": 363
+    },
+    {
+      "word": "极氪",
+      "code": "ji ke",
+      "weight": 3000
+    },
+    {
+      "word": "枉费心机",
+      "code": "wang fei xin ji",
+      "weight": 59
+    },
+    {
+      "word": "校长助理",
+      "code": "xiao zhang zhu li",
+      "weight": 116
+    },
+    {
+      "word": "核酸",
+      "code": "he suan",
+      "weight": 3000
+    },
+    {
+      "word": "案后",
+      "code": "an hou",
+      "weight": 40
+    },
+    {
+      "word": "梦到我了",
+      "code": "meng dao wo le",
+      "weight": 449
+    },
+    {
+      "word": "检疫",
+      "code": "jian yi",
+      "weight": 193
+    },
+    {
+      "word": "检疫部门",
+      "code": "jian yi bu men",
+      "weight": 141
+    },
+    {
+      "word": "森空岛",
+      "code": "sen kong dao",
+      "weight": 3000
+    },
+    {
+      "word": "模板",
+      "code": "mo ban",
+      "weight": 11446
+    },
+    {
+      "word": "模糊音",
+      "code": "mo hu yin",
+      "weight": 5000
+    },
+    {
+      "word": "橡胶树",
+      "code": "xiang jiao shu",
+      "weight": 237
+    },
+    {
+      "word": "欧文",
+      "code": "ou wen",
+      "weight": 8437
+    },
+    {
+      "word": "欲望",
+      "code": "yu wang",
+      "weight": 44602
+    },
+    {
+      "word": "正离子",
+      "code": "zheng li zi",
+      "weight": 100
+    },
+    {
+      "word": "此时",
+      "code": "ci shi",
+      "weight": 276091
+    },
+    {
+      "word": "武术界",
+      "code": "wu shu jie",
+      "weight": 221
+    },
+    {
+      "word": "歧视性",
+      "code": "qi shi xing",
+      "weight": 239
+    },
+    {
+      "word": "死于",
+      "code": "si yu",
+      "weight": 44557
+    },
+    {
+      "word": "死亡",
+      "code": "si wang",
+      "weight": 276491
+    },
+    {
+      "word": "死拼",
+      "code": "si pin",
+      "weight": 1081
+    },
+    {
+      "word": "死死",
+      "code": "si si",
+      "weight": 8279
+    },
+    {
+      "word": "死神",
+      "code": "si shen",
+      "weight": 16127
+    },
+    {
+      "word": "死缓",
+      "code": "si huan",
+      "weight": 607
+    },
+    {
+      "word": "死读书",
+      "code": "si du shu",
+      "weight": 97
+    },
+    {
+      "word": "段尾",
+      "code": "duan wei",
+      "weight": 5000
+    },
+    {
+      "word": "段首",
+      "code": "duan shou",
+      "weight": 5000
+    },
+    {
+      "word": "每个键",
+      "code": "mei ge jian",
+      "weight": 5000
+    },
+    {
+      "word": "每回合",
+      "code": "mei hui he",
+      "weight": 123
+    },
+    {
+      "word": "比尔",
+      "code": "bi er",
+      "weight": 53437
+    },
+    {
+      "word": "比照",
+      "code": "bi zhao",
+      "weight": 18746
+    },
+    {
+      "word": "毛发",
+      "code": "mao fa",
+      "weight": 20359
+    },
+    {
+      "word": "民告官",
+      "code": "min gao guan",
+      "weight": 82
+    },
+    {
+      "word": "民选",
+      "code": "min xuan",
+      "weight": 2519
+    },
+    {
+      "word": "气候学",
+      "code": "qi hou xue",
+      "weight": 79
+    },
+    {
+      "word": "气到",
+      "code": "qi dao",
+      "weight": 1918
+    },
+    {
+      "word": "气泡",
+      "code": "qi pao",
+      "weight": 8492
+    },
+    {
+      "word": "气象厅",
+      "code": "qi xiang ting",
+      "weight": 82
+    },
+    {
+      "word": "水月",
+      "code": "shui yue",
+      "weight": 5714
+    },
+    {
+      "word": "汉族人",
+      "code": "han zu ren",
+      "weight": 97
+    },
+    {
+      "word": "污水管",
+      "code": "wu shui guan",
+      "weight": 1007
+    },
+    {
+      "word": "汤姆",
+      "code": "tang mu",
+      "weight": 35866
+    },
+    {
+      "word": "沙特",
+      "code": "sha te",
+      "weight": 39570
+    },
+    {
+      "word": "河堤上",
+      "code": "he di shang",
+      "weight": 83
+    },
+    {
+      "word": "治标",
+      "code": "zhi biao",
+      "weight": 2212
+    },
+    {
+      "word": "沿河路",
+      "code": "yan he lu",
+      "weight": 95
+    },
+    {
+      "word": "法学系",
+      "code": "fa xue xi",
+      "weight": 256
+    },
+    {
+      "word": "法庭",
+      "code": "fa ting",
+      "weight": 74025
+    },
+    {
+      "word": "法律上",
+      "code": "fa lv shang",
+      "weight": 6535
+    },
+    {
+      "word": "法律化",
+      "code": "fa lv hua",
+      "weight": 146
+    },
+    {
+      "word": "注销",
+      "code": "zhu xiao",
+      "weight": 16941
+    },
+    {
+      "word": "泰裤辣",
+      "code": "tai ku la",
+      "weight": 1741
+    },
+    {
+      "word": "泻药",
+      "code": "xie yao",
+      "weight": 5465
+    },
+    {
+      "word": "洋红色",
+      "code": "yang hong se",
+      "weight": 128
+    },
+    {
+      "word": "洗到",
+      "code": "xi dao",
+      "weight": 4171
+    },
+    {
+      "word": "洗钱",
+      "code": "xi qian",
+      "weight": 13729
+    },
+    {
+      "word": "流行语",
+      "code": "liu xing yu",
+      "weight": 4673
+    },
+    {
+      "word": "测完了吗",
+      "code": "ce wan le ma",
+      "weight": 3000
+    },
+    {
+      "word": "测试集",
+      "code": "ce shi ji",
+      "weight": 5000
+    },
+    {
+      "word": "浓人",
+      "code": "nong ren",
+      "weight": 3000
+    },
+    {
+      "word": "消炎药",
+      "code": "xiao yan yao",
+      "weight": 193
+    },
+    {
+      "word": "消耗战",
+      "code": "xiao hao zhan",
+      "weight": 107
+    },
+    {
+      "word": "涨粉",
+      "code": "zhang fen",
+      "weight": 990
+    },
+    {
+      "word": "淋巴",
+      "code": "lin ba",
+      "weight": 4783
+    },
+    {
+      "word": "淡人",
+      "code": "dan ren",
+      "weight": 3000
+    },
+    {
+      "word": "混合",
+      "code": "hun he",
+      "weight": 22911
+    },
+    {
+      "word": "混合机",
+      "code": "hun he ji",
+      "weight": 131
+    },
+    {
+      "word": "混合气",
+      "code": "hun he qi",
+      "weight": 193
+    },
+    {
+      "word": "混拼",
+      "code": "hun pin",
+      "weight": 5000
+    },
+    {
+      "word": "清唱剧",
+      "code": "qing chang ju",
+      "weight": 65
+    },
+    {
+      "word": "清醒消费",
+      "code": "qing xing xiao fei",
+      "weight": 3000
+    },
+    {
+      "word": "渴求",
+      "code": "ke qiu",
+      "weight": 22237
+    },
+    {
+      "word": "游戏速度",
+      "code": "you xi su du",
+      "weight": 133
+    },
+    {
+      "word": "湖心岛",
+      "code": "hu xin dao",
+      "weight": 65
+    },
+    {
+      "word": "湿度计",
+      "code": "shi du ji",
+      "weight": 53
+    },
+    {
+      "word": "源码",
+      "code": "yuan ma",
+      "weight": 20223
+    },
+    {
+      "word": "滋滋啦啦",
+      "code": "zi zi la la",
+      "weight": 104
+    },
+    {
+      "word": "滑行输入",
+      "code": "hua xing shu ru",
+      "weight": 5000
+    },
+    {
+      "word": "滚出",
+      "code": "gun chu",
+      "weight": 6755
+    },
+    {
+      "word": "滚出去",
+      "code": "gun chu qu",
+      "weight": 4335
+    },
+    {
+      "word": "滚烫",
+      "code": "gun tang",
+      "weight": 4859
+    },
+    {
+      "word": "滞留时间",
+      "code": "zhi liu shi jian",
+      "weight": 193
+    },
+    {
+      "word": "演奏技巧",
+      "code": "yan zou ji qiao",
+      "weight": 92
+    },
+    {
+      "word": "演示视频",
+      "code": "yan shi shi pin",
+      "weight": 5000
+    },
+    {
+      "word": "潜在性",
+      "code": "qian zai xing",
+      "weight": 193
+    },
+    {
+      "word": "激光",
+      "code": "ji guang",
+      "weight": 29044
+    },
+    {
+      "word": "激情",
+      "code": "ji qing",
+      "weight": 27179
+    },
+    {
+      "word": "激烈程度",
+      "code": "ji lie cheng du",
+      "weight": 2565
+    },
+    {
+      "word": "火影忍者手游",
+      "code": "huo ying ren zhe shou you",
+      "weight": 3000
+    },
+    {
+      "word": "火雷",
+      "code": "huo lei",
+      "weight": 1029
+    },
+    {
+      "word": "炸弹",
+      "code": "zha dan",
+      "weight": 73132
+    },
+    {
+      "word": "烂泥",
+      "code": "lan ni",
+      "weight": 3382
+    },
+    {
+      "word": "爆雷",
+      "code": "bao lei",
+      "weight": 3000
+    },
+    {
+      "word": "爱你老己",
+      "code": "ai ni lao ji",
+      "weight": 3000
+    },
+    {
+      "word": "爱琴",
+      "code": "ai qin",
+      "weight": 6001
+    },
+    {
+      "word": "版号",
+      "code": "ban hao",
+      "weight": 1085
+    },
+    {
+      "word": "版本之子",
+      "code": "ban ben zhi zi",
+      "weight": 3000
+    },
+    {
+      "word": "物华弥新",
+      "code": "wu hua mi xin",
+      "weight": 3000
+    },
+    {
+      "word": "物理键盘",
+      "code": "wu li jian pan",
+      "weight": 5000
+    },
+    {
+      "word": "特将",
+      "code": "te jiang",
+      "weight": 578
+    },
+    {
+      "word": "特灵",
+      "code": "te ling",
+      "weight": 2923
+    },
+    {
+      "word": "狂犬",
+      "code": "kuang quan",
+      "weight": 3650
+    },
+    {
+      "word": "独立",
+      "code": "du li",
+      "weight": 216764
+    },
+    {
+      "word": "猛男",
+      "code": "meng nan",
+      "weight": 5067
+    },
+    {
+      "word": "献血",
+      "code": "xian xue",
+      "weight": 7905
+    },
+    {
+      "word": "王庭",
+      "code": "wang ting",
+      "weight": 1277
+    },
+    {
+      "word": "玩电子",
+      "code": "wan dian zi",
+      "weight": 52
+    },
+    {
+      "word": "现实化",
+      "code": "xian shi hua",
+      "weight": 535
+    },
+    {
+      "word": "珍宝岛",
+      "code": "zhen bao dao",
+      "weight": 69
+    },
+    {
+      "word": "珍珠鸡",
+      "code": "zhen zhu ji",
+      "weight": 73
+    },
+    {
+      "word": "珠宝盒",
+      "code": "zhu bao he",
+      "weight": 73
+    },
+    {
+      "word": "班味",
+      "code": "ban wei",
+      "weight": 3000
+    },
+    {
+      "word": "瑞斯",
+      "code": "rui si",
+      "weight": 9337
+    },
+    {
+      "word": "生与死",
+      "code": "sheng yu si",
+      "weight": 3071
+    },
+    {
+      "word": "生成式",
+      "code": "sheng cheng shi",
+      "weight": 3000
+    },
+    {
+      "word": "生理",
+      "code": "sheng li",
+      "weight": 20002
+    },
+    {
+      "word": "生理性",
+      "code": "sheng li xing",
+      "weight": 121
+    },
+    {
+      "word": "生长激素",
+      "code": "sheng zhang ji su",
+      "weight": 278
+    },
+    {
+      "word": "用得很",
+      "code": "yong de hen",
+      "weight": 100000
+    },
+    {
+      "word": "由弱到强",
+      "code": "you ruo dao qiang",
+      "weight": 3000
+    },
+    {
+      "word": "由强到弱",
+      "code": "you qiang dao ruo",
+      "weight": 3000
+    },
+    {
+      "word": "电力线",
+      "code": "dian li xian",
+      "weight": 133
+    },
+    {
+      "word": "电力线路",
+      "code": "dian li xian lu",
+      "weight": 103
+    },
+    {
+      "word": "电子乞丐",
+      "code": "dian zi qi gai",
+      "weight": 3000
+    },
+    {
+      "word": "电报局",
+      "code": "dian bao ju",
+      "weight": 61
+    },
+    {
+      "word": "番剧",
+      "code": "fan ju",
+      "weight": 3000
+    },
+    {
+      "word": "疲沓",
+      "code": "pi ta",
+      "weight": 31
+    },
+    {
+      "word": "病例数",
+      "code": "bing li shu",
+      "weight": 92
+    },
+    {
+      "word": "痛包",
+      "code": "tong bao",
+      "weight": 3000
+    },
+    {
+      "word": "痛批",
+      "code": "tong pi",
+      "weight": 1953
+    },
+    {
+      "word": "痱子",
+      "code": "fei zi",
+      "weight": 567
+    },
+    {
+      "word": "瘫痪",
+      "code": "tan huan",
+      "weight": 22027
+    },
+    {
+      "word": "癌症",
+      "code": "ai zheng",
+      "weight": 26905
+    },
+    {
+      "word": "登机了吧",
+      "code": "deng ji le ba",
+      "weight": 329
+    },
+    {
+      "word": "登记员",
+      "code": "deng ji yuan",
+      "weight": 91
+    },
+    {
+      "word": "白猫",
+      "code": "bai mao",
+      "weight": 2255
+    },
+    {
+      "word": "白银市",
+      "code": "bai yin shi",
+      "weight": 122
+    },
+    {
+      "word": "皮质",
+      "code": "pi zhi",
+      "weight": 10597
+    },
+    {
+      "word": "皱皮",
+      "code": "zhou pi",
+      "weight": 1835
+    },
+    {
+      "word": "盗窃案",
+      "code": "dao qie an",
+      "weight": 2074
+    },
+    {
+      "word": "盲文",
+      "code": "mang wen",
+      "weight": 3227
+    },
+    {
+      "word": "盲道",
+      "code": "mang dao",
+      "weight": 470
+    },
+    {
+      "word": "直接上屏",
+      "code": "zhi jie shang ping",
+      "weight": 5000
+    },
+    {
+      "word": "直接性",
+      "code": "zhi jie xing",
+      "weight": 89
+    },
+    {
+      "word": "直接辅助",
+      "code": "zhi jie fu zhu",
+      "weight": 5000
+    },
+    {
+      "word": "真机演示",
+      "code": "zhen ji yan shi",
+      "weight": 5000
+    },
+    {
+      "word": "眼科",
+      "code": "yan ke",
+      "weight": 7775
+    },
+    {
+      "word": "石绿",
+      "code": "shi lv",
+      "weight": 1810
+    },
+    {
+      "word": "研学",
+      "code": "yan xue",
+      "weight": 4810
+    },
+    {
+      "word": "破败",
+      "code": "po bai",
+      "weight": 14485
+    },
+    {
+      "word": "硬化",
+      "code": "ying hua",
+      "weight": 5617
+    },
+    {
+      "word": "硬币",
+      "code": "ying bi",
+      "weight": 53090
+    },
+    {
+      "word": "硬核",
+      "code": "ying he",
+      "weight": 3000
+    },
+    {
+      "word": "碳化物",
+      "code": "tan hua wu",
+      "weight": 85
+    },
+    {
+      "word": "社死",
+      "code": "she si",
+      "weight": 1406
+    },
+    {
+      "word": "神剑",
+      "code": "shen jian",
+      "weight": 9610
+    },
+    {
+      "word": "神功",
+      "code": "shen gong",
+      "weight": 6845
+    },
+    {
+      "word": "神殿",
+      "code": "shen dian",
+      "weight": 18701
+    },
+    {
+      "word": "神经",
+      "code": "shen jing",
+      "weight": 18721
+    },
+    {
+      "word": "私人化",
+      "code": "si ren hua",
+      "weight": 81
+    },
+    {
+      "word": "私信",
+      "code": "si xin",
+      "weight": 3000
+    },
+    {
+      "word": "秘塔搜索",
+      "code": "mi ta sou suo",
+      "weight": 3000
+    },
+    {
+      "word": "积食",
+      "code": "ji shi",
+      "weight": 7000
+    },
+    {
+      "word": "移动性",
+      "code": "yi dong xing",
+      "weight": 193
+    },
+    {
+      "word": "穿过去了",
+      "code": "chuan guo qu le",
+      "weight": 381
+    },
+    {
+      "word": "突击手",
+      "code": "tu ji shou",
+      "weight": 193
+    },
+    {
+      "word": "窜起来了",
+      "code": "cuan qi lai le",
+      "weight": 137
+    },
+    {
+      "word": "立即执行",
+      "code": "li ji zhi xing",
+      "weight": 117
+    },
+    {
+      "word": "站得住",
+      "code": "zhan de zhu",
+      "weight": 214
+    },
+    {
+      "word": "竹林",
+      "code": "zhu lin",
+      "weight": 5915
+    },
+    {
+      "word": "笑喷",
+      "code": "xiao pen",
+      "weight": 1735
+    },
+    {
+      "word": "笔侧键",
+      "code": "bi ce jian",
+      "weight": 5000
+    },
+    {
+      "word": "笔画九键",
+      "code": "bi hua jiu jian",
+      "weight": 5000
+    },
+    {
+      "word": "第五十",
+      "code": "di wu shi",
+      "weight": 275
+    },
+    {
+      "word": "第六卷",
+      "code": "di liu juan",
+      "weight": 1017
+    },
+    {
+      "word": "等出来了",
+      "code": "deng chu lai le",
+      "weight": 255
+    },
+    {
+      "word": "筋膜",
+      "code": "jin mo",
+      "weight": 6262
+    },
+    {
+      "word": "答应了吗",
+      "code": "da ying le ma",
+      "weight": 230
+    },
+    {
+      "word": "答应了吧",
+      "code": "da ying le ba",
+      "weight": 205
+    },
+    {
+      "word": "策划员",
+      "code": "ce hua yuan",
+      "weight": 133
+    },
+    {
+      "word": "简拼",
+      "code": "jian pin",
+      "weight": 5000
+    },
+    {
+      "word": "管制区",
+      "code": "guan zhi qu",
+      "weight": 83
+    },
+    {
+      "word": "米格",
+      "code": "mi ge",
+      "weight": 4565
+    },
+    {
+      "word": "类原生",
+      "code": "lei yuan sheng",
+      "weight": 3000
+    },
+    {
+      "word": "粉丝",
+      "code": "fen si",
+      "weight": 76391
+    },
+    {
+      "word": "精度",
+      "code": "jing du",
+      "weight": 34668
+    },
+    {
+      "word": "精神离职",
+      "code": "jing shen li zhi",
+      "weight": 3000
+    },
+    {
+      "word": "精致穷",
+      "code": "jing zhi qiong",
+      "weight": 3000
+    },
+    {
+      "word": "系上",
+      "code": "ji shang",
+      "weight": 6614
+    },
+    {
+      "word": "系教授",
+      "code": "xi jiao shou",
+      "weight": 206
+    },
+    {
+      "word": "索隆",
+      "code": "suo long",
+      "weight": 4970
+    },
+    {
+      "word": "紫外线",
+      "code": "zi wai xian",
+      "weight": 16835
+    },
+    {
+      "word": "紫薇轴",
+      "code": "zi wei zhou",
+      "weight": 5000
+    },
+    {
+      "word": "约出来了",
+      "code": "yue chu lai le",
+      "weight": 22
+    },
+    {
+      "word": "约翰",
+      "code": "yue han",
+      "weight": 19723
+    },
+    {
+      "word": "纪先生",
+      "code": "ji xian sheng",
+      "weight": 75
+    },
+    {
+      "word": "纪念奖",
+      "code": "ji nian jiang",
+      "weight": 1015
+    },
+    {
+      "word": "纳米搜索",
+      "code": "na mi sou suo",
+      "weight": 3000
+    },
+    {
+      "word": "纸船",
+      "code": "zhi chuan",
+      "weight": 20000
+    },
+    {
+      "word": "练习赛",
+      "code": "lian xi sai",
+      "weight": 241
+    },
+    {
+      "word": "组织方",
+      "code": "zu zhi fang",
+      "weight": 2109
+    },
+    {
+      "word": "细菌",
+      "code": "xi jun",
+      "weight": 56037
+    },
+    {
+      "word": "细针",
+      "code": "xi zhen",
+      "weight": 1821
+    },
+    {
+      "word": "终末地",
+      "code": "zhong mo di",
+      "weight": 3000
+    },
+    {
+      "word": "结清",
+      "code": "jie qing",
+      "weight": 2930
+    },
+    {
+      "word": "结网",
+      "code": "jie wang",
+      "weight": 75
+    },
+    {
+      "word": "给复活了",
+      "code": "gei fu huo le",
+      "weight": 262
+    },
+    {
+      "word": "统摄",
+      "code": "tong she",
+      "weight": 1106
+    },
+    {
+      "word": "统计图",
+      "code": "tong ji tu",
+      "weight": 206
+    },
+    {
+      "word": "统计法",
+      "code": "tong ji fa",
+      "weight": 116
+    },
+    {
+      "word": "编辑罗盘",
+      "code": "bian ji luo pan",
+      "weight": 5000
+    },
+    {
+      "word": "缴税",
+      "code": "jiao shui",
+      "weight": 3298
+    },
+    {
+      "word": "缺口",
+      "code": "que kou",
+      "weight": 14763
+    },
+    {
+      "word": "缺席",
+      "code": "que xi",
+      "weight": 23404
+    },
+    {
+      "word": "网暴",
+      "code": "wang bao",
+      "weight": 858
+    },
+    {
+      "word": "羊了个羊",
+      "code": "yang le ge yang",
+      "weight": 3000
+    },
+    {
+      "word": "美到",
+      "code": "mei dao",
+      "weight": 6063
+    },
+    {
+      "word": "美化",
+      "code": "mei hua",
+      "weight": 100000
+    },
+    {
+      "word": "美国籍",
+      "code": "mei guo ji",
+      "weight": 251
+    },
+    {
+      "word": "美女",
+      "code": "mei nv",
+      "weight": 62732
+    },
+    {
+      "word": "美拉德",
+      "code": "mei la de",
+      "weight": 3000
+    },
+    {
+      "word": "美拉德穿搭",
+      "code": "mei la de chuan da",
+      "weight": 3000
+    },
+    {
+      "word": "美瞳",
+      "code": "mei tong",
+      "weight": 2922
+    },
+    {
+      "word": "美色",
+      "code": "mei se",
+      "weight": 6442
+    },
+    {
+      "word": "翻来覆去",
+      "code": "fan lai fu qu",
+      "weight": 15765
+    },
+    {
+      "word": "翻版",
+      "code": "fan ban",
+      "weight": 18507
+    },
+    {
+      "word": "老二",
+      "code": "lao er",
+      "weight": 6914
+    },
+    {
+      "word": "老君",
+      "code": "lao jun",
+      "weight": 7869
+    },
+    {
+      "word": "老实呆着吧",
+      "code": "lao shi dai zhe ba",
+      "weight": 363
+    },
+    {
+      "word": "老己",
+      "code": "lao ji",
+      "weight": 3000
+    },
+    {
+      "word": "老师了吧",
+      "code": "lao shi le ba",
+      "weight": 209
+    },
+    {
+      "word": "老战士",
+      "code": "lao zhan shi",
+      "weight": 125
+    },
+    {
+      "word": "老梗",
+      "code": "lao geng",
+      "weight": 3000
+    },
+    {
+      "word": "老母鸡",
+      "code": "lao mu ji",
+      "weight": 193
+    },
+    {
+      "word": "老陈",
+      "code": "lao chen",
+      "weight": 800
+    },
+    {
+      "word": "而当",
+      "code": "er dang",
+      "weight": 26621
+    },
+    {
+      "word": "耗油量",
+      "code": "hao you liang",
+      "weight": 1305
+    },
+    {
+      "word": "联想词",
+      "code": "lian xiang ci",
+      "weight": 5000
+    },
+    {
+      "word": "肝度",
+      "code": "gan du",
+      "weight": 856
+    },
+    {
+      "word": "肠胃炎",
+      "code": "chang wei yan",
+      "weight": 275
+    },
+    {
+      "word": "股价",
+      "code": "gu jia",
+      "weight": 51120
+    },
+    {
+      "word": "胃镜",
+      "code": "wei jing",
+      "weight": 3000
+    },
+    {
+      "word": "胡桃",
+      "code": "hu tao",
+      "weight": 3971
+    },
+    {
+      "word": "胭脂鱼",
+      "code": "yan zhi yu",
+      "weight": 69
+    },
+    {
+      "word": "胶囊",
+      "code": "jiao nang",
+      "weight": 40315
+    },
+    {
+      "word": "脆皮大学生",
+      "code": "cui pi da xue sheng",
+      "weight": 3000
+    },
+    {
+      "word": "脆皮年轻人",
+      "code": "cui pi nian qing ren",
+      "weight": 3000
+    },
+    {
+      "word": "脑残",
+      "code": "nao can",
+      "weight": 15188
+    },
+    {
+      "word": "脓疱",
+      "code": "nong pao",
+      "weight": 119
+    },
+    {
+      "word": "脚本",
+      "code": "jiao ben",
+      "weight": 19103
+    },
+    {
+      "word": "脚本模拟",
+      "code": "jiao ben mo ni",
+      "weight": 5000
+    },
+    {
+      "word": "脱氧",
+      "code": "tuo yang",
+      "weight": 2576
+    },
+    {
+      "word": "腱鞘",
+      "code": "jian qiao",
+      "weight": 61
+    },
+    {
+      "word": "腾讯元宝",
+      "code": "teng xun yuan bao",
+      "weight": 3000
+    },
+    {
+      "word": "自定义布局",
+      "code": "zi ding yi bu ju",
+      "weight": 5000
+    },
+    {
+      "word": "自定义符号",
+      "code": "zi ding yi fu hao",
+      "weight": 5000
+    },
+    {
+      "word": "自己宰了",
+      "code": "zi ji zai le",
+      "weight": 280
+    },
+    {
+      "word": "自成体系",
+      "code": "zi cheng ti xi",
+      "weight": 193
+    },
+    {
+      "word": "自杀",
+      "code": "zi sha",
+      "weight": 27155
+    },
+    {
+      "word": "自治领",
+      "code": "zi zhi ling",
+      "weight": 73
+    },
+    {
+      "word": "自然带",
+      "code": "zi ran dai",
+      "weight": 121
+    },
+    {
+      "word": "自然码",
+      "code": "zi ran ma",
+      "weight": 5000
+    },
+    {
+      "word": "自由鸟",
+      "code": "zi you niao",
+      "weight": 152
+    },
+    {
+      "word": "自白书",
+      "code": "zi bai shu",
+      "weight": 89
+    },
+    {
+      "word": "自自然然",
+      "code": "zi zi ran ran",
+      "weight": 93
+    },
+    {
+      "word": "自高自大",
+      "code": "zi gao zi da",
+      "weight": 98
+    },
+    {
+      "word": "至尊",
+      "code": "zhi zun",
+      "weight": 37963
+    },
+    {
+      "word": "舔包",
+      "code": "tian bao",
+      "weight": 3000
+    },
+    {
+      "word": "舞蹈界",
+      "code": "wu dao jie",
+      "weight": 944
+    },
+    {
+      "word": "舟船",
+      "code": "zhou chuan",
+      "weight": 86
+    },
+    {
+      "word": "舱里",
+      "code": "cang li",
+      "weight": 4323
+    },
+    {
+      "word": "艳门照",
+      "code": "yan men zhao",
+      "weight": 500
+    },
+    {
+      "word": "艺术展览",
+      "code": "yi shu zhan lan",
+      "weight": 92
+    },
+    {
+      "word": "节流阀",
+      "code": "jie liu fa",
+      "weight": 116
+    },
+    {
+      "word": "花冠",
+      "code": "hua guan",
+      "weight": 24001
+    },
+    {
+      "word": "苏联人",
+      "code": "su lian ren",
+      "weight": 2941
+    },
+    {
+      "word": "苦杏仁",
+      "code": "ku xing ren",
+      "weight": 149
+    },
+    {
+      "word": "英文释义",
+      "code": "ying wen shi yi",
+      "weight": 5000
+    },
+    {
+      "word": "草木",
+      "code": "cao mu",
+      "weight": 13743
+    },
+    {
+      "word": "药剂师",
+      "code": "yao ji shi",
+      "weight": 2654
+    },
+    {
+      "word": "药学",
+      "code": "yao xue",
+      "weight": 209
+    },
+    {
+      "word": "获得性",
+      "code": "huo de xing",
+      "weight": 2013
+    },
+    {
+      "word": "菠萝咕咾肉",
+      "code": "bo luo gu lao rou",
+      "weight": 500
+    },
+    {
+      "word": "蒙哥",
+      "code": "meng ge",
+      "weight": 3542
+    },
+    {
+      "word": "蔚来",
+      "code": "wei lai",
+      "weight": 3000
+    },
+    {
+      "word": "虎口",
+      "code": "hu kou",
+      "weight": 238
+    },
+    {
+      "word": "虎妞",
+      "code": "hu niu",
+      "weight": 1429
+    },
+    {
+      "word": "蚌埠住了",
+      "code": "beng bu zhu le",
+      "weight": 506
+    },
+    {
+      "word": "蛇喰梦子",
+      "code": "she can meng zi",
+      "weight": 2000
+    },
+    {
+      "word": "蛇毒",
+      "code": "she du",
+      "weight": 842
+    },
+    {
+      "word": "血压",
+      "code": "xue ya",
+      "weight": 15890
+    },
+    {
+      "word": "血栓",
+      "code": "xie shuan",
+      "weight": 3305
+    },
+    {
+      "word": "补办",
+      "code": "bu ban",
+      "weight": 13952
+    },
+    {
+      "word": "补牙",
+      "code": "bu ya",
+      "weight": 3000
+    },
+    {
+      "word": "补给线",
+      "code": "bu ji xian",
+      "weight": 223
+    },
+    {
+      "word": "表皮",
+      "code": "biao pi",
+      "weight": 14476
+    },
+    {
+      "word": "衰竭",
+      "code": "shuai jie",
+      "weight": 3790
+    },
+    {
+      "word": "被充值了",
+      "code": "bei chong zhi le",
+      "weight": 327
+    },
+    {
+      "word": "被打上了",
+      "code": "bei da shang le",
+      "weight": 213
+    },
+    {
+      "word": "西印度",
+      "code": "xi yin du",
+      "weight": 206
+    },
+    {
+      "word": "西藏人",
+      "code": "xi zang ren",
+      "weight": 103
+    },
+    {
+      "word": "西面",
+      "code": "xi mian",
+      "weight": 19579
+    },
+    {
+      "word": "覆盖安装",
+      "code": "fu gai an zhuang",
+      "weight": 5000
+    },
+    {
+      "word": "见者",
+      "code": "jian zhe",
+      "weight": 7719
+    },
+    {
+      "word": "视觉艺术",
+      "code": "shi jue yi shu",
+      "weight": 193
+    },
+    {
+      "word": "视频",
+      "code": "shi pin",
+      "weight": 200000
+    },
+    {
+      "word": "角标",
+      "code": "jiao biao",
+      "weight": 5000
+    },
+    {
+      "word": "解散",
+      "code": "jie san",
+      "weight": 9991
+    },
+    {
+      "word": "警示语",
+      "code": "jing shi yu",
+      "weight": 112
+    },
+    {
+      "word": "讨伐",
+      "code": "tao fa",
+      "weight": 11865
+    },
+    {
+      "word": "训练集",
+      "code": "xun lian ji",
+      "weight": 3000
+    },
+    {
+      "word": "议会制",
+      "code": "yi hui zhi",
+      "weight": 100
+    },
+    {
+      "word": "记到",
+      "code": "ji dao",
+      "weight": 29328
+    },
+    {
+      "word": "记起来了",
+      "code": "ji qi lai le",
+      "weight": 206
+    },
+    {
+      "word": "讲演",
+      "code": "jiang yan",
+      "weight": 10292
+    },
+    {
+      "word": "许先生",
+      "code": "xu xian sheng",
+      "weight": 3022
+    },
+    {
+      "word": "诈骗者",
+      "code": "zha pian zhe",
+      "weight": 80
+    },
+    {
+      "word": "词库",
+      "code": "ci ku",
+      "weight": 5000
+    },
+    {
+      "word": "词组模型",
+      "code": "ci zu mo xing",
+      "weight": 5000
+    },
+    {
+      "word": "词频",
+      "code": "ci pin",
+      "weight": 5000
+    },
+    {
+      "word": "译制片",
+      "code": "yi zhi pian",
+      "weight": 112
+    },
+    {
+      "word": "话就是了",
+      "code": "hua jiu shi le",
+      "weight": 13
+    },
+    {
+      "word": "话很多",
+      "code": "hua hen duo",
+      "weight": 895
+    },
+    {
+      "word": "语言",
+      "code": "yu yan",
+      "weight": 500868
+    },
+    {
+      "word": "误触",
+      "code": "wu chu",
+      "weight": 50000
+    },
+    {
+      "word": "说话人",
+      "code": "shuo hua ren",
+      "weight": 5000
+    },
+    {
+      "word": "请勿",
+      "code": "qing wu",
+      "weight": 88795
+    },
+    {
+      "word": "诺克",
+      "code": "nuo ke",
+      "weight": 4076
+    },
+    {
+      "word": "谢了",
+      "code": "xie le",
+      "weight": 110000
+    },
+    {
+      "word": "谢菲尔德",
+      "code": "xie fei er de",
+      "weight": 193
+    },
+    {
+      "word": "谷仓",
+      "code": "gu cang",
+      "weight": 3005
+    },
+    {
+      "word": "谷子经济",
+      "code": "gu zi jing ji",
+      "weight": 3000
+    },
+    {
+      "word": "账号",
+      "code": "zhang hao",
+      "weight": 56253
+    },
+    {
+      "word": "贪污",
+      "code": "tan wu",
+      "weight": 9358
+    },
+    {
+      "word": "贴附",
+      "code": "tie fu",
+      "weight": 95
+    },
+    {
+      "word": "赛博乞丐",
+      "code": "sai bo qi gai",
+      "weight": 3000
+    },
+    {
+      "word": "赛博菩萨",
+      "code": "sai bo pu sa",
+      "weight": 3000
+    },
+    {
+      "word": "赢下",
+      "code": "ying xia",
+      "weight": 2059
+    },
+    {
+      "word": "赤壁",
+      "code": "chi bi",
+      "weight": 5933
+    },
+    {
+      "word": "赤潮",
+      "code": "chi chao",
+      "weight": 1078
+    },
+    {
+      "word": "起诉",
+      "code": "qi su",
+      "weight": 59279
+    },
+    {
+      "word": "趋势",
+      "code": "qu shi",
+      "weight": 18388
+    },
+    {
+      "word": "跑刀",
+      "code": "pao dao",
+      "weight": 3000
+    },
+    {
+      "word": "跨手指",
+      "code": "kua shou zhi",
+      "weight": 5000
+    },
+    {
+      "word": "跨端",
+      "code": "kua duan",
+      "weight": 5000
+    },
+    {
+      "word": "跨设备",
+      "code": "kua she bei",
+      "weight": 20000
+    },
+    {
+      "word": "路上了吗",
+      "code": "lu shang le ma",
+      "weight": 148
+    },
+    {
+      "word": "跳出来了",
+      "code": "tiao chu lai le",
+      "weight": 5381
+    },
+    {
+      "word": "轮到",
+      "code": "lun dao",
+      "weight": 10679
+    },
+    {
+      "word": "轮廓",
+      "code": "lun kuo",
+      "weight": 36623
+    },
+    {
+      "word": "软骨",
+      "code": "ruan gu",
+      "weight": 7561
+    },
+    {
+      "word": "辅助码",
+      "code": "fu zhu ma",
+      "weight": 5000
+    },
+    {
+      "word": "辅助系统",
+      "code": "fu zhu xi tong",
+      "weight": 193
+    },
+    {
+      "word": "辐射",
+      "code": "fu she",
+      "weight": 20581
+    },
+    {
+      "word": "输入法",
+      "code": "shu ru fa",
+      "weight": 5000
+    },
+    {
+      "word": "辩护",
+      "code": "bian hu",
+      "weight": 21991
+    },
+    {
+      "word": "辩论时",
+      "code": "bian lun shi",
+      "weight": 93
+    },
+    {
+      "word": "迈从",
+      "code": "mai cong",
+      "weight": 3000
+    },
+    {
+      "word": "运营部",
+      "code": "yun ying bu",
+      "weight": 123
+    },
+    {
+      "word": "运行轨道",
+      "code": "yun xing gui dao",
+      "weight": 127
+    },
+    {
+      "word": "这个是",
+      "code": "zhe ge shi",
+      "weight": 8273
+    },
+    {
+      "word": "这个键",
+      "code": "zhe ge jian",
+      "weight": 5000
+    },
+    {
+      "word": "这就起了",
+      "code": "zhe jiu qi le",
+      "weight": 282
+    },
+    {
+      "word": "这是成了",
+      "code": "zhe shi cheng le",
+      "weight": 303
+    },
+    {
+      "word": "这河里吗",
+      "code": "zhe he li ma",
+      "weight": 3000
+    },
+    {
+      "word": "远东",
+      "code": "yuan dong",
+      "weight": 2631
+    },
+    {
+      "word": "远渡重洋",
+      "code": "yuan du chong yang",
+      "weight": 227
+    },
+    {
+      "word": "远视",
+      "code": "yuan shi",
+      "weight": 915
+    },
+    {
+      "word": "连上了吗",
+      "code": "lian shang le ma",
+      "weight": 20000
+    },
+    {
+      "word": "连山",
+      "code": "lian shan",
+      "weight": 1018
+    },
+    {
+      "word": "连接点",
+      "code": "lian jie dian",
+      "weight": 569
+    },
+    {
+      "word": "连珠",
+      "code": "lian zhu",
+      "weight": 5230
+    },
+    {
+      "word": "连续犯",
+      "code": "lian xu fan",
+      "weight": 141
+    },
+    {
+      "word": "连词",
+      "code": "lian ci",
+      "weight": 610
+    },
+    {
+      "word": "迷幻",
+      "code": "mi huan",
+      "weight": 4321
+    },
+    {
+      "word": "追击",
+      "code": "zhui ji",
+      "weight": 18261
+    },
+    {
+      "word": "退团",
+      "code": "tui tuan",
+      "weight": 2357
+    },
+    {
+      "word": "逆水寒手游",
+      "code": "ni shui han shou you",
+      "weight": 3000
+    },
+    {
+      "word": "逆转",
+      "code": "ni zhuan",
+      "weight": 24495
+    },
+    {
+      "word": "选举制度",
+      "code": "xuan ju zhi du",
+      "weight": 214
+    },
+    {
+      "word": "选候选",
+      "code": "xuan hou xuan",
+      "weight": 5000
+    },
+    {
+      "word": "选矿",
+      "code": "xuan kuang",
+      "weight": 3243
+    },
+    {
+      "word": "选词",
+      "code": "xuan ci",
+      "weight": 5000
+    },
+    {
+      "word": "逐字",
+      "code": "zhu zi",
+      "weight": 5963
+    },
+    {
+      "word": "逐渐得到",
+      "code": "zhu jian de dao",
+      "weight": 74
+    },
+    {
+      "word": "逐键",
+      "code": "zhu jian",
+      "weight": 5000
+    },
+    {
+      "word": "逐键选词",
+      "code": "zhu jian xuan ci",
+      "weight": 5000
+    },
+    {
+      "word": "通缩",
+      "code": "tong suo",
+      "weight": 1012
+    },
+    {
+      "word": "速率",
+      "code": "su lv",
+      "weight": 43773
+    },
+    {
+      "word": "造核弹",
+      "code": "zao he dan",
+      "weight": 237
+    },
+    {
+      "word": "造梗",
+      "code": "zao geng",
+      "weight": 3000
+    },
+    {
+      "word": "道家",
+      "code": "dao jia",
+      "weight": 1310
+    },
+    {
+      "word": "遗传信息",
+      "code": "yi chuan xin xi",
+      "weight": 75
+    },
+    {
+      "word": "遗器",
+      "code": "yi qi",
+      "weight": 3000
+    },
+    {
+      "word": "那下雨了",
+      "code": "na xia yu le",
+      "weight": 336
+    },
+    {
+      "word": "那下雪了",
+      "code": "na xia xue le",
+      "weight": 388
+    },
+    {
+      "word": "那个键",
+      "code": "na ge jian",
+      "weight": 5000
+    },
+    {
+      "word": "那什么啊",
+      "code": "na shen me a",
+      "weight": 323
+    },
+    {
+      "word": "邮轮",
+      "code": "you lun",
+      "weight": 3602
+    },
+    {
+      "word": "邻键纠错",
+      "code": "lin jian jiu cuo",
+      "weight": 5000
+    },
+    {
+      "word": "部位",
+      "code": "bu wei",
+      "weight": 84016
+    },
+    {
+      "word": "郭子仪",
+      "code": "guo zi yi",
+      "weight": 93
+    },
+    {
+      "word": "都不会了",
+      "code": "dou bu hui le",
+      "weight": 417
+    },
+    {
+      "word": "都花完了",
+      "code": "dou hua wan le",
+      "weight": 373
+    },
+    {
+      "word": "配图",
+      "code": "pei tu",
+      "weight": 2867
+    },
+    {
+      "word": "酒色",
+      "code": "jiu se",
+      "weight": 991
+    },
+    {
+      "word": "采样",
+      "code": "cai yang",
+      "weight": 9873
+    },
+    {
+      "word": "里的",
+      "code": "li de",
+      "weight": 20576
+    },
+    {
+      "word": "重大胜利",
+      "code": "zhong da sheng li",
+      "weight": 128
+    },
+    {
+      "word": "野小子",
+      "code": "ye xiao zi",
+      "weight": 82
+    },
+    {
+      "word": "金斯利",
+      "code": "jin si li",
+      "weight": 137
+    },
+    {
+      "word": "金榜",
+      "code": "jin bang",
+      "weight": 9791
+    },
+    {
+      "word": "金融报",
+      "code": "jin rong bao",
+      "weight": 134
+    },
+    {
+      "word": "金铲铲之战",
+      "code": "jin chan chan zhi zhan",
+      "weight": 3000
+    },
+    {
+      "word": "铜版画",
+      "code": "tong ban hua",
+      "weight": 63
+    },
+    {
+      "word": "链接",
+      "code": "lian jie",
+      "weight": 225139
+    },
+    {
+      "word": "锁头",
+      "code": "suo tou",
+      "weight": 2811
+    },
+    {
+      "word": "锁死",
+      "code": "suo si",
+      "weight": 1398
+    },
+    {
+      "word": "锦囊",
+      "code": "jin nang",
+      "weight": 4881
+    },
+    {
+      "word": "键位",
+      "code": "jian wei",
+      "weight": 5000
+    },
+    {
+      "word": "键全拼",
+      "code": "jian quan pin",
+      "weight": 5000
+    },
+    {
+      "word": "键盘音",
+      "code": "jian pan yin",
+      "weight": 5000
+    },
+    {
+      "word": "长了不少啊",
+      "code": "zhang le bu shao a",
+      "weight": 299
+    },
+    {
+      "word": "长按",
+      "code": "chang an",
+      "weight": 120000
+    },
+    {
+      "word": "长起来了",
+      "code": "zhang qi lai le",
+      "weight": 241
+    },
+    {
+      "word": "闭源",
+      "code": "bi yuan",
+      "weight": 639
+    },
+    {
+      "word": "闭环",
+      "code": "bi huan",
+      "weight": 1126
+    },
+    {
+      "word": "问完",
+      "code": "wen wan",
+      "weight": 2376
+    },
+    {
+      "word": "间质性",
+      "code": "jian zhi xing",
+      "weight": 89
+    },
+    {
+      "word": "阴阳界",
+      "code": "yin yang jie",
+      "weight": 80
+    },
+    {
+      "word": "阿胶",
+      "code": "e jiao",
+      "weight": 1438
+    },
+    {
+      "word": "阿萨姆",
+      "code": "a sa mu",
+      "weight": 51
+    },
+    {
+      "word": "院长",
+      "code": "yuan zhang",
+      "weight": 257409
+    },
+    {
+      "word": "陨石雨",
+      "code": "yun shi yu",
+      "weight": 95
+    },
+    {
+      "word": "难以接近",
+      "code": "nan yi jie jin",
+      "weight": 103
+    },
+    {
+      "word": "难蚌",
+      "code": "nan beng",
+      "weight": 3000
+    },
+    {
+      "word": "雄黄",
+      "code": "xiong huang",
+      "weight": 1645
+    },
+    {
+      "word": "集体意识",
+      "code": "ji ti yi shi",
+      "weight": 776
+    },
+    {
+      "word": "集合啦动物森友会",
+      "code": "ji he la dong wu sen you hui",
+      "weight": 3000
+    },
+    {
+      "word": "雕刻师",
+      "code": "diao ke shi",
+      "weight": 88
+    },
+    {
+      "word": "雾锁王国",
+      "code": "wu suo wang guo",
+      "weight": 3000
+    },
+    {
+      "word": "露出来吧",
+      "code": "lu chu lai ba",
+      "weight": 306
+    },
+    {
+      "word": "非典",
+      "code": "fei dian",
+      "weight": 3036
+    },
+    {
+      "word": "非死不可",
+      "code": "fei si bu ke",
+      "weight": 598
+    },
+    {
+      "word": "靠上",
+      "code": "kao shang",
+      "weight": 3005
+    },
+    {
+      "word": "靠背椅",
+      "code": "kao bei yi",
+      "weight": 113
+    },
+    {
+      "word": "靠自己",
+      "code": "kao zi ji",
+      "weight": 7802
+    },
+    {
+      "word": "韩流",
+      "code": "han liu",
+      "weight": 12019
+    },
+    {
+      "word": "音频",
+      "code": "yin pin",
+      "weight": 178899
+    },
+    {
+      "word": "项目单",
+      "code": "xiang mu dan",
+      "weight": 98
+    },
+    {
+      "word": "预算",
+      "code": "yu suan",
+      "weight": 53171
+    },
+    {
+      "word": "领带",
+      "code": "ling dai",
+      "weight": 63725
+    },
+    {
+      "word": "额度",
+      "code": "e du",
+      "weight": 39564
+    },
+    {
+      "word": "飞书",
+      "code": "fei shu",
+      "weight": 1470
+    },
+    {
+      "word": "飞桨",
+      "code": "fei jiang",
+      "weight": 5000
+    },
+    {
+      "word": "飞行队",
+      "code": "fei xing dui",
+      "weight": 232
+    },
+    {
+      "word": "首充",
+      "code": "shou chong",
+      "weight": 3000
+    },
+    {
+      "word": "首字母",
+      "code": "shou zi mu",
+      "weight": 5000
+    },
+    {
+      "word": "首道双拼",
+      "code": "shou dao shuang pin",
+      "weight": 5000
+    },
+    {
+      "word": "香烟",
+      "code": "xiang yan",
+      "weight": 22340
+    },
+    {
+      "word": "马修",
+      "code": "ma xiu",
+      "weight": 10034
+    },
+    {
+      "word": "驱虫",
+      "code": "qu chong",
+      "weight": 787
+    },
+    {
+      "word": "高寿",
+      "code": "gao shou",
+      "weight": 6321
+    },
+    {
+      "word": "高房价",
+      "code": "gao fang jia",
+      "weight": 1003
+    },
+    {
+      "word": "高效性",
+      "code": "gao xiao xing",
+      "weight": 119
+    },
+    {
+      "word": "高氯酸",
+      "code": "gao lv suan",
+      "weight": 62
+    },
+    {
+      "word": "高潮",
+      "code": "gao chao",
+      "weight": 55322
+    },
+    {
+      "word": "鱼跃龙门",
+      "code": "yu yue long men",
+      "weight": 91
+    },
+    {
+      "word": "鱼骨头",
+      "code": "yu gu tou",
+      "weight": 424
+    },
+    {
+      "word": "鲁尼",
+      "code": "lu ni",
+      "weight": 8731
+    },
+    {
+      "word": "鸡块",
+      "code": "ji kuai",
+      "weight": 2745
+    },
+    {
+      "word": "鸡瘟",
+      "code": "ji wen",
+      "weight": 6028
+    },
+    {
+      "word": "鸡胸",
+      "code": "ji xiong",
+      "weight": 7896
+    },
+    {
+      "word": "鸣潮",
+      "code": "ming chao",
+      "weight": 3000
+    },
+    {
+      "word": "鹰角",
+      "code": "ying jiao",
+      "weight": 1759
+    },
+    {
+      "word": "麦克雷",
+      "code": "mai ke lei",
+      "weight": 106
+    },
+    {
+      "word": "麻将糊了",
+      "code": "ma jiang hu le",
+      "weight": 160
+    },
+    {
+      "word": "黑方",
+      "code": "hei fang",
+      "weight": 728
+    },
+    {
+      "word": "黑盒子",
+      "code": "hei he zi",
+      "weight": 137
+    },
+    {
+      "word": "鼓励性",
+      "code": "gu li xing",
+      "weight": 92
+    },
+    {
+      "word": "鼠鼠我啊",
+      "code": "shu shu wo a",
+      "weight": 3000
+    }
+  ]
 }

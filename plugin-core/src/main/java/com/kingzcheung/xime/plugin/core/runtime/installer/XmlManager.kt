@@ -197,6 +197,9 @@ class XmlManager(private val context: Application) {
             if (cap.japanese) {
                 root["japanese"] = true
             }
+            if (cap.transcribe) {
+                root["transcribe"] = true
+            }
             return com.kingzcheung.xime.plugin.core.lua.sdk.SimpleJson.encode(root) ?: ""
         }
 
@@ -253,7 +256,8 @@ class XmlManager(private val context: Application) {
                     contacts = (root["contacts"] as? Boolean) ?: false,
                     caption = (root["caption"] as? Boolean) ?: false,
                     offlineTranslate = (root["offlineTranslate"] as? Boolean) ?: false,
-                    japanese = (root["japanese"] as? Boolean) ?: false
+                    japanese = (root["japanese"] as? Boolean) ?: false,
+                    transcribe = (root["transcribe"] as? Boolean) ?: false
                 )
             }.getOrNull()
         }

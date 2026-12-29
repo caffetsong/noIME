@@ -2,6 +2,7 @@ package com.kingzcheung.xime.ui.keyboard
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
@@ -16,6 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.luminance
+import com.kingzcheung.xime.ui.theme.liquidGlassEdge
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -64,22 +67,57 @@ internal fun DirectionDiscPreview(labels: Map<KanaFlickDirection, String>, direc
     val density = LocalDensity.current
     val margin = with(density) { 6.dp.roundToPx() }
     val anchorView = LocalView.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val palette = com.kingzcheung.xime.ui.theme.LocalKeyboardPalette.current
+    val glass = LocalKeyboardInputPreferences.current.frostedGlass
+    val blurAvailable = rememberFloatingGlassBlurAvailable()
+    val blurBehind = glass.enabled && glass.normalized().blurRadiusDp >= 1f && blurAvailable
+    val liquid = glass.enabled && com.kingzcheung.xime.ui.theme.LiquidGlass.enabled(context)
+    val isDark = foreground.luminance() > 0.5f
+    val discSurface = if (glass.enabled) {
+        resolveFloatingGlassCapsuleSurface(background, palette?.background ?: palette?.surface, foreground, isDark, glass, blurBehind)
+    } else background
+    val discWindowRect = remember { androidx.compose.runtime.mutableStateOf<android.graphics.Rect?>(null) }
+    val discInsetPx = with(density) { ((112f - 100f) * 0.5f * scale).dp.roundToPx() }
+    val discRadiusPx = with(density) { (50f * scale).dp.toPx() }
     val placement = remember(anchorView) { PopupWindowPlacement(anchorView) }
     val correction = PopupWindowCorrection.offsetFor(placement.origin)
-    val position = remember(margin, correction) {
+    val position = remember(margin, correction, discInsetPx) {
         object : PopupPositionProvider {
             override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize,
-                layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset =
-                placement.place(directionDiscPosition(anchorBounds, windowSize, popupContentSize, margin))
+                layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+                val raw = directionDiscPosition(anchorBounds, windowSize, popupContentSize, margin)
+                discWindowRect.value = android.graphics.Rect(
+                    raw.x + discInsetPx,
+                    raw.y + discInsetPx,
+                    raw.x + popupContentSize.width - discInsetPx,
+                    raw.y + popupContentSize.height - discInsetPx,
+                )
+                return placement.place(raw)
+            }
         }
+    }
+    if (blurBehind) {
+        PopupGlassBlur(
+            role = "$tagPrefix-flick-disc",
+            boundsInWindow = { discWindowRect.value },
+            blurRadiusDp = glass.normalized().blurRadiusDp,
+            cornerRadiusPx = discRadiusPx,
+        )
     }
     // 方向盘悬在上一排键上：只显示不接触摸，另一只手快速点上一排的键不被它吃掉。
     Popup(popupPositionProvider = position, properties = DisplayOnlyPopupProperties) {
         VerifyPopupWindowPlacement(placement)
         Box(Modifier.size((112f * scale).dp).testTag("$tagPrefix-flick-preview")
             .semantics { stateDescription = labels[direction] ?: "无字符" }, contentAlignment = Alignment.Center) {
+            val discBorderModifier = when {
+                !glass.enabled -> Modifier.shadow(4.dp, CircleShape)
+                liquid -> Modifier.liquidGlassEdge(100.dp)
+                else -> Modifier.border(0.85.dp, Color.White.copy(alpha = if (isDark) 0.24f else 0.68f), CircleShape)
+            }
             Box(Modifier.size((100f * scale).dp).testTag("$tagPrefix-preview-bubble")
-                .shadow(4.dp, CircleShape).background(background, CircleShape).padding((5f * scale).dp)) {
+                .then(discBorderModifier)
+                .background(discSurface, CircleShape).padding((5f * scale).dp)) {
                 for (item in KanaFlickDirection.entries) {
                     val selected = direction == item
                     // Re-aiming fades the highlight across instead of jumping (stable call count per direction).

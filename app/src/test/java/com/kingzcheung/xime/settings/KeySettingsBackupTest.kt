@@ -6,12 +6,19 @@ import android.content.ContextWrapper
 import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
 import com.kingzcheung.xime.keyboard.GestureAction
+import com.kingzcheung.xime.ui.keyboard.CornerMode
+import com.kingzcheung.xime.ui.keyboard.CornerModes
 import com.kingzcheung.xime.ui.keyboard.CursorGestureMode
 import com.kingzcheung.xime.ui.keyboard.KeySlideMode
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
+import com.kingzcheung.xime.ui.keyboard.LayoutGestures
 import com.kingzcheung.xime.ui.keyboard.SideSymbolTarget
+import com.kingzcheung.xime.ui.keyboard.SlideKeyboard
 import com.kingzcheung.xime.ui.keyboard.SpaceHoldAction
 import com.kingzcheung.xime.ui.keyboard.SymbolInputMode
+import com.kingzcheung.xime.ui.keyboard.editGestures
+import com.kingzcheung.xime.ui.keyboard.withCornerMode
+import com.kingzcheung.xime.ui.keyboard.withOwnGestures
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -216,7 +223,8 @@ class KeySettingsBackupTest {
         assertEquals(0.35f, restored.symbolLongPressSeconds, 1e-4f)
         assertTrue(restored.longPressScalesAll)
         assertEquals(62f, restored.symbolSwipeDp, 1e-4f)
-        assertEquals(KeySlideMode.STROKE_ASSIST, restored.activeKeySlideMode)
+        // 12-13：恢复的是每类键盘的「键上滑动」选择。
+        assertTrue(com.kingzcheung.xime.ui.keyboard.KeySlide.STROKE in restored.keySlides.chineseLetters)
         assertTrue(restored.strokeAssistSlideActive)
         // reverse=true 时 upperDirection="up"，c.up=copy 应显示在上方角标
         assertEquals("复制" to null, LetterSwipeBindings.cornerLabels(restored.chineseLetterSwipes, "c", restored.reverseSymbolSwipe))
@@ -267,6 +275,8 @@ class KeySettingsBackupTest {
     @Test
     fun t06_fourteenKeyCornersAndT9SwipesRoundTrip() {
         FourteenKeySymbols.save(app, mapOf("up.qw" to "①", "down.er" to ""))
+        LetterSwipeBindings.saveMerged(app, InputLayout.MERGED14.id,
+            mapOf("as.down" to "select_all", "df.down" to "expand_candidates"), FourteenKeySymbols.keys)
         LetterSwipeBindings.saveT9(app, mapOf("2.lower" to "paste", "9.lower" to "select_all"))
         KeyboardInputPreferences.read(app).copy(
             fourteenLetterSwipe = false,
@@ -278,12 +288,15 @@ class KeySettingsBackupTest {
         val exported = KeySettingsBackup.encode(app)
 
         FourteenKeySymbols.save(app, mapOf("up.qw" to "9", "up.ty" to "残留", "down.er" to "@"))
+        LetterSwipeBindings.saveMerged(app, InputLayout.MERGED14.id, mapOf("zx.up" to "cut"), FourteenKeySymbols.keys)
         LetterSwipeBindings.saveT9(app, mapOf("5.lower" to "cut"))
         KeyboardInputPreferences.read(app).copy(fourteenLetterSwipe = true, t9FlickLetters = false).save(app)
 
         KeySettingsBackup.apply(app, KeySettingsBackup.decode(exported))
 
         assertEquals(mapOf("up.qw" to "①", "down.er" to ""), FourteenKeySymbols.load(app))
+        assertEquals(mapOf("as.down" to "select_all", "df.down" to "expand_candidates"),
+            LetterSwipeBindings.loadMerged(app, InputLayout.MERGED14.id))
         assertEquals(mapOf("2.lower" to "paste", "9.lower" to "select_all"), LetterSwipeBindings.loadT9(app))
         val restoredPrefs = KeyboardInputPreferences.read(app)
         assertFalse(restoredPrefs.fourteenLetterSwipe)
@@ -734,6 +747,122 @@ class KeySettingsBackupTest {
         assertEquals(mapOf("k.left" to "clipboard"), prefsAfterRestart.chineseLetterSwipes)
     }
 
+    private val fourModes = CornerModes(CornerMode.SWIPE_BUBBLE, CornerMode.SWIPE_LONG, CornerMode.LONG_ONLY, CornerMode.SWIPE)
+
+    private fun saveCorners(modes: CornerModes, longOnlyBubble: Boolean, otherPages: Boolean) {
+        val now = KeyboardInputPreferences.read(app)
+        now.copy(cornerSettings = now.cornerSettings.copy(modes = modes, longOnlyBubble = longOnlyBubble,
+            otherPagesCorners = otherPages)).save(app)
+    }
+
+    private fun assertCorners(modes: CornerModes, longOnlyBubble: Boolean, otherPages: Boolean) {
+        val now = KeyboardInputPreferences.read(app).cornerSettings
+        assertEquals(modes, now.modes)
+        assertEquals(longOnlyBubble, now.longOnlyBubble)
+        assertEquals(otherPages, now.otherPagesCorners)
+    }
+
+    /** 导出的文件去掉「角标输入方式」那一组，就是 12-18 以前导出的样子。 */
+    private fun withoutCornerModes(settings: JSONObject) {
+        SlideKeyboard.entries.forEach { settings.remove(CornerModes.prefKey(it)) }
+        listOf(CornerModes.MIGRATED_KEY, KeyboardInputPreferences.OTHER_PAGES_CORNERS_KEY,
+            KeyboardInputPreferences.LONG_ONLY_BUBBLE_KEY).forEach { settings.remove(it) }
+    }
+
+    /** T19 · 角标输入方式：每个键盘各自的方式导出再导入原样回来；清空的手机上导入也一样。 */
+    @Test
+    fun t19_cornerModesRoundTrip() {
+        saveCorners(fourModes, longOnlyBubble = true, otherPages = false)
+        val exported = KeySettingsBackup.encode(app)
+
+        saveCorners(CornerModes.all(CornerMode.SWIPE), longOnlyBubble = false, otherPages = true)
+        KeySettingsBackup.apply(app, KeySettingsBackup.decode(exported))
+        assertCorners(fourModes, longOnlyBubble = true, otherPages = false)
+
+        SettingsPreferences.getPrefsPublic(app).edit().clear().commit()
+        KeysConfigHelper.loadConfig(app)
+        KeySettingsBackup.apply(app, KeySettingsBackup.decode(exported))
+        assertCorners(fourModes, longOnlyBubble = true, otherPages = false)
+    }
+
+    /** T20 · 老备份没有这一项：别的按键设置照备份换，本机选的角标方式不动（按键备份、手机 ZIP 都一样）。 */
+    @Test
+    fun t20_oldBackupsKeepTheCurrentCornerModes() {
+        val prefs = SettingsPreferences.getPrefsPublic(app)
+        prefs.edit().putString("qwerty_symbols_zh_up.w", "★").commit()
+        val root = JSONObject(KeySettingsBackup.encode(app).toString(Charsets.UTF_8))
+        withoutCornerModes(root.getJSONObject("settings"))
+
+        saveCorners(fourModes, longOnlyBubble = true, otherPages = false)
+        prefs.edit().putString("qwerty_symbols_zh_up.w", "wrong").commit()
+        KeySettingsBackup.apply(app, KeySettingsBackup.decode(root.toString().toByteArray(Charsets.UTF_8)))
+        assertEquals("★", prefs.getString("qwerty_symbols_zh_up.w", null))
+        assertCorners(fourModes, longOnlyBubble = true, otherPages = false)
+
+        val out = ByteArrayOutputStream()
+        BackupManager.writeLocalBackup(app, out, includePersonal = false)
+        val zip = out.toByteArray()
+        val settings = JSONObject(readZipEntry(zip, BackupManager.META_PREFIX + "settings.json")!!)
+        withoutCornerModes(settings)
+        val oldZip = buildZip(mapOf(BackupManager.META_PREFIX + "manifest.json" to readZipEntry(zip, BackupManager.META_PREFIX + "manifest.json")!!,
+            BackupManager.META_PREFIX + "settings.json" to settings.toString()))
+        prefs.edit().putString("qwerty_symbols_zh_up.w", "wrong").commit()
+        restoreZipInJvm(oldZip).getOrThrow()
+        assertEquals("★", prefs.getString("qwerty_symbols_zh_up.w", null))
+        assertCorners(fourModes, longOnlyBubble = true, otherPages = false)
+    }
+
+    /** T21 · 旧版本升上来、还没动过设置就导出：导出的是现在键盘上用的方式，导进已经选过别的方式的手机也对。 */
+    @Test
+    fun t21_notYetMigratedSettingsExportTheEffectiveCornerModes() {
+        val prefs = SettingsPreferences.getPrefsPublic(app)
+        prefs.edit().putBoolean(KeyboardInputPreferences.CORNER_SYMBOL_INPUT_KEY, true)
+            .putString("symbol_input_mode", SymbolInputMode.LONG_PRESS.name).commit()
+        val before = KeyboardInputPreferences.read(app)
+        assertFalse(prefs.contains(CornerModes.MIGRATED_KEY))
+        val exported = KeySettingsBackup.encode(app)
+        assertEquals(before.cornerModes, KeyboardInputPreferences.read(app).cornerModes)
+
+        saveCorners(fourModes, longOnlyBubble = true, otherPages = false)
+        KeySettingsBackup.apply(app, KeySettingsBackup.decode(exported))
+        assertEquals(CornerModes.all(CornerMode.SWIPE_LONG), KeyboardInputPreferences.read(app).cornerModes)
+    }
+
+    /**
+     * T22 · 单独设置的布局：导出再导入原样回来，备份里没有单独设置的就清掉本机的；还没有这个功能时导出的（没有这一项）不动本机的。
+     * 手机 ZIP 一样；写坏的值不收。
+     */
+    @Test
+    fun t22_separatelySetLayoutsTravelWithTheBackup() {
+        val merged = SlideKeyboard.MERGED
+        fun layouts() = KeyboardInputPreferences.read(app).cornerSettings.layouts
+        val none = KeySettingsBackup.encode(app)
+        KeyboardInputPreferences.read(app).withOwnGestures(merged, "zh/qwerty_17")
+            .editGestures(merged, "zh/qwerty_17") { withCornerMode(merged, CornerMode.LONG_ONLY) }.save(app)
+        val own = layouts()
+        assertEquals(setOf("zh/qwerty_17"), own.keys)
+        val exported = KeySettingsBackup.encode(app)
+        val out = ByteArrayOutputStream()
+        BackupManager.writeLocalBackup(app, out, includePersonal = false)
+
+        KeySettingsBackup.apply(app, KeySettingsBackup.decode(none))
+        assertTrue(layouts().isEmpty())
+        KeySettingsBackup.apply(app, KeySettingsBackup.decode(exported))
+        assertEquals(own, layouts())
+        SettingsPreferences.getPrefsPublic(app).edit().clear().commit()
+        KeysConfigHelper.loadConfig(app)
+        restoreZipInJvm(out.toByteArray()).getOrThrow()
+        assertEquals(own, layouts())
+
+        val old = JSONObject(none.toString(Charsets.UTF_8))
+        old.getJSONObject("settings").remove(LayoutGestures.KEY)
+        KeySettingsBackup.apply(app, KeySettingsBackup.decode(old.toString().toByteArray(Charsets.UTF_8)))
+        assertEquals(own, layouts())
+
+        old.getJSONObject("settings").put(LayoutGestures.KEY, JSONObject().put("t", "s").put("v", "zh/qwerty_17\tMERGED\tGLIDE+KEY_LETTERS\tSWIPE"))
+        assertThrows(IllegalArgumentException::class.java) { KeySettingsBackup.decode(old.toString().toByteArray(Charsets.UTF_8)) }
+    }
+
     private fun restoreZipInJvm(bytes: ByteArray): Result<Unit> =
         BackupRestoreTransaction.restore(app.filesDir, BackupManager.preferenceStore(app), bytes)
 
@@ -757,5 +886,22 @@ class KeySettingsBackupTest {
             }
         }
         return out.toByteArray()
+    }
+
+    /** 冷启动快路不走启动时的完整核对：自建双拼的键位表得随键盘配置读进来，不然 ; 键、滑行、键上提示都没了。 */
+    @Test
+    fun keyboardConfigAloneBringsBackCustomDoublePinyin() {
+        val scheme = DoublePinyinScheme.fresh(DoublePinyinScheme.ALL_BUILTINS.first { it.id == "double_pinyin_flypy" }, "自建")
+        val json = org.json.JSONArray().put(
+            JSONObject().put("id", scheme.id).put("name", scheme.name)
+                .put("initials", JSONObject(scheme.initials.mapValues { it.value.toString() }))
+                .put("finals", JSONObject(scheme.finals.mapValues { it.value.toString() }))
+                .put("zero", JSONObject(scheme.zero)),
+        ).toString()
+        DoublePinyinSchemes.load(app)  // 文件还没有：进程刚起来时内存里就是空的
+        assertEquals(null, DoublePinyinSchemes.find(scheme.id))
+        File(app.filesDir, DoublePinyinSchemes.FILE).writeText(json)
+        KeysConfigHelper.loadConfig(app)
+        assertEquals("自建", DoublePinyinSchemes.find(scheme.id)?.name)
     }
 }

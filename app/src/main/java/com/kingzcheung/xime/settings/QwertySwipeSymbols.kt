@@ -122,6 +122,8 @@ internal object QwertySwipeSymbols {
         "qwerty_symbols_${if (english) "en" else "zh"}_" + if (variant.id.isEmpty()) "" else "${variant.id}:"
 
     const val LEGACY_VERSION = "旧布局"
+    const val GBOARD_PRESET = "Gboard"
+    const val FCITX5_ANDROID_PRESET = "Fcitx5-Android"
     private const val VERSIONS_KEY = "qwerty_symbol_versions"
     /** 英文26键自己的版本表，和中文分开存，两边的版本列表互不混入。 */
     private const val ENGLISH_VERSIONS_KEY = "qwerty_symbol_versions_en"
@@ -134,6 +136,70 @@ internal object QwertySwipeSymbols {
     private const val FIELD = '\u001F'
     /** 一个版本的 52 个位置：先全部上方，再全部下方。 */
     val slotIds: List<String> get() = listOf("up", "down").flatMap { direction -> keys.map { "$direction.$it" } }
+
+    /** 一套内置只读符号预设：完整 52 格字符与对应「跟随全角半角」表。 */
+    internal data class BuiltinSymbolPreset(
+        val name: String,
+        val values: Map<String, String>,
+        val follows: Map<String, Boolean>,
+    )
+
+    // Gboard 26 键长按符号布局（A–L: @ # $ _ & - + ( )，Z–M: * " ' : ; ! ?，GitHub #1109）。
+    private val gboardEnglish = preset(
+        "1", "2", "3", "4", "5", "6", "7", "8", "9", "0",
+        "@", "#", "$", "_", "&", "-", "+", "(", ")",
+        "*", "\"", "'", ":", ";", "!", "?")
+    private val gboardChinese = preset(
+        "1", "2", "3", "4", "5", "6", "7", "8", "9", "0",
+        "@", "#", "￥", "_", "&", "-", "+", "（", "）",
+        "*", "“", "‘", "：", "；", "！", "？")
+
+    // Fcitx5-Android 26 键角标符号布局（A–L: @ * + - = / # ( )，Z–M: ' : " ? ! ~ \，GitHub #1109）。
+    private val fcitx5English = preset(
+        "1", "2", "3", "4", "5", "6", "7", "8", "9", "0",
+        "@", "*", "+", "-", "=", "/", "#", "(", ")",
+        "'", ":", "\"", "?", "!", "~", "\\")
+    private val fcitx5Chinese = preset(
+        "1", "2", "3", "4", "5", "6", "7", "8", "9", "0",
+        "@", "*", "+", "-", "=", "/", "#", "（", "）",
+        "‘", "：", "“", "？", "！", "～", "、")
+
+    /**
+     * 面向迁移用户的 26 键内置符号预设（Gboard、Fcitx5-Android）。
+     * 只显示下方角标时主排落在 `down`，其余情形落在 `up`，另一边保留当前默认补充符号。
+     */
+    fun builtinPresets(english: Boolean, variant: CornerVariant = CornerVariant.BOTH): List<BuiltinSymbolPreset> {
+        fun buildPreset(
+            name: String,
+            primary: Map<String, String>,
+            keepFixedKeys: Set<String> = emptySet(),
+        ): BuiltinSymbolPreset {
+            val primarySide = if (variant.showsDown && !variant.showsUp) "down" else "up"
+            val otherUp = up(english, variant)
+            val otherDown = down(english, variant)
+            val values = buildMap<String, String> {
+                for (k in QwertySwipeSymbols.keys.map(Char::toString)) {
+                    put("up.$k", if (primarySide == "up") primary.getValue(k) else otherUp.getValue(k))
+                    put("down.$k", if (primarySide == "down") primary.getValue(k) else otherDown.getValue(k))
+                }
+            }
+            val follows = slotIds.associateWith { slot ->
+                if (english) false
+                else {
+                    val side = slot.substringBefore('.')
+                    val key = slot.substringAfter('.')
+                    side == primarySide && key !in firstRowKeys && key !in keepFixedKeys &&
+                        hasWidthPair(values.getValue(slot))
+                }
+            }
+            return BuiltinSymbolPreset(name, values, follows)
+        }
+        return listOf(
+            buildPreset(GBOARD_PRESET, if (english) gboardEnglish else gboardChinese),
+            // Fcitx5-Android 的 h 键固定为 '/'，不随全角模式改写为 '、'；m 键为 '、'/'\'。
+            buildPreset(FCITX5_ANDROID_PRESET, if (english) fcitx5English else fcitx5Chinese, keepFixedKeys = setOf("h")),
+        )
+    }
 
     /** 用户另存的整套角标，按保存顺序；[english] 为 true 时是英文26键的版本。 */
     fun versions(context: Context, english: Boolean = false): Map<String, Map<String, String>> {

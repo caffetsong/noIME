@@ -171,9 +171,11 @@ val downloadOnnx by tasks.registering {
 
 val buildTrie by tasks.registering {
     val inputFile = file("src/main/assets/english.txt")
+    // english.txt 没有的日常词，「词 排名」（#774）；排名是 english.txt 的行号，和它的词按同一把尺排。
+    val extraFile = file("src/main/assets/english_completion_words.txt")
     val outputFile = file("src/main/assets/english_trie.bin")
 
-    inputs.file(inputFile)
+    inputs.files(inputFile, extraFile)
     outputs.file(outputFile)
 
     doLast {
@@ -202,20 +204,25 @@ val buildTrie by tasks.registering {
             return newIndex
         }
 
-        words.forEachIndexed { lineNum, word ->
+        fun add(word: String, rank: Int) {
             var current = 0
             for (char in word) {
                 current = getOrCreateChild(current, char)
             }
             if (nodeWords[current] == null) {
                 nodeWords[current] = word
-                nodeFreqs[current] = lineNum + 1
+                nodeFreqs[current] = rank
             }
+        }
+        words.forEachIndexed { lineNum, word -> add(word, lineNum + 1) }
+        extraFile.readLines().filter { it.isNotBlank() && !it.startsWith("#") }.forEach { line ->
+            val (word, rank) = line.trim().split(' ')
+            add(word, rank.toInt())
         }
 
         println("Built trie with ${nodes.size} nodes")
 
-        val buffer = java.nio.ByteBuffer.allocate(512 * 1024)
+        val buffer = java.nio.ByteBuffer.allocate(4 * 1024 * 1024)
         buffer.order(java.nio.ByteOrder.LITTLE_ENDIAN)
 
         buffer.put("TRIE".toByteArray())
@@ -274,7 +281,7 @@ val syncT9Plugin by tasks.registering {
 //    改动（尤其 librime/src 核心改动）不会进 APK。
 //    声明后：源码一变任务必然执行，ninja 按依赖增量重编，仍然很快。
 tasks.configureEach {
-    if (name.startsWith("buildCMake")) {
+    if (name.startsWith("configureCMake") || name.startsWith("buildCMake")) {
         dependsOn(syncT9Plugin)
         inputs.dir("src/main/jni/librime/src")
             .withPathSensitivity(PathSensitivity.RELATIVE)

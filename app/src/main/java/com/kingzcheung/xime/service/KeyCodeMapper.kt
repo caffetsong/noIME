@@ -71,6 +71,34 @@ internal fun keyCodeToKey(keyCode: Int, isShifted: Boolean): String? {
     }
 }
 
+/** 普通（US）键盘上打出这个符号的键：键码和要不要按 Shift。只收 [keyCodeToKey] 认得的可见符号。 */
+private val usSymbolKeys: Map<Char, Pair<Int, Boolean>> by lazy {
+    buildMap {
+        val codes = (KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) + listOf(KeyEvent.KEYCODE_COMMA, KeyEvent.KEYCODE_PERIOD,
+            KeyEvent.KEYCODE_MINUS, KeyEvent.KEYCODE_EQUALS, KeyEvent.KEYCODE_SLASH, KeyEvent.KEYCODE_BACKSLASH,
+            KeyEvent.KEYCODE_SEMICOLON, KeyEvent.KEYCODE_APOSTROPHE, KeyEvent.KEYCODE_LEFT_BRACKET,
+            KeyEvent.KEYCODE_RIGHT_BRACKET, KeyEvent.KEYCODE_GRAVE)
+        for (shift in listOf(false, true)) for (code in codes) {
+            val key = keyCodeToKey(code, shift) ?: continue
+            if (key.length == 1 && !key[0].isLetterOrDigit()) putIfAbsent(key[0], code to shift)
+        }
+    }
+}
+
+/**
+ * 键帽上的符号按本机键盘布局认（GitHub #757）：全键盘手机（Titan 2 等）按住 Alt 打的符号层（. , ? ! 等），
+ * 和只有 @ # * + 这类独立键的手机键盘，按键码换算不出符号，以前交给应用按英文原样插入，中文标点下也是半角。
+ * 返回普通键盘上打这个符号的键（键码、要不要 Shift），走和普通键盘同一条标点路；null = 照旧。
+ * [layoutChar] 是本机键盘布局这一下打出的字（带 Ctrl/Meta 的组合不算，调用方给 null）。
+ * 字母、数字不管（Alt 数字层另有选候选的规则）；不按 Alt 时键码认得的键（普通键盘的符号键、小键盘）照旧按键码。
+ */
+internal fun hardwareLayoutSymbol(keyCode: Int, alt: Boolean, layoutChar: Char?): Pair<Int, Boolean>? {
+    val char = layoutChar ?: return null
+    if (char.isLetterOrDigit()) return null
+    if (!alt && keyCodeToKey(keyCode, false) != null) return null
+    return usSymbolKeys[char]
+}
+
 /**
  * 实体键盘这个符号是否原样（半角）上屏、不进 Rime：小键盘的数字和运算符号总是原样；Shift 打的符号
  * （" ( ) : ? ! 等）在中文标点下交给 Rime 出全角，和不按 Shift 的 ' ; , 一样（GitHub #290），
@@ -96,9 +124,15 @@ internal fun compositionIsAllCapitals(input: String?): Boolean = !input.isNullOr
  * 屏幕键盘数字行：雾凇 26 键和同样能输入英文的 26 键双拼，纯大写接数字原样上屏（N1）。
  * 14 键、双拼 14 键、自建合并键的编码本来就是大写代表字母（打 di 送进引擎的是 DU），那里打拼音再点 2 照旧得到「第2」。
  */
-internal fun screenDigitKeepsCapitals(profile: InputProfile, input: String?): Boolean =
-    compositionIsAllCapitals(input) && ((profile.engineProfile as? EngineProfile.Rime)?.schemaId == "rime_ice" ||
-        DoublePinyinSchemes.acceptsEnglishCapitals(profile))
+internal fun screenDigitKeepsCapitals(profile: InputProfile, input: String?): Boolean {
+    if (!compositionIsAllCapitals(input)) return false
+    val schemaId = (profile.engineProfile as? EngineProfile.Rime)?.schemaId
+    return schemaId == "rime_ice" ||
+        (schemaId != null &&
+            com.kingzcheung.xime.settings.LayoutTraits.of(profile.layout).oneKeyPerLetter &&
+            com.kingzcheung.xime.settings.CustomKeyboardLayouts.isCustom(schemaId)) ||
+        DoublePinyinSchemes.acceptsEnglishCapitals(profile)
+}
 
 internal fun isHardwareArrow(keyCode: Int): Boolean = keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
     keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN

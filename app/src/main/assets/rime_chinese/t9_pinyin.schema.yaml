@@ -13,10 +13,6 @@ cylm:
   params: "mu=0.04;eos=0.6;abbrev_full=-4;incremental=1;beam=8;per_span=8;per_span_abbrev=16;per_span1=24;nbest=4;t9_beam=6;t9_per_span=6;skip_inner=1;hit_cap=5000;word_cap=50000;id_cap=50000;dec_cap=25000;nbest=16;typo=-3;typo_first=8.4;adapt_add=1.0"
   budget_ms: 6
 t9:
-  # 2026-12-07 语法规则（grammar-eval-1207）：再/又/在。奖励分在九键诊断一半上定；把/便/叹词在九键诊断一半上不涨，不开。
-  grammar_zai_bonus: 2
-  grammar_you_bonus: 3
-  grammar_zai_place_bonus: 1
   joint_decoder: true
   source_budget: 128
   pool_budget: 64
@@ -27,6 +23,12 @@ t9:
   # 2026-11-29 他定为 2：「我现在打字」与「我现在大一」同键，只给一句时「打字」出不来。tune-1127 九键 6457 句：
   # 想要的在前两个 4191→4771，首选不变，变差 5 句；逐键耗时中位 2.13→2.10 ms（不变）。
   display_sentences: 2
+  # 第二条整句比第一条差得太多就不放，位置让给后面的词。单位：第一条整句每个字平均差多少（ln，按排整句用的那个分数）；
+  # 0 为不限。2026-12-21 他报 dagaiyige 第二个是「大孩子和」（每字差 3.3）。按每个字算，是因为只差一个词的两句话，
+  # 句子越长总分差得越多：按总分定线（5）时，813 句长句里把 30 句想要的第二句也去掉了（在/再、他/它、买/卖）。
+  # 云端回放（每字差 2 以上不放）：4193 组连续文本里的九键输入，放了第二句的 1839 组，第二句正好是想要的 159 组；
+  # 少放 528 组，其中想要的 1 组。813 句长句少放 8 组、300 句回归句 81 组、650 句聊天句 104 组，都没有想要的。首选一处不变。
+  display_sentence_margin: 2.0
   # 改为 3 时，第 2、3 条整句只在 9 个键以上显示（短输入的备选整句会把“的”“觉得”挤出前四）。
   # 2026-10-18 回放：长句目标进前五 85%→92%、首选不变，但连续打字逐键平均耗时 +1 ms 超出噪声带，
   # 未过速度门禁，暂不开启（pinyin26-word-model-20261018.md）。
@@ -35,6 +37,9 @@ t9:
   # 模糊音全开时，按出的一个键先当声母、再按模糊音换成另一个声母（3 当 f 再当 h），这样读出的词每处扣 6。
   # 打全的模糊音（si 当 shi）不扣。2026-11-29：我今天发烧了额 成了 我今天发烧了好。
   fuzzy_initial_penalty: 6.0
+  # 儿化只打一个 r 的两字词（事儿、玩儿）单独打时（整串按键就是它）扣这么多，和只打声母的一样价：同样的键更常是最后一个字
+  # 只打了声母的常用词（7447 视频、9267 晚上，付 spelling_penalty），谁更常用谁在前。写在句子里不扣。0 为不扣。
+  erhua_alone_cost: 5.0
   word_penalty: 8.0
   # 最后一个音节还没打完（542 是 jia，也是 jian、jiang、jiao 的开头）：整句在最后几个音节里另查一次补全的音节，补全的词按打完了算
   # 词组模型分数，每少打一个键扣这么多（自然对数）。从第一个键起的词要三个音节以上（一段时间），两个音节的（打完 shijia 要的是史嘉）不补。
@@ -46,10 +51,36 @@ t9:
   # 没打错的输入也会多出一条拼凑的句子（云端 550 词 + 120 句：前三被改 17 词 19 句；3.0 时 1 词 0 句）。
   # 没有词组模型文件时不设门槛。
   digit_edit_margin: 3.0
-  # 停顿后的长句模型重排已停用（2026-10-09 同语料回放：停顿后首选只多对 3/488 字，
-  # 同时拖慢逐键解码并在停顿后改动候选）。排序只依据词权与语法 n-gram；
-  # 恢复时在此加回 sentence_model: t9_sentence，并重跑九键回放与速度门禁。
-  sentence_weight: 0.25
+  # 停顿后的树注意力 KV 长句重排（2026-12-10）：存在 t9_rerank.onnx / t9_rerank.vocab 时，仅在停顿后由后台线程
+  # 用共享前缀树注意力对完整候选句重排；打字途中不改首选、不增按键工作量，文件未安装时零开销跳过。
+  sentence_model: t9_rerank
+  sentence_weight: 2.05
+  sentence_margin: 1.70
+  sentence_skip_margin: 4.50
+  # 首选整句不对时，后面那些只读前几个键的词按「常不常用 + 剩下的键还拼不拼得通」排（2026-12-25），不再长的在前：九键打「要依我说」，
+  # 「要」以前排在 万一 早已 演绎 燕子 丸子 惋惜 … 后面第 74 个。整句和首选不动。数字见 DEVELOPMENT.md「首选不对时」。false = 照旧。
+  pieces_by_rest: true
+  sentence_min_syllables: 4
+  sentence_max_candidates: 24
+  sentence_reorder_all: true
+  sentence_use_context: true
+  # search_lines / search_tried / search_beside（2026-12-23）：停一下时，词组模型和整句重排从左到右一起拼整句，每个位置留
+  # search_lines 条开头（词组模型先挑 search_tried 条给重排读）；拼完再和词组模型自己拼的前 search_beside 句一起挑。以前是词组
+  # 模型先拼完、重排只在那几句里挑，两边合起来最好的那句常在半路就丢了。整句话不加标点连着打（15–28 字）时最明显。
+  # search_lines 0 = 不用。数字见 DEVELOPMENT.md「长句由两个模型一起拼」。
+  search_lines: 6
+  search_tried: 16
+  search_beside: 16
+  # 一句里夹着简拼（ws 为什么、最后一个字只打声母），见 pinyin_14jian.schema.yaml 的 shorthand_word。九键打全的句子一句没变，扣得少。
+  # shorthand_tail 2 → 0（2026-12-26）：同 14 键，最后一个字还没打完的不扣。
+  shorthand_word: 2
+  shorthand_tail: 0
+  # 2026-12-22 一个词一个词打的时候，停一下后用整句重排那个小模型按前面已经上屏的字（最多 16 个）重挑首选。以前这个模型
+  # 只在四个字以上的整句里挑，单打一个词只看词频和前面两个词。在光标前有汉字、打的是三个字以内的词时才算，句首不动
+  # （没有前文时模型帮不上忙）。分数 = 词库常用度（含学过的）+ 词组模型说接在前文后多像 + 这个模型的分数 × 0.75，
+  # 比原来的首选高出 margin（ln）才换。装了 t9_rerank 才有。公开对话 3000 个词接着前文打：九键首选对 86.9% → 92.9%。0 为不用。
+  word_choice_weight: 0.75
+  word_choice_margin: 1.5
   # 词组模型（tools/ime_lab/ngram）：存在 t9_ngram.lm 时，组句每个词的分数统一为
   # ln P(词 | 前面的词)，取代词库权重、语法搭配与每词扣分；文件不存在时保持原算法。
   ngram_model: t9_ngram
@@ -63,6 +94,20 @@ t9:
   # 纠错抢了第一（体验→希望、爱到死→产品）；扣 9 时 B 站/短信 2920 句还有 3 句（每人都最好测一次吧→最高的一次吧），
   # 扣 10 时干净集、250 句、2920 句都是 0。开关关着时没有纠出的词，不起作用。
   correction_penalty: -10.0
+  # 按在两个键缝边上的那一下（translator/cyime_touch_border，2026-12-22）按旁边的键读出的句子，停手后重排模型也拿来比；
+  # 照键读的句子排第一时，要比它好 e^8 倍以上才换，打对的不被抢走（云端 2399 句打对的公开对话，数字见 touch_sim/README）。
+  border_slip_margin: 8.0
+  # 停一下以后（2026-12-25，translator/cyime_touch_border_on_pause）：一句里按偏几下都算，词组模型和整句重排一起拼。每个按偏了的
+  # 词扣 pause_slip_charge + pause_slip_weight × 落点说它有多不像（ln）；比照键读的那句好过 pause_slip_margin 才排第一，照键
+  # 读不成整句时好过 pause_slip_cut_margin 就行。数字见 tools/ime_lab/touch_sim/README.md。
+  pause_slip_charge: 5.5
+  pause_slip_weight: 3.0
+  pause_slip_margin: 6.0
+  pause_slip_cut_margin: 2.0
+  # 停一下再试漏了一个键、多了一个键、两个键打反（translator/cyime_pause_edit_cost），一句最多两处。照键读得越通顺越不信：
+  # 每个音节比 pause_edit_reads 好 1（ln）多扣 pause_edit_doubt。
+  pause_edit_reads: -14.0
+  pause_edit_doubt: 1.0
   # 句尾语气词（与 app/data/sentence_final_particles.txt 同一张表，构建时检查）。2026-11-02「礼貌吗打不出来」：
   # 九键 5462662 只显示一条整句「济南吗」，「礼貌吗」整个候选栏都没有。下面三条只在输入能以语气词结尾时起作用：
   # 1. 前三条整句里有以语气词结尾的，就按 particle_eos_weight 加上“句子在这里结束”的概率排（我们吗 胜过 我们那）；
@@ -75,6 +120,31 @@ t9:
   particle_eos_weight: 0
   particle_bigram_after_start: false
   particle_alternative_margin: 0
+  # 2026-12-15 P0「学了以后越打越差」(librime-t9/src/learned_evidence.h)：九键也按「词库概率 + 他选过的次数」算，和 26 键、
+  # 14 键同一套、同样三个数。learned_evidence_prior：整句里，词库的估计相当于他多少次上屏；learned_evidence_share：
+  # 整句打分时，在词组模型自己的估计上再加多少份学习带来的提升（按这个字词本身有多常用来量，不按某个少见读音）；
+  # learned_code_prior：整段输入正好是一个学过的词时，这串数字能拼出的所有句子和词合起来相当于几次选择，每选一次加 1。
+  # 开着时，下面 ngram_user_weight（λ）不再用，ngram_user_input_weight（κ）只当「整段输入的词要不要按选择学」的开关，
+  # 「只选过一次的词排在常用 20 倍的词后面」那条也不再用（选一次就只算一次）。
+  # learned_code_prior 取 10（三种布局同一个数）：选一次只相当于这串数字全部概率的十分之一，选过一两次的词压不过
+  # 明显更常用的词。原来取 3，选一次就是三分之一：预置用户词库（make_user_dict_seed.py --seed 20261009）回放里，
+  # 选过两次的「照」压过了「小」（9426），日常聊天 130 句有 27 处新装打对的首选被顶掉；取 10 以后剩 4 处，顶掉它们的
+  # 词都选过 8 次以上。取 30 时一处不剩，但 14 键在他自己的数据上掉 1.6 个点，所以不取。
+  # 他的真实学习记录回放（云端 d22d6713b + v10d）：公开聊天 650 句首选 新装 485、旧规则 483、现在 486；
+  # 他 10-30 之后自己上屏的 2500 条（用 10-30 的学习记录预测）按次数加权首选 新装 71.1%、旧规则 73.1%、现在 76.9%，
+  # 前 4 名加权分 79.1、81.7、83.6。learned_code_prior 3 / 10 / 30 / 100：77.6% / 76.9% / 76.8% / 73.9%。
+  learned_evidence_prior: 3000
+  learned_code_prior: 10
+  learned_evidence_share: 0.5
+  # 2026-12-21 待办 A128（librime-t9/src/learned_context.h，和 26 键、14 键同一份记录）：九键选过的词也按「前面两个字」
+  # 「前面一个字」各记一份，联合解码给每个词打分时读它，所以改正一处，换一句前面的字一样的也对；手动选的记 1，
+  # 首选直接上屏的记 0.1。九键的上屏不走 Rime 自己的记忆，是 T9Processor::MemorizeEntry 记的；前面的字是输入框里
+  # 光标前的字加上这一段里已经选好的词（应用每选一段就接上去）。不写或 false = 上一版的排法。
+  # 云端回放（新装，62 组同音词、一段一段打）：每组教 3 处以后，教过的 186 处首选对 92 → 165，没教过的 273 处
+  # 128 → 150（前两个字教过的 51 处 22 → 32，只有前一个字教过的 36 处 15 → 27），另一个词才对的 240 处被带坏
+  # 43 → 47（多的 4 处：教了两次「好想」带偏三句「好像」，教了「不时」带偏一句「不是」）。
+  # 四种没进过训练的语料各连着打 1000 句（16557 段）：首选多对 90、多错 18。
+  learned_context: true
   # 用户学习层占比 λ：词分数 = ln((1-λ)·P底座 + λ·P用户)，P用户取用户词库的上屏占比（近期选过的更高）；底座模型不被改写，0 为不学习。
   ngram_user_weight: 0.05
   # 整段输入就是一个拼全了的词或单字时（944326 = 指导/知道/直到，43 = 个/各/嘅），按用户最近选过哪个分这些词的概率，占比 κ。
@@ -89,7 +159,27 @@ t9:
   # 就把那个词排第一（用户选过的词不动）。2026-11-25「常用词被冷门词压住」：词组模型把句首的 744468 给了事后、
   # 8664944 给了同志，时候、通知排第二。常用词表打完首选 91.9% → 93.4%，日常聊天回放 微信/我打/开了 改对，
   # 翻来 让给到来；1.5 只到 92.7%。0 为不用。
+  # 2026-12-21：首选在词组模型里是几个词连着读的（「打一次」词库里有、很冷门，模型读成 打 + 一次），就拿模型里这几个词
+  # 连着出现的次数去比，不拿那条冷门的词库条目比。329424 原来首选「大宅」。
+  # 2026-12-22：模型说不相上下时听词库的（968968 又有、2496 比我、336243 分别 曾被哟哟、哎哟、的那个压住），明显更常见才让几个词连读的留在前面。
+  # 12000 个最常用的两到四字词，首选只变 5 个（可以使→可以是、我好想→我好像……），前 5000 个没有变的。
   whole_word_weight_margin: 1.0
+  # 首选不是词、只是几个字词拼出来的（942654「赵丽」、5354「可莉」、946946「昕昕」，都是词组模型语料里的名字），而同一串
+  # 数字有一个词库里常用得多的词（着急、科技、信心）：词库权重比拼出来的那句的分数高出 3（约 20 倍）以上、词组模型又
+  # 几乎不偏向拼出来的那句时（每偏 1，词库要再高 1.5；拼的里面有两字以上的词时再加 2.5），把那个词排第一，拼出来的退到第四（同码整词三个之后；12-23 以前其实整个没了）。前面已经上屏的字算在模型的
+  # 分数里（「我」后面的「家在」照旧）。2026-12-22 云端回放：常用词 9000 条、语料里切出的 8534 串。0 为不用。
+  whole_word_pieces_margin: 3.0
+  # 前面没有字、首选是几个单字拼出来的（52443「开哥」、746843「手哥」、949464「艺兴」），词库里那个词（来个、首歌、自行）
+  # 放在句子任何地方算，词组模型自己也见得更多时，把那个词排第一：模型只把「开哥」当成一条消息的开头才给它高分。数字后面
+  # （3 + 天了）不算。写要多见多少（ln），不写为不用。
+  whole_word_alone_margin: 0
+  # 首选和同一串数字的另一个词都是词组模型里的词、词库权重差又不到上面那个 1.0 时，两边的差加起来算：
+  # 「长大」压着「想法」、「放大」压着「方法」、「骑车」压着「汽车」，词库里后者常用两倍多，模型只略偏前者。0 为不用。
+  whole_word_sum_margin: 0.1
+  # 一串数字既能读成一个字、又能读成双字词时（9426 = xian、xiao，也是 xi an），词库给单字的权重连夹在词里的也算，
+  # 险、占、鲜 把 西安 压到第 25。按这张「单独出现的常用度」表把打全了的词往前插到更少见的单字前面；第一个候选、
+  # 单字之间的顺序不变，选过的不越过。cyime_t9_alone.txt，tools/ime_lab/nine_key_alone.py 生成（2026-12-22）。
+  alone_table: cyime_t9_alone
   # 同一串字有多种分词时（如“那你还”与“那你／还”），整串的概率是各种分词之和；false 时只取最好的一种。
   ngram_merge_segmentations: false
   # 单按一个键（2–9）时，组句首选是完整韵母字（额、啊、哦），而这个键作声母开头的某个字比它常用 e^margin 倍以上，
@@ -102,6 +192,9 @@ t9:
   # 少见读音扣分（cyime_readings.txt，构建时由词库生成）：词组模型只给字词打分，不分读音，
   # 所以“的”按 di（目的）读也照样高分，打 momodi 出“默默的”而不是“默默地”。这里按词库里各读音的频率比扣分。
   reading_table: cyime_readings
+  # 2026-12-25 姓后面跟着常见的名（张 + 心怡、刘 + 昊天）按「人名」这一类算分：词组模型没见过这个人，原来宁可拼成一句不通的话。
+  # 只有姓、名各一张表，没有整个的人名（librime-t9/src/person_names.h）。不写 = 不用。
+  person_names: cyime_given_names
   # 适应元书输入法的配置，是否显示 rime 中原始的预编辑文本，默认为 true
   # true: 对 preedit 不做处理，显示 rime 返回的原始 preedit 值。
   #       如果想通过 lua 自己调整 preedit 的显示，可以设置为 true。
@@ -125,8 +218,8 @@ t9:
     datetime: dt
     timestamp: ts
     lunar: nl
-    # 候选插入位置（默认 2，即第二位）
-    idx: 2
+    # 候选插入位置（默认 3，即第三位，保前两个普通词）
+    idx: 3
 
 # 停顿后的错字补查用的索引（构建时生成，见 tasks-chinese.gradle.kts）；门槛见上面 t9/digit_edit_margin。
 cyime_edit_schema: cyime_digit_edit
@@ -192,9 +285,12 @@ engine:
     - lua_translator@*cyime_rare_chars
   filters:
     - cyime_candidate_policy
+    # 生僻字接在同读音最少见的规范字后面（12-14，lua/cyime_rare_order.lua）。
+    - lua_filter@*cyime_rare_order
     - t9_filter
     # 时间、日期、星期后面接当前时间和日期（设置 › 语言与方案 › 中文输出，默认关）。
     - cyime_datetime
+    - simplifier@cyime_emoji_all
     - simplifier@emoji
     # 打符号名出符号（设置 › 语言与方案 › 中文输出，默认关）：加号后面多出 +。
     - simplifier@cyime_symbols
@@ -225,6 +321,21 @@ speller:
     # 学过的词又按用户词优先，92462 出了 显存（xian c）、样本（yang b），打对的 在吗 排到第 64（12-07）。
     # T9 keys already encode letter ambiguity; do not treat sho (746) as shou (7468).
     - fuzz/ong$/on/
+    # 字母开头的常用中英混合词（B站、T恤、U盘、C盘、K歌，2026-12-21 待办 A146「B站过来的 也打不出来」）：主词库里这类词
+    # 的读音是大写字母并进后面的音节（Bzhan、Txu、Upan，build-logic 的 cyime_mixed），原来没有数字读法，九键只能在整串
+    # 按键正好是这个词时从英文表里查到（29426 出 B站），后面再接别的键就把 2 读成 a（啊笑过来的）。这里让这种音节按小写
+    # 字母的键打（Bzhan = 29426），它就和别的词一样进整句、能选能学，谁排前面由词组模型按上下文算。
+    # 只收常用词的音节：和 cyime_english_weights.txt 的「常用」同一条线（不低于雾凇两字词权重的中位数，他 12-04「中英
+    # 混输就应该控制那些不常用的词」）。九键上一个数字读法要在每次按键时多查一遍，全收（258 个音节）查词量 +13.4%，
+    # 只收常用的（139 个）+8.6%；冷门的（USB接口、VIP卡）单独打照旧从英文表出。这一行由 prepareChineseDictionaries
+    # 按词库算出来核对，词库或权重变了构建会报错并给出新的一行，照贴即可，不要手改。
+    # 全是大写字母的缩写（PPT、DDL、GMAT）不收：九键上它们的键和日常拼音重得太多，云端回放会在别的句子里冒出来
+    # （说好把东西放在礼宾部 → 放在家GMAT，后来 的第三位出 INTJ）；缩写单独打照旧从英文表出。
+    - derive/^(AAAji|AAba|AAzhi|ABxing|ADgai|AIman|ATMji|AVnv|Aban|Abei|Achu|Adian|Adong|Aji|Akou|Akuan|Amian|Apian|Aping|Aqu|Axing|Azhao|Azu|Azuo|BBji|BPji|Bban|Bchao|Bchu|Bdian|Bdong|Bge|Bji|Bmian|Bqu|Bxing|Bzhan|Bzu|Bzuo|Cban|Cbei|Cchu|Cdong|Cji|Ckou|Clou|Cluo|Cpan|Cqu|Cxing|Cyu|Czhao|Czu|Czuo|DNAjian|Dban|Dbei|Dchu|Ddong|Dji|Dkou|Dlou|Dmian|Dpan|Dqu|Dzhao|Dzu|Dzuo|Equ|Exing|Fbei|Fqu|Gdian|IPdi|IPka|IThang|Kfen|Kge|Kjin|Lma|Mma|Mxi|Nbian|Nci|Nduo|Nka|Nnian|OKa|OKbu|OKla|OKle|OKma|OKme|OKya|Oxing|PCban|PCduan|Ptu|Pyi|Pzhan|QQfei|QQhao|QQkong|QQqun|QQyin|Qban|Qbi|Qtan|Qwo|Rji|SDka|SIMka|Sji|Sma|Sxing|TVban|Ttai|Txi|Txing|Txu|UUyuan|Udun|Upan|Uxing|VIPhui|Vguai|Vling|Vzi|Xdang|Xguang|Xjiao|Xran|Xshe|Xzhan|Xzhou|Yran|Yzhou|Zzhou)$/\L$1/
+    # 儿化只打一个 r（这儿 zher = 9437），见 build-logic 的 cyime_erhua。写 abbrev 不写 derive：947 能读成 yir 时，
+    # 首字母读法（一个人、应该是）照留；三个键以上的这种拼写引擎当打全的算（Syllabifier::IsWholeMixedSpan）。
+    - abbrev/^-(.+)$/$1r/
+    - erase/^[-=].*$/
     # 九宫格数字映射（derive 创建双向映射：数字↔字母）
     - derive/[abc]/2/
     - derive/[def]/3/
@@ -247,13 +358,23 @@ translator:
   cyime_neighbor_correction: true
   cyime_merged_key_neighbors: "2:35;3:26;4:57;5:2468;6:359;7:48;8:579;9:68"
   cyime_merged_neighbor_option: cyime_t9_typing_correction
+  # 按在两个键缝边上的那一下（2026-12-22）：上面那个开关关着时，只有落点说明旁边的键同样可能（代价不超过这么多，ln 分）的
+  # 那几下才也按旁边的键读，别的一概不纠。多数句子一下也没有，读法和耗时都和以前一样。
+  cyime_touch_border: 2.5
+  # 停一下整理整句时放宽到这么多（2026-12-25）：打字途中照上一行，不变慢；八下以上才放宽，只影响整句，词照上一行列。
+  cyime_touch_border_on_pause: 4.7
+  # 停一下再试漏了一个键、多了一个键、两个键打反（2026-12-25），一处当成落点代价这么多（ln）。只影响整句。
+  cyime_pause_edit_cost: 4.6
+  # 两个键打反单独定价（2026-12-26）：漏掉的键可能是任何一个，打反每处只有一种，便宜一些也不误伤。跨在两个字中间的也认。
+  cyime_pause_swap_cost: 3.0
   cyime_extra_letter_correction: true
   cyime_transposition_correction: true
   cyime_max_word_corrections: 1
   cyime_corrected_word_min_syllables: 2
   spelling_hints: 100
   always_show_comments: true
-  comment_format: []
+  comment_format:
+    - xform/(^| )-([a-z]+)/$1$2r/   # 儿化的音节写作 -hui，给人看的是 huir
   preedit_format:
     - xlit/ABCDEFGHIJKLMNOPQRSTUVWXYZ/abcdefghijklmnopqrstuvwxyz/
 
@@ -310,6 +431,11 @@ t9_english:
 emoji:
   option_name: emoji
   opencc_config: emoji.json
+  inherit_comment: false
+
+cyime_emoji_all:
+  option_name: cyime_emoji_all
+  opencc_config: cyime_emoji_all.json
   inherit_comment: false
 
 # 打符号名出符号（默认关）：打「加号」「问号」「括号」时词后面多出 +、？ ?、（） ()；词本身位置不变。

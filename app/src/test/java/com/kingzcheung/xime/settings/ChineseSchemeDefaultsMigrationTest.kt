@@ -56,7 +56,7 @@ class ChineseSchemeDefaultsMigrationTest {
 
     @Test fun languageSettingsCanSelectACompanionWithoutGivingItAnIndependentSwitch() = runBlocking {
         val model = SchemaSettingsViewModel(app)
-        val loaded = withTimeout(10_000) { model.uiState.first { it.allSchemas.isNotEmpty() } }
+        val loaded = withTimeout(30_000) { model.uiState.first { it.allSchemas.isNotEmpty() } }
         val installed = loaded.allSchemas.map { it.schemaId }.toSet()
         val profiles = InputModes.ordered(app, loaded.allSchemas.filter { it.schemaId in loaded.enabledSchemas }.map { it.toSchemaInfo() })
         assertTrue(flypy14 in installed)

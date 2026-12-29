@@ -100,14 +100,21 @@ internal class SpeechLift {
 
 /**
  * Splits [total] samples into blocks of at most [maxSamples] for the end-of-input re-read: each
- * cut is the last real pause (a region end, from [pauses]) at least 8 s into the block, else a
- * hard cut at the limit. Blocks are contiguous and cover every sample once.
+ * cut is the last real pause (a region end, from [pauses]) at least 8 s into the block; without
+ * one, the longest short pause heard while speaking ([softPauses]: middle sample, length in ms),
+ * else a hard cut at the limit. Blocks are contiguous and cover every sample once.
+ *
+ * 连着说的长段（念稿、讲解、视频）几乎没有 1 s 的停顿，以前在 28 s 处硬切，常切在词中间（12-20 视频切断了「换一换」）。
  */
-internal fun wholeSessionChunks(total: Int, pauses: List<Int>, maxSamples: Int = WHOLE_SENTENCE_MAX_SEGMENT_MS * 16): List<Pair<Int, Int>> {
+internal fun wholeSessionChunks(total: Int, pauses: List<Int>, maxSamples: Int = WHOLE_SENTENCE_MAX_SEGMENT_MS * 16,
+    softPauses: List<Pair<Int, Int>> = emptyList()): List<Pair<Int, Int>> {
     val chunks = mutableListOf<Pair<Int, Int>>()
     var start = 0
     while (total - start > maxSamples) {
-        val cut = pauses.filter { it > start + 8 * 16000 && it <= start + maxSamples }.maxOrNull() ?: (start + maxSamples)
+        fun inBlock(at: Int) = at > start + 8 * 16000 && at <= start + maxSamples
+        val cut = pauses.filter(::inBlock).maxOrNull()
+            ?: softPauses.filter { inBlock(it.first) }.maxWithOrNull(compareBy({ it.second }, { it.first }))?.first
+            ?: (start + maxSamples)
         chunks.add(start to cut)
         start = cut
     }
@@ -140,6 +147,8 @@ internal class SpeechSegmenter(
      * sessions whose final text comes from re-reading the region (each sample still decoded once).
      */
     private val carryPauseTail: Boolean = false,
+    /** 说话中一段 ≥256 ms 的安静结束时：安静中点（从开始输入算起的样本数）和长度（毫秒）。整段重识别拿它当切块的后备切点。 */
+    private val onQuietRun: ((Int, Int) -> Unit)? = null,
 ) {
     private val energy = SpeechEnergyGate()
     private val preRoll = ArrayDeque<FloatArray>()
@@ -150,6 +159,8 @@ internal class SpeechSegmenter(
     private var samples = 0
     private var quietFrames = 0
     private var speaking = false
+    /** 已经过 VAD 的样本数（整帧）。 */
+    private var processed = 0
     var charactersPerSecond = 0f
 
     fun accept(input: FloatArray) {
@@ -172,6 +183,8 @@ internal class SpeechSegmenter(
         // Exact digital silence cannot start a region during VAD's trailing hangover.
         // Otherwise a VAD-only recognizer accepts quiet speech without an RMS veto.
         val quiet = !active || pcm.all { it == 0f } || useEnergyPause && energyQuiet
+        val frameStart = processed
+        processed += pcm.size
         if (!speaking) {
             preRoll.addLast(pcm)
             while (preRoll.size > 32) preRoll.removeFirst()
@@ -183,6 +196,7 @@ internal class SpeechSegmenter(
             preRoll.clear()
         } else {
             audio.add(pcm); samples += pcm.size; onAudio(id, pcm)
+            if (!quiet && quietFrames >= PAUSE_TAIL_FRAMES) onQuietRun?.invoke(frameStart - quietFrames * 256, quietFrames * 32)
             quietFrames = if (quiet) quietFrames + 1 else 0
         }
         val pauseMs = max(minimumPauseMs, when {
@@ -209,7 +223,7 @@ internal class SpeechSegmenter(
         // Replay 2026-11-30 (real recordings joined with 0.25–1.5 s pauses, SenseVoice per region,
         // against reading each recording whole): 4.7% → 3.4% characters wrong.
         val carried = if (carryPauseTail && reason == SpeechBoundary.PAUSE)
-            (quietFrames - PAUSE_TAIL_FRAMES).coerceIn(0, audio.size - 1) else 0
+            (quietFrames - PAUSE_TAIL_FRAMES).coerceIn(0, maxOf(0, audio.size - 1)) else 0
         val kept = audio.subList(0, audio.size - carried)
         val all = FloatArray(kept.sumOf { it.size })
         var offset = 0

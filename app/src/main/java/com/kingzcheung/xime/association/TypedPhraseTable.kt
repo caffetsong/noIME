@@ -73,6 +73,38 @@ class TypedPhraseTable {
         entries.forEach { record(it.context, it.text, it.count) }
     }
 
+    /** 忘掉指定上文对应的单条词组接续（涵盖上文所有匹配长度的后缀）。 */
+    fun remove(context: String, text: String): Boolean {
+        if (context.isEmpty() || text.isEmpty() || rows.isEmpty()) return false
+        var removed = false
+        for (length in minOf(context.length, MAX_LENGTH) downTo 1) {
+            val key = context.takeLast(length)
+            val group = rows[key] ?: continue
+            if (group.remove(text) != null) {
+                size--
+                removed = true
+                if (group.isEmpty()) rows.remove(key)
+            }
+        }
+        return removed
+    }
+
+    /** 忘掉某个词作为后续词出现过的所有词组接续（组词忘掉某自造词时同步清理）。 */
+    fun removeWord(text: String): Boolean {
+        if (text.isEmpty() || rows.isEmpty()) return false
+        var removed = false
+        val iter = rows.entries.iterator()
+        while (iter.hasNext()) {
+            val (_, group) = iter.next()
+            if (group.remove(text) != null) {
+                size--
+                removed = true
+                if (group.isEmpty()) iter.remove()
+            }
+        }
+        return removed
+    }
+
     companion object {
         /** 复用已有学习文件的上文长度上限。 */
         const val MAX_LENGTH = 8

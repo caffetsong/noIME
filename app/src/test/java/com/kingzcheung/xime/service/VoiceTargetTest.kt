@@ -28,7 +28,7 @@ import org.mockito.kotlin.whenever
 
 /**
  * 翻译栏里语音输入（11-11）：开始说话时焦点在键盘自己的输入框，这次说的话写进那个框，不写应用的框、不发到电脑；
- * 说到一半焦点挪走也不换框。
+ * 说到一半焦点挪走也不换框，除非用户点了别的框（服务调 retarget，12-13：开着连续语音点翻译栏，字要进翻译栏）。
  */
 @RunWith(MockitoJUnitRunner.Silent::class)
 class VoiceTargetTest {
@@ -42,6 +42,8 @@ class VoiceTargetTest {
     /** 当前焦点所在的键盘内部输入框；null 表示焦点在应用的输入框。 */
     private var focused: String? = null
     private var barConnected = true
+    /** 隔空输入连着电脑（服务里没连时 remoteTyping 给 null）。 */
+    private var remoteConnected = true
     private val sent = mutableListOf<String>()
     private var hostComposingMarks = 0
     private var currentState = InputUIState(currentSchemaId = "rime_ice")
@@ -72,7 +74,7 @@ class VoiceTargetTest {
             mainHandler = mockMainHandler,
             // 和输入法服务里一样：写进键盘自己的框时不标应用的组合区，不发到电脑。
             onComposingWritten = { if (!target.internal) hostComposingMarks++ },
-            remoteTyping = { if (target.internal) null else { text: String -> sent += text } },
+            remoteTyping = { if (target.internal || !remoteConnected) null else { text: String -> sent += text } },
             onSessionStart = { target.begin() },
         )
         handler.initialize()
@@ -135,6 +137,57 @@ class VoiceTargetTest {
         handler.finishRecognition()
         onResult("你好")
         verify(hostConnection, never()).setComposingText(any(), anyInt())
+        verify(hostConnection, never()).commitText(any(), anyInt())
+    }
+
+    @Test fun `工具栏听写中点了翻译栏：说过的留在应用输入框，之后的字进翻译栏`() {
+        // 没连电脑：说的字直接上屏到应用输入框（连着电脑时预览、发到电脑，见上一条）。
+        remoteConnected = false
+        focused = null
+        start(toolbar = true)
+        onPartial("今天")
+        verify(hostConnection).commitText(eq("今天"), anyInt())
+        focused = "bar"
+        handler.retarget { target.follow() }
+        assertSame("bar", target.editor)
+        onPartial("今天天气")
+        onResult("今天天气不错")
+        verify(barConnection).commitText(eq("天气"), anyInt())
+        verify(barConnection).commitText(eq("不错"), anyInt())
+        verify(hostConnection, never()).commitText(eq("天气"), anyInt())
+        verify(hostConnection, never()).deleteSurroundingText(anyInt(), anyInt())
+    }
+
+    @Test fun `点回应用输入框：之后的字回到应用输入框`() {
+        focused = "bar"
+        start(toolbar = true)
+        onResult("你好")
+        verify(barConnection).commitText(eq("你好"), anyInt())
+        focused = null
+        handler.retarget { target.follow() }
+        assertFalse(target.internal)
+        onResult("再见")
+        verify(hostConnection).commitText(eq("再见"), anyInt())
+    }
+
+    @Test fun `按住说话中不换框`() {
+        focused = null
+        start(toolbar = false)
+        focused = "bar"
+        handler.retarget { target.follow() }
+        assertFalse(target.internal)
+    }
+
+    @Test fun `应用重设自己的输入框（发送清空）不影响写翻译栏的听写`() {
+        focused = "bar"
+        start(toolbar = true)
+        onResult("第一句")
+        // 宿主为发送清空重启了输入框：新的输入会话。
+        currentState = currentState.copy(inputSessionId = currentState.inputSessionId + 1)
+        assertTrue(handler.continueInOwnField())
+        onResult("第二句")
+        verify(barConnection).commitText(eq("第一句"), anyInt())
+        verify(barConnection).commitText(eq("第二句"), anyInt())
         verify(hostConnection, never()).commitText(any(), anyInt())
     }
 

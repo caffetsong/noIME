@@ -1,0 +1,80 @@
+# 试点自动化验证实际发现的生产代码反例登记表（2026-12-19 JST）
+# 说明：本次试点严格遵守「不改变现有产品行为」，仅如实记录并锁定可复现最小反例；
+# 待业务确认修复方案后，修复并把对应验证转正为阻断门禁。
+
+counterexamples:
+  - id: CE-001
+    invariant_id: GESTURE-004
+    discovered_by: GestureMutualExclusionStatefulTest (Stateful Testing + Delta-Debugging, 20 steps -> 1 step)
+    seed: 2026121914
+    location: app/src/main/java/com/kingzcheung/xime/ui/keyboard/KeySlides.kt:675-709
+    summary: forSlideKeyboard() 返回的键盘运行副本未设置 slideView=true，直接调用 save() 会将其他键盘类手势静默清空
+    minimal_counterexample: >-
+      KeyboardInputPreferences().forSlideKeyboard(SlideKeyboard.CHINESE_LETTERS, InputProfiles.current("rime_ice")).save(app)
+      -> read(app).keySlides.merged 丢失 KeySlide.KEY_LETTERS（14 键左右滑选字母被静默清除）
+    root_cause: >-
+      KeySlides.kt:673 与 KeyboardInputPreferences.kt:347 均声明 forSlideKeyboard 结果应安全可存盘且 slideView=true，
+      但 forSlideKeyboard 未设 slideView=true（仅 KeyboardView.kt:433 调用方手工补了 .copy(slideView = true)）。
+      直接存盘会触发 KeySlides.reconcile 将当前非合并键盘的 fourteenLetterSwipe=false 反向写回 keySlides.merged。
+    watch_test: com.kingzcheung.xime.verification.KnownCounterexamplesWatchTest#ce001_savingTheKeyboardsOwnCopyKeepsOtherKeyboardsGestures
+    status: fixed
+    fixed: "2026-12-26：forSlideKeyboard 自己置 slideView=true，调用方不用再补；状态机测试改成直接存盘"
+
+  - id: CE-002
+    invariant_id: RIME-008
+    discovered_by: RimePackageIsolationPropertyTest (Fuzz Testing, iteration 0)
+    seed: 2026121908
+    location: app/src/main/java/com/kingzcheung/xime/settings/RimeYamlCheck.kt:17-27
+    summary: RimeYamlCheck.problem() 遇到包含 NUL (\u0000) 等非 printable 控制字符的 YAML 时抛出未捕获 ReaderException
+    minimal_counterexample: 'RimeYamlCheck.problem("\u0000") -> throws it.krzeminski.snakeyaml.engine.kmp.exceptions.ReaderException'
+    root_cause: >-
+      RimeYamlCheck.problem 仅 catch 了 kaml 的 DuplicateKeyException 与 YamlException，
+      未捕获底层 snakeyaml-engine-kmp 抛出的 ReaderException / YamlEngineException。
+    watch_test: com.kingzcheung.xime.verification.KnownCounterexamplesWatchTest#ce002_rimeYamlCheckReportsControlCharactersInsteadOfThrowing
+    status: fixed
+    fixed: "2026-12-25：RimeYamlCheck.problem 接住底层读取器的异常，说清第几行有控制字符；Fuzz 不再隔离 NUL"
+
+  - id: CE-003
+    invariant_id: RIME-004
+    discovered_by: RimeSchemaSwitchAndCornerContractTest (Property-based Testing, iteration 4)
+    seed: 2026121912
+    location: app/src/main/java/com/kingzcheung/xime/service/ImeTextCommit.kt:196-205
+    summary: 未绑定语言的第三方中文方案（language=UNSPECIFIED）在半角模式下，屏幕键盘角标上屏全角符号会被改写为半角
+    minimal_counterexample: >-
+      schemaId="external_lince", fullWidth=false, hardware=false, symbol="』"
+      -> ImeTextCommit.keyboardLiteral("』") 返回 "\"" 而非原字符 "』"
+    root_cause: >-
+      ImeTextCommit.keyboardLiteral 仅当 state.inputProfile.language == InputLanguage.CHINESE 时设 chineseKeyboard=true；
+      未显式绑定语言的导入方案 language 为 UNSPECIFIED，落入 punctuationWidth(..., full=false) 改写。
+    watch_test: com.kingzcheung.xime.verification.KnownCounterexamplesWatchTest#ce003_unspecifiedExternalSchemaCommitsSymbolsAsPrinted
+    status: fixed
+    fixed: "2026-12-26：没标语言的导入方案和中文一样，屏幕键盘上的符号印什么上屏什么（InputLanguage.symbolsAsPrinted）；实体键盘照旧跟全角/半角；xime.yaml 里「画（、送 (」的角标也送画着的那个"
+
+  - id: CE-004
+    invariant_id: RIME-007
+    discovered_by: RimePackageIsolationPropertyTest (Property-based Testing, iteration 1)
+    seed: 2026121907
+    location: app/src/main/java/com/kingzcheung/xime/settings/SpellingPatches.kt:618-639
+    summary: "SpellingPatches.patch 与 PackageDefaults.sync 交替调用会互相抢占 patch: 首行位置，导致无内容变化时反复重写文件"
+    minimal_counterexample: >-
+      SpellingPatches.patch(on) -> PackageDefaults.sync() -> SpellingPatches.patch(same rules) -> PackageDefaults.sync() 返回 true 并重写磁盘文件
+    root_cause: >-
+      两个补丁函数每次写入都先 withoutBlock 再插回 patch: 紧下方，导致块顺序来回翻转，updated != original。
+    watch_test: com.kingzcheung.xime.verification.KnownCounterexamplesWatchTest#ce004_alternatingSpellingAndPackageSyncDoesNotRewrite
+    status: fixed
+    fixed: "2026-12-25：SpellingPatches.patch 有自己那一段就原地替换；监视测试改成防回归，RIME-007 属性测试不再隔离跨块重排"
+
+  - id: CE-005
+    invariant_id: RIME-005
+    discovered_by: RimePackageLifecycleStatefulTest (Stateful Testing + Delta-Debugging, 15 steps -> 2 steps)
+    seed: 2026121910
+    location: app/src/main/java/com/kingzcheung/xime/settings/SchemaManager.kt:364-428
+    summary: installPackageFromMarketDir 在 installStagedFiles 提交之后若后置步骤抛异常，返回 success=false 但不回滚已落盘文件与清单
+    minimal_counterexample: >-
+      fromMarket=true 时 installStagedFiles 成功写入文件与 manifest 后，若 SettingsPreferences.addInstalledMarketId 抛异常，
+      installPackageFromMarketDir 返回 success=false，但 rime/ 新方案文件与 .manifests/<pkg>.json 仍残留于磁盘。
+    root_cause: >-
+      SchemaManager.kt:425 catch (e: Exception) 直接返回失败，未对已完成的 installStagedFiles 执行回滚卸载。
+    watch_test: com.kingzcheung.xime.verification.KnownCounterexamplesWatchTest#ce005_postInstallExceptionRollsBackThePackage
+    status: fixed
+    fixed: "2026-12-26：装好文件以后的步骤放进 installStagedFiles 的 finish 里做，出错或被取消时文件、清单、注册表、登记、启用列表都退回"

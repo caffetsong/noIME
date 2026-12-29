@@ -50,6 +50,69 @@ internal class WordLexicon(private val words: List<String>) {
             .filter { it != typed }.distinct().take(limit).toList()
     }
 
+    /**
+     * 「拼错时给正确的词」：[typed] 本身不是词时，按同一套纠错原则（[TypoCorrection]：这块键盘上的键距 + 词频）给只差一处的词
+     * 和拆开的连写词，和英文是同一段代码，只是这里没有上文表（只按词频）。比对用去重音小写（打 cancoin 给 canción），
+     * 给出的词照 [cased] 跟着打的大小写。带分数（nat，小的在前）。
+     */
+    fun corrections(typed: String, limit: Int, distance: TypoCorrection.KeyDistance): List<Pair<String, Double>> {
+        if (typed.isEmpty() || limit <= 0 || typed.any { !it.isLetter() }) return emptyList()
+        return TypoCorrection.scored(fold(typed), alphabet, limit = limit, splits = true, keys = distance,
+            singleLetterWords = singleLetterWords, rank = ::rankOf).map { (word, cost) -> cased(word, typed) to cost }
+    }
+
+    /** 这个词本身的代价（nat，按词频排名估）；不在词表里为 null。 */
+    fun wordCost(word: String): Double? = rankOf(fold(word))?.let { TypoCorrection.rankCost(it.second) }
+
+    /**
+     * 选过的词排前面（[DirectWordLearning]，同英文）：先按词频多取一些补全，连同学过的、去重音后以打的字母开头的词，
+     * 按「词频代价 − 学到的加成」重排。没学过任何相关的词时同 [complete]。
+     */
+    fun completeLearned(typed: String, limit: Int, learned: WordPickCounts?, correct: TypoCorrection.KeyDistance?): List<String> {
+        val folded = fold(typed)
+        val extra = learned?.let { counts ->
+            if (typed.isEmpty() || counts.isEmpty()) emptyList()
+            else counts.startingWith("").filter { it.length > typed.length && fold(it).startsWith(folded) }.map { cased(it, typed) }
+        }.orEmpty()
+        val pool = if (extra.isEmpty()) limit else maxOf(limit, LEARNED_POOL)
+        val base = if (correct != null) completeAndCorrect(typed, pool, correct) else complete(typed, pool)
+        if (learned == null || (extra.isEmpty() && base.none { learned.count(it) > 0 })) return base.take(limit)
+        return WordPickCounts.rerank((base + extra).distinctBy { it.lowercase() }, learned, ::wordCost).take(limit)
+    }
+
+    /** 只要改正词（测试、只纠错不补全时用）。 */
+    fun correct(typed: String, limit: Int, distance: TypoCorrection.KeyDistance): List<String> =
+        corrections(typed, limit, distance).map { it.first }
+
+    /**
+     * 补全词和改正词放在一起按同一个分数排（[TypoCorrection.merge]）：还能补全时也给改正（同英文 thr → the），
+     * 补全词的分数是它的词频代价。最多 [limit] 个，改正词最多 [TypoCorrection.LIMIT] 个。
+     */
+    fun completeAndCorrect(typed: String, limit: Int, distance: TypoCorrection.KeyDistance): List<String> {
+        val completions = complete(typed, limit)
+        if (typed.length < TypoCorrection.MIN_LENGTH) return completions
+        val fixes = corrections(typed, minOf(limit, TypoCorrection.LIMIT), distance)
+        return TypoCorrection.merge(completions, fixes, limit) { word -> rankOf(fold(word))?.let { TypoCorrection.rankCost(it.second) } }
+    }
+
+    /** 去重音小写正好是 [key] 的词里最常用的一个和它的词频名次；没有时为 null。 */
+    private fun rankOf(key: String): Pair<String, Int>? {
+        val position = lowerBound(key)
+        if (position >= keys.size || keys[position] != key) return null
+        val index = byKey[position]
+        return words[index] to index
+    }
+
+    /** 纠错时可以换上、插进去的字母：这种语言词表里出现的字母（去重音后）。 */
+    private val alphabet: String by lazy {
+        keys.flatMapTo(sortedSetOf()) { key -> key.filter { it.isLetter() }.toList() }.joinToString("")
+    }
+
+    /** 能单独成词的单个字母（拆连写词时用）：常用的前 [SINGLE_LETTER_SCAN] 个词里只有一个字母的。 */
+    private val singleLetterWords: Set<String> by lazy {
+        words.asSequence().take(SINGLE_LETTER_SCAN).map { fold(it) }.filter { it.length == 1 && it[0].isLetter() }.toSet()
+    }
+
     private fun lowerBound(prefix: String): Int {
         var low = 0
         var high = keys.size
@@ -61,12 +124,43 @@ internal class WordLexicon(private val words: List<String>) {
     }
 
     companion object {
+        private const val SINGLE_LETTER_SCAN = 1000
+        private const val LEARNED_POOL = 30
         private fun foldChar(char: Char): String = when (char) {
             'á', 'à', 'â', 'ä', 'ã', 'å' -> "a"; 'é', 'è', 'ê', 'ë' -> "e"; 'í', 'ì', 'î', 'ï' -> "i"
             'ó', 'ò', 'ô', 'ö', 'õ' -> "o"; 'ú', 'ù', 'û', 'ü' -> "u"; 'ñ' -> "n"; 'ç' -> "c"; 'ÿ' -> "y"
             'ß' -> "ss"; 'œ' -> "oe"; 'æ' -> "ae"; 'ё' -> "е"
-            else -> VIETNAMESE_BASE[char]?.toString() ?: char.toString()
+            in '\uAC00'..'\uD7A3' -> hangulKeys(char)
+            else -> COMPOUND_JAMO[char] ?: VIETNAMESE_BASE[char]?.toString() ?: char.toString()
         }
+
+        /**
+         * 韩语（12-14）：一个音节拆成两벌식键盘上打它的键（한 → ㅎㅏㄴ、과 → ㄱㅗㅏ、없 → ㅇㅓㅂㅅ），补全和纠错都按键比：
+         * 打到一半时最后一个音节常带着下一个音节的声母（안녕핫 → ㅇㅏㄴㄴㅕㅇㅎㅏㅅ），照样补出 안녕하세요；
+         * 按偏也是一个键一个键算距离，和别的语言同一套（[TypoCorrection]）。
+         */
+        private fun hangulKeys(syllable: Char): String {
+            val index = syllable.code - 0xAC00
+            val initial = HANGUL_INITIALS[index / (21 * 28)]
+            val medial = HANGUL_MEDIALS[index / 28 % 21]
+            val final = HANGUL_FINALS[index % 28]
+            return buildString {
+                append(initial)
+                append(COMPOUND_JAMO[medial] ?: medial.toString())
+                if (final != '\u0000') append(COMPOUND_JAMO[final] ?: final.toString())
+            }
+        }
+        private const val HANGUL_INITIALS = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"
+        private const val HANGUL_MEDIALS = "ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ"
+        private const val HANGUL_FINALS = "\u0000ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ"
+        /** 两个键打出的韩文字母（겹모음、겹받침）拆回那两个键。 */
+        private val COMPOUND_JAMO: Map<Char, String> = mapOf(
+            'ㅘ' to "ㅗㅏ", 'ㅙ' to "ㅗㅐ", 'ㅚ' to "ㅗㅣ", 'ㅝ' to "ㅜㅓ", 'ㅞ' to "ㅜㅔ", 'ㅟ' to "ㅜㅣ", 'ㅢ' to "ㅡㅣ",
+            'ㄳ' to "ㄱㅅ", 'ㄵ' to "ㄴㅈ", 'ㄶ' to "ㄴㅎ", 'ㄺ' to "ㄹㄱ", 'ㄻ' to "ㄹㅁ", 'ㄼ' to "ㄹㅂ", 'ㄽ' to "ㄹㅅ",
+            'ㄾ' to "ㄹㅌ", 'ㄿ' to "ㄹㅍ", 'ㅀ' to "ㄹㅎ", 'ㅄ' to "ㅂㅅ")
+
+        /** 韩文音节和两个键打的韩文字母：拆成键比，不算「打了重音」。 */
+        private fun isHangul(char: Char): Boolean = char in '\uAC00'..'\uD7A3' || char in COMPOUND_JAMO
 
         /** 越南语带声调、变音的字母（小写，上面已有的 á à â ã 这些除外）→ 底下的拉丁字母。 */
         private val VIETNAMESE_BASE: Map<Char, Char> = buildMap {
@@ -104,7 +198,8 @@ internal class WordLexicon(private val words: List<String>) {
             for (char in typed) {
                 val folded = foldChar(char)
                 val inWord = starts[offset]
-                if (folded != char.toString() && inWord != char && (inWord == null || withoutVietnameseTone(inWord) != char)) return false
+                if (folded != char.toString() && !isHangul(char) && inWord != char &&
+                    (inWord == null || withoutVietnameseTone(inWord) != char)) return false
                 offset += folded.length
             }
             return true
@@ -144,7 +239,8 @@ internal object WordCompletion {
         com.kingzcheung.xime.model.ModelManager.downloadModelInBackground(context.applicationContext, model)
     }
 
-    suspend fun complete(context: Context, language: LetterLanguage, typed: String, limit: Int): List<String> {
+    /** [correct] 开着时（「拼错时给正确的词」），打的不是词就把改对的词和补全词一起排（[WordLexicon.completeAndCorrect]）。 */
+    suspend fun complete(context: Context, language: LetterLanguage, typed: String, limit: Int, correct: Boolean = false): List<String> {
         val source = file(context, language) ?: return emptyList()
         if (!source.isFile) {
             if (downloadRequested.add(language)) download(context, language)
@@ -160,6 +256,9 @@ internal object WordCompletion {
                 }.onFailure { Log.e(TAG, "${language.name} word list could not load", it) }.getOrNull()
             }?.also { lexicons[language] = signature to it }
         } ?: return emptyList()
-        return withContext(Dispatchers.Default) { loaded.complete(typed, limit) }
+        return withContext(Dispatchers.Default) {
+            loaded.completeLearned(typed, limit, DirectWordLearning.counts(context, language.language.id),
+                if (correct) AssociationService.keyDistance() else null)
+        }
     }
 }

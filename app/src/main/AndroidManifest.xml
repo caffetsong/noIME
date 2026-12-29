@@ -24,6 +24,8 @@
     <!-- 首次准备词库时的前台服务（PreparationService）：切到系统设置启用、熄屏时系统不冻结、不先杀掉正在编译的进程。 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- 录音转文字：长会议锁屏后继续录音（前台服务麦克风类型，Android 14 起必须声明） -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <!-- 应用内更新：把从 GitHub 下载的新版安装包交给系统安装程序（每次由用户确认）。 -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     
@@ -31,6 +33,10 @@
         <intent>
             <action android:name="android.intent.action.SEND" />
             <data android:mimeType="image/*" />
+        </intent>
+        <!-- 朗读：找手机上装的系统朗读引擎（Android 11 起不写这项看不到引擎）。 -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
     </queries>
     <!-- 本应用组件统一使用全限定类名：applicationId（com.caffet.noime）与 namespace
@@ -97,12 +103,25 @@
             android:exported="true"
             android:theme="@style/Theme.Xime">
 
-            <!-- 接收其他应用分享的 .yaml / .zip 文件 -->
+            <!-- 接收其他应用分享的背景图、方案/词库（.yaml .txt）、压缩包（.zip .tar.gz）、插件（.xipk）。
+                 原来是 */*，分享视频、APK 也会列出 CyIME（G9a）。只列导入认得的类型；.xipk、.scel、
+                 带不出类型的文件微信/文件管理器多报 application/octet-stream，留着它。 -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="*/*" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="text/*" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+                <data android:mimeType="application/gzip" />
+                <data android:mimeType="application/x-gzip" />
+                <data android:mimeType="application/x-tar" />
+                <data android:mimeType="application/x-compressed-tar" />
+                <data android:mimeType="application/x-yaml" />
+                <data android:mimeType="application/yaml" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="application/octet-stream" />
             </intent-filter>
         </activity>
         
@@ -287,6 +306,26 @@
         </activity-alias>
 
         <activity android:name="com.kingzcheung.xime.CustomLayoutActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <!-- 录音转文字（「录音转文字」插件装着并启用才有入口，TranscribePlugin） -->
+        <activity android:name="com.kingzcheung.xime.transcribe.TranscribeActivity"
+            android:exported="false" android:launchMode="singleTask"
+            android:label="录音转文字" android:icon="@mipmap/caption_launcher"
+            android:taskAffinity="com.kingzcheung.xime.transcribe"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|fontScale|uiMode" />
+        <activity-alias android:name="com.kingzcheung.xime.transcribe.TranscribeLauncher"
+            android:targetActivity="com.kingzcheung.xime.transcribe.TranscribeActivity"
+            android:enabled="false" android:exported="true" android:label="录音转文字" android:icon="@mipmap/caption_launcher">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+        </activity-alias>
         <!-- 整屏实时字幕：常亮、横竖屏切换不重建（老人页面不能因为转屏丢字幕） -->
         <activity android:name="com.kingzcheung.xime.ui.caption.CaptionActivity"
             android:exported="false" android:launchMode="singleTask"
@@ -400,9 +439,11 @@
             </intent-filter>
         </service>
 
-        <!-- 输入法服务。名字直接写字面量：系统设置在应用更新途中读不到资源时会退回显示类名（2026-10-19 平板“默认键盘”显示成 XimeInputMethodService），打包器检查。 -->
+        <!-- 输入法服务。名字直接写字面量：系统设置在应用更新途中读不到资源时会退回显示类名（2026-10-19 平板“默认键盘”显示成 XimeInputMethodService），打包器检查。
+             directBootAware=true：重启后首次解锁前（复杂锁屏密码且手机无其他输入法）系统必须能拉起本服务输入密码解锁。 -->
         <service
             android:name="com.kingzcheung.xime.service.XimeInputMethodService"
+            android:directBootAware="true"
             android:exported="true"
             android:label="NoIME"
             android:permission="android.permission.BIND_INPUT_METHOD">
@@ -414,7 +455,7 @@
                 android:resource="@xml/method" />
         </service>
         
-        <!-- 首次准备词库期间开着，准备完就停（见 PreparationService）。 -->
+        <!-- 首次准备词库、应用更新后重编词库期间开着，准备完就停（见 PreparationService）。 -->
         <service
             android:name="com.kingzcheung.xime.rime.PreparationService"
             android:exported="false"
@@ -452,6 +493,12 @@
         <service
             android:name="com.kingzcheung.xime.service.AsrInferenceService"
             android:exported="false"
+            android:process=":asr" />
+
+        <service
+            android:name="com.kingzcheung.xime.transcribe.TranscribeEngineService"
+            android:exported="false"
+            android:foregroundServiceType="microphone|dataSync"
             android:process=":asr" />
         
     </application>

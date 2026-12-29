@@ -23,7 +23,7 @@ class DoublePinyinOldIndexTest {
         val oldBuilt = File(build, "cyime_edit_double_pinyin_mspy.prism.bin").apply { writeText("x") }
         val oldCompiled = File(build, "cyime_edit_double_pinyin_mspy.schema.yaml").apply { writeText("x") }
 
-        DoublePinyinSchemes.retireOldCorrectionIndexes(rime)
+        DoublePinyinSchemes.retireOldCorrectionIndexes(rime, File(rime, "build"))
 
         assertFalse(old.exists())
         assertFalse(oldBuilt.exists())
@@ -39,7 +39,7 @@ class DoublePinyinOldIndexTest {
         val pause = schema(rime, "cyime_pause_double_pinyin_mspy", "双拼停顿纠错索引")
         val ownBuilt = File(build, "cyime_edit_mine.prism.bin").apply { writeText("x") }
 
-        DoublePinyinSchemes.retireOldCorrectionIndexes(rime)
+        DoublePinyinSchemes.retireOldCorrectionIndexes(rime, File(rime, "build"))
 
         assertTrue(own.exists())
         assertTrue(pause.exists())
@@ -53,7 +53,7 @@ class DoublePinyinOldIndexTest {
         val rime = temp.newFolder("rime")
         schema(rime, "cyime_edit_double_pinyin_flypy", "双拼纠错索引")
         schema(rime, "cyime_edit_mine", "我的方案")
-        DoublePinyinSchemes.retireOldCorrectionIndexes(rime)
+        DoublePinyinSchemes.retireOldCorrectionIndexes(rime, File(rime, "build"))
         val enabled = listOf("rime_ice", "cyime_edit_double_pinyin_flypy", "cyime_edit_double_pinyin_mspy", "cyime_edit_mine")
         assertEquals(setOf("cyime_edit_double_pinyin_flypy", "cyime_edit_double_pinyin_mspy"),
             DoublePinyinSchemes.staleOldIndexIds(enabled, rime))
@@ -61,6 +61,6 @@ class DoublePinyinOldIndexTest {
 
     @Test
     fun missingRimeDirectoryIsFine() {
-        DoublePinyinSchemes.retireOldCorrectionIndexes(File(temp.root, "absent"))
+        DoublePinyinSchemes.retireOldCorrectionIndexes(File(temp.root, "absent"), File(temp.root, "absent/build"))
     }
 }

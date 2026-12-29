@@ -72,7 +72,8 @@ object OnlineSpeechApi {
     internal fun isDeepSeekAsr(url: String): Boolean = url.trim().trimEnd('/').lowercase().endsWith("/tools/asr")
 
     private val client by lazy {
-        OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS)
+        OkHttpClient.Builder().addInterceptor(com.kingzcheung.xime.util.networkPermissionGuard)
+            .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS).writeTimeout(30, TimeUnit.SECONDS).build()
     }
 
@@ -416,7 +417,7 @@ class OnlineApiAsrBackend(
     @Volatile private var live: VolcengineSpeechApi.LiveSession? = null
     private var onState: ((RecognitionState) -> Unit)? = null
     private var onError: ((String) -> Unit)? = null
-    private val audio = ByteArrayOutputStream()
+    private val audio = BoundedFallbackPcmBuffer()
     private var language = InputLanguage.CHINESE
 
     override fun setCallbacks(
@@ -433,7 +434,7 @@ class OnlineApiAsrBackend(
 
     override fun start(language: InputLanguage): Boolean {
         this.language = language
-        synchronized(audio) { audio.reset() }
+        audio.reset()
         live?.cancel()
         live = OnlineSpeechApi.liveSession(context) { text -> onPartial?.invoke(text) }
         onState?.invoke(RecognitionState.LISTENING)
@@ -444,12 +445,12 @@ class OnlineApiAsrBackend(
 
     override fun processAudioChunk(buffer: ByteArray) {
         // 整段留一份：没有流式会话时走整段上传接口。
-        synchronized(audio) { audio.write(buffer) }
+        audio.append(buffer)
         live?.feed(buffer)
     }
 
     override fun stop() {
-        val pcm = synchronized(audio) { audio.toByteArray().also { audio.reset() } }
+        val pcm = audio.takeAndReset()
         val session = live.also { live = null }
         if (pcm.isEmpty()) { session?.cancel(); onState?.invoke(RecognitionState.IDLE); return }
         onState?.invoke(RecognitionState.PROCESSING)
@@ -472,10 +473,55 @@ class OnlineApiAsrBackend(
     override fun cancel() {
         live?.cancel()
         live = null
-        synchronized(audio) { audio.reset() }
+        audio.reset()
         onState?.invoke(RecognitionState.IDLE)
     }
 
     override fun release() = cancel()
     override fun isAvailable(): Boolean = OnlineSpeechApi.isConfigured(context)
+}
+
+/**
+ * 在线语音失败转本地补识别时的有界录音缓冲：16 kHz / 16-bit 单声道上限 10 分钟（19.2 MB），
+ * 防止长时间录音无限堆积触发 OOM；补识别时直接按原始字节块切分，不再转成 List<Byte>（约 4 倍以上内存开销）。
+ */
+internal class BoundedFallbackPcmBuffer(val maxBytes: Int = MAX_BYTES) {
+    private val out = ByteArrayOutputStream()
+
+    @Synchronized
+    fun append(chunk: ByteArray) {
+        if (chunk.isEmpty()) return
+        val remaining = maxBytes - out.size()
+        if (remaining <= 0) return
+        out.write(chunk, 0, minOf(chunk.size, remaining))
+    }
+
+    @Synchronized
+    fun takeAndReset(): ByteArray = out.toByteArray().also { out.reset() }
+
+    @Synchronized
+    fun reset() = out.reset()
+
+    @Synchronized
+    fun size(): Int = out.size()
+
+    companion object {
+        /** 10 分钟 × 60 秒 × 16000 Hz × 2 字节 = 19,200,000 字节。 */
+        const val MAX_BYTES = 10 * 60 * 16_000 * 2
+        const val FALLBACK_CHUNK_BYTES = 3200
+    }
+}
+
+internal fun feedPcmInChunks(
+    pcm: ByteArray,
+    chunkBytes: Int = BoundedFallbackPcmBuffer.FALLBACK_CHUNK_BYTES,
+    consume: (ByteArray) -> Unit,
+) {
+    val step = chunkBytes.coerceAtLeast(1)
+    var offset = 0
+    while (offset < pcm.size) {
+        val end = minOf(offset + step, pcm.size)
+        consume(pcm.copyOfRange(offset, end))
+        offset = end
+    }
 }

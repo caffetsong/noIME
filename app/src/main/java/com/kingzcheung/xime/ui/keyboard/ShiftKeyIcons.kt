@@ -52,10 +52,16 @@ internal object ShiftKeyIcons {
         }
     }
 
-    fun forMode(mode: ShiftMode): ImageVector = when (mode) {
-        ShiftMode.OFF -> Off
-        ShiftMode.CAPS -> Locked
-        else -> Single
+    fun forMode(
+        mode: ShiftMode,
+        iconStyle: com.kingzcheung.xime.ui.theme.ThemeIconStyle? = com.kingzcheung.xime.ui.theme.ThemeLooks.current?.iconStyle,
+    ): ImageVector {
+        com.kingzcheung.xime.ui.theme.ThemeIcons.shift(mode, iconStyle)?.let { return it }
+        return when (mode) {
+            ShiftMode.OFF -> Off
+            ShiftMode.CAPS -> Locked
+            else -> Single
+        }
     }
 
     fun description(mode: ShiftMode): String = when (mode) {

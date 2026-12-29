@@ -6,7 +6,7 @@ import java.nio.charset.StandardCharsets;
  * 辅助码（声调 / 笔画 / 形码）在整句任意位置筛选：引擎只认“输入位置\t允许的字”，允许的字由各端按字表算好。
  * Arguments: library_dir, a disposable user directory listing rime_ice, double_pinyin_flypy, pinyin_14jian, t9_pinyin.
  * For every layout: the sentence without a constraint, then a constraint on one middle syllable, a "^" (first
- * character) rule, and clearing the constraint again. Exit status 1 when any check fails.
+ * character) rule, clearing the constraint again, and 筛第一个字 one character after another until the text is committed. Exit status 1 when any check fails.
  * Compile and run together with T9MixedLearnProbe.java and ../android_replay/RimeEngine.java.
  */
 public final class AuxCodeProbe {
@@ -47,6 +47,9 @@ public final class AuxCodeProbe {
         // 两个位置同时：wo men xu yao zai 的 xu 只许“须”、zai 只许“在”。
         two(e, dp ? "vegewftiwomfxuyczdtclyyixx" : "zhegewentiwomenxuyaozaitaolunyixia",
             dp ? 14 : 17, "须", 6, dp ? 18 : 23, "再", 8);
+        // 选完会学成词，学过的整段下次照样能出：每种布局换一个结尾，互不影响。
+        leading(e, dp ? "whxuycyjjqfhaj" : "wangxuyao" + (s.equals("rime_ice") ? "taolunwenti"
+            : s.equals("pinyin_14jian") ? "zhunbeicailiao" : "jianchajieguo"), "王旭耀", 7);
         if (dp) auto(e, new File(args[1], "cyime_aux_flypy.dict.yaml"));
       }
       System.out.println(failures == 0 ? "PROBE PASS" : "PROBE FAIL " + failures);
@@ -120,6 +123,56 @@ public final class AuxCodeProbe {
     e.nativeSetAuxCode(spec(""));
   }
 
+  /**
+   * 设置「引导后筛哪个字：第一个字」：整串打完，逐个筛第一个字、选掉、清空条件、再筛剩下的第一个字，和 App 选词后的次序一样。
+   * 每次筛都只剩首字对得上的词和单字，现拼出来的整句不出；已选的字一直留着。
+   */
+  static void leading(RimeEngine e, String letters, String name, int syllables) throws Exception {
+    e.nativeSetAuxCode(spec(""));
+    T9MixedLearnProbe.type(e, T9MixedLearnProbe.digits(letters));
+    String whole = top(e);
+    check(whole.length() >= syllables - 1, "whole sentence without a constraint: " + whole);
+    String done = "";
+    for (int i = 0; i < name.length(); i++) {
+      String ch = name.substring(i, i + 1);
+      e.nativeSetAuxCode(spec("^\t" + ch));
+      String[][] rows = e.nativeInspectCandidates(200);
+      System.out.println("leading " + ch + " -> " + rows.length + " " + T9MixedLearnProbe.head(rows, 6));
+      boolean ok = rows.length > 0;
+      for (String[] r : rows) if (!r[0].startsWith(ch) || r[0].length() >= syllables - i) ok = false;
+      check(ok, "only words and characters starting with " + ch + ", no composed sentence");
+      int at = T9MixedLearnProbe.rank(rows, ch) - 1;
+      if (at < 0) { check(false, ch + " is offered"); return; }
+      select(e, rows[at], at, ch);
+      done += ch;
+      e.nativeSetAuxCode(spec(""));
+      String next = top(e);
+      check(!next.isEmpty(), "the rest goes on without a constraint after " + done + ": " + next);
+    }
+    // 剩下的不筛了，直接选整句：已选的字都在。
+    String rest = top(e);
+    if (T9MixedLearnProbe.t9()) {
+      select(e, e.nativeInspectCandidates(1)[0], 0, rest);
+      check(rest.length() >= syllables - 1 - name.length(), "nine keys leave the rest: " + rest);
+    } else {
+      e.nativeSelectCandidateByGlobalIndex(0);
+      String committed = e.nativeCommit();
+      check((name + rest).equals(committed), "committed " + committed);
+    }
+    T9MixedLearnProbe.type(e, "");
+    T9MixedLearnProbe.type(e, T9MixedLearnProbe.digits(letters));
+    check(top(e).length() >= syllables - 1, "a new input has no constraint: " + top(e));
+  }
+
+  static void select(RimeEngine e, String[] row, int index, String text) throws Exception {
+    if (!T9MixedLearnProbe.t9()) { e.nativeSelectCandidateByGlobalIndex(index); return; }
+    e.nativeT9SelectCandidate(row[1], text, text.codePointCount(0, text.length()));
+    e.nativeT9FlushRimeInput();
+    String remaining = e.nativeT9GetRemainingDigits();
+    if (!remaining.isEmpty() && !remaining.equals(e.nativeGetInput())) e.nativeSetInput(remaining);
+    e.nativeT9FlushRimeInput();
+  }
+
   static void two(RimeEngine e, String letters, int o1, String c1, int i1, int o2, String c2, int i2) throws Exception {
     e.nativeSetAuxCode(spec(""));
     T9MixedLearnProbe.type(e, T9MixedLearnProbe.digits(letters));
@@ -177,7 +230,7 @@ public final class AuxCodeProbe {
     e.nativeSetAuxAuto(bytes);
     T9MixedLearnProbe.type(e, "nifaxmlefuvumadebBughevsukhzyuhviuxmError");
     String[][] mixedRows = e.nativeInspectCandidates(6);
-    System.out.println("mixed+auto -> " + T9MixedLearnProbe.head(mixedRows, 6) + " preedit=" + e.nativeGetComposition().getPreedit());
+    System.out.println("mixed+auto -> " + T9MixedLearnProbe.head(mixedRows, 6));
     check("你发现了辅助码的Bug和中英混输会出现Error".equals(top(e)),
         "mixed input + mid-sentence direct aux gives 你发现了辅助码的Bug和中英混输会出现Error (got " + top(e) + ")");
     e.nativeSetOption("cyime_mixed_input", false);

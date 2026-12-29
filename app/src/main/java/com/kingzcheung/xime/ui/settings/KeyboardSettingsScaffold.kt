@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material3.*
 import com.kingzcheung.xime.ui.i18n.Text
 import androidx.compose.runtime.*
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.kingzcheung.xime.keyboard.KeyboardPanelLaunch
+import com.kingzcheung.xime.settings.InputProfiles
 
 /**
  * 设置页预览键盘盖住的高度。预览显示时设置列表铺到键盘后面，固定键盘两侧镂空处透出列表，和在别的应用里一样；
@@ -61,6 +63,9 @@ internal val SHOW_KEYBOARD_BUTTON_SPACE = 48.dp + SHOW_KEYBOARD_BUTTON_MARGIN * 
 @Composable
 internal fun keyboardPreviewContentPadding(top: Dp = 0.dp, bottom: Dp = 0.dp): PaddingValues =
     PaddingValues(top = top, bottom = bottom + LocalKeyboardPreviewInset.current)
+
+/** 页面上选中的、「试键盘」要弹出的布局（[KeyboardPanelLaunch.Trial.option]）；null 就用他平时的。页面自己写（他 12-18）。 */
+internal val LocalKeyboardTrial = staticCompositionLocalOf<MutableState<String?>?> { null }
 
 /** 给真实输入法提供窗口连接，没有文本缓冲区，也不会把 Enter、Tab 等键转发给设置页。 */
 internal class StylePreviewEditor(context: Context) : View(context) {
@@ -148,6 +153,8 @@ internal fun KeyboardSettingsScaffold(
     modifier: Modifier = Modifier,
     /** 标题栏右侧的页面操作（如「按键符号」的更多菜单），排在「收起键盘」前面。 */
     actions: @Composable RowScope.() -> Unit = {},
+    /** 「显示键盘」放标题栏右边，不浮在列表上（「按键与手势」，他 12-18：悬浮按钮挡内容）。 */
+    keyboardButtonInBar: Boolean = false,
     content: @Composable (Modifier) -> Unit,
 ) {
     val context = LocalContext.current
@@ -160,6 +167,8 @@ internal fun KeyboardSettingsScaffold(
     var autoShow by rememberSaveable { mutableStateOf(false) }
     // 试打框：半透明盖在设置页上，真实输入框接收键盘输入（11-01：预览键盘点不了，改成能直接打字）。
     var typing by remember { mutableStateOf(false) }
+    // 页面滚到下面、选布局那一段离开屏幕后也要记得选的是哪个，所以放在这里；换一页就忘掉。
+    val trial = rememberSaveable(title) { mutableStateOf<String?>(null) }
     if (preview) {
         DisposableEffect(context) {
             fun refresh() {
@@ -198,12 +207,23 @@ internal fun KeyboardSettingsScaffold(
         if (visible) previewOwnsIme = true
         else if (imeBottom == 0) previewOwnsIme = false
     }
+    val openKeyboard = {
+        // 已选中 CyIME：直接打开试打框，键盘弹出就能打字。
+        when {
+            selected -> typing = true
+            enabled -> imm?.showInputMethodPicker()
+            else -> context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+        }
+        autoShow = true
+    }
     Box(modifier) {
     Scaffold(modifier = Modifier.fillMaxSize(), containerColor = MaterialTheme.colorScheme.surface, topBar = {
         TopAppBar(title = { Text(title) }, navigationIcon = {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
         }, actions = {
             actions()
+            if (keyboardButtonInBar && preview && !visible && !previewOwnsIme)
+                TryKeyboardButton(if (selected) "试键盘" else if (enabled) "选择 CyIME" else "启用 CyIME", openKeyboard)
             if (visible) TextButton(onClick = { autoShow = false; editor?.hidePreview() }) { Text("收起键盘") }
         }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface))
     }) { padding ->
@@ -215,12 +235,14 @@ internal fun KeyboardSettingsScaffold(
         } else 0.dp
         // 「显示键盘」做成悬浮按钮（11-03「两边不能站满 应该做成浮动按钮」）：列表铺到页面底边，两侧露出设置；
         // 列表末尾空出按钮的高度，滚到底最后一项在按钮上方。
-        val floatingButton = preview && !visible && !previewOwnsIme
-        val listEndInset = if (preview) maxOf(keyboardInset, SHOW_KEYBOARD_BUTTON_SPACE) else keyboardInset
+        val floatingButton = preview && !keyboardButtonInBar && !visible && !previewOwnsIme
+        val listEndInset = if (preview && keyboardButtonInBar) maxOf(keyboardInset, 16.dp)
+            else if (preview) maxOf(keyboardInset, SHOW_KEYBOARD_BUTTON_SPACE) else keyboardInset
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
             .then(if (preview && !visible && !previewOwnsIme && !typing && !trialOwnsIme) Modifier.imePadding() else Modifier)) {
             Box(Modifier.fillMaxWidth().weight(1f)) {
-              CompositionLocalProvider(LocalKeyboardPreviewInset provides listEndInset, LocalTypingTrialOpen provides typing) {
+              CompositionLocalProvider(LocalKeyboardPreviewInset provides listEndInset, LocalTypingTrialOpen provides typing,
+                  LocalKeyboardTrial provides trial) {
                 if (editPanel == null) content(Modifier.fillMaxSize())
                 else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = listEndInset)) {
                     content(Modifier.fillMaxWidth())
@@ -238,15 +260,7 @@ internal fun KeyboardSettingsScaffold(
                         contentColor = MaterialTheme.colorScheme.onSurface),
                     // 浮在列表上面：带一点阴影，和后面滚过的设置分得开。
                     elevation = ButtonDefaults.filledTonalButtonElevation(defaultElevation = 3.dp, pressedElevation = 3.dp),
-                    onClick = {
-                        // 已选中 CyIME：直接打开试打框，键盘弹出就能打字。
-                        when {
-                            selected -> typing = true
-                            enabled -> imm?.showInputMethodPicker()
-                            else -> context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
-                        }
-                        autoShow = true
-                    },
+                    onClick = openKeyboard,
                 ) { Text(if (selected) "显示键盘" else if (enabled) "选择 NoIME" else "启用 NoIME") }
               }
             }
@@ -257,7 +271,20 @@ internal fun KeyboardSettingsScaffold(
             onRelease = { it.hidePreview() },
         )
     }
-    if (typing) TypingTrialOverlay(onReady = { editor?.handOff() }, onClose = { typing = false; autoShow = false })
+    if (typing) TypingTrialOverlay(trial.value, onReady = { editor?.handOff() }, onClose = { typing = false; autoShow = false })
+    }
+}
+
+/** 标题栏右边的「试键盘」：图标加文字；屏窄或字大到标题放不下时只留图标。 */
+@Composable
+private fun TryKeyboardButton(label: String, onClick: () -> Unit) {
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val showLabel = configuration.screenWidthDp / LocalDensity.current.fontScale >= 340f
+    OutlinedButton(onClick, Modifier.padding(end = 8.dp).testTag("try-keyboard-button"),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)) {
+        Icon(Icons.Default.Keyboard, if (showLabel) null else com.kingzcheung.xime.ui.i18n.tr(label), Modifier.size(20.dp))
+        if (showLabel) Text(label, Modifier.padding(start = 6.dp), maxLines = 1)
     }
 }
 
@@ -268,7 +295,7 @@ internal fun KeyboardSettingsScaffold(
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TypingTrialOverlay(onReady: () -> Unit, onClose: () -> Unit) {
+private fun TypingTrialOverlay(trial: String?, onReady: () -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     val imm = remember(context) { context.getSystemService(InputMethodManager::class.java) }
     var field by remember { mutableStateOf<EditText?>(null) }
@@ -300,6 +327,7 @@ private fun TypingTrialOverlay(onReady: () -> Unit, onClose: () -> Unit) {
         }
     }
     val textColor = MaterialTheme.colorScheme.onSurface.toArgb()
+    val keysOnly = remember(trial) { KeyboardPanelLaunch.Trial.parse(trial)?.takeIf { it.keysOnly } }
     Box(Modifier.fillMaxSize().testTag("typing-trial")
         .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f))) {
         AndroidView(
@@ -313,6 +341,7 @@ private fun TypingTrialOverlay(onReady: () -> Unit, onClose: () -> Unit) {
                     }
                 }.apply {
                     tag = "typing-trial-field"
+                    privateImeOptions = trial
                     background = null
                     setPadding(0, 0, 0, 0)
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 30f)
@@ -344,5 +373,10 @@ private fun TypingTrialOverlay(onReady: () -> Unit, onClose: () -> Unit) {
                 .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.systemBars))
                 .padding(horizontal = 24.dp, vertical = 16.dp),
         )
+        if (keysOnly != null) Text(
+            "「${InputProfiles.current(keysOnly.schemaId).layout.displayName}」还没启用，这里只能试滑动和长按，打不出中文",
+            Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.systemBars).padding(horizontal = 24.dp, vertical = 16.dp)
+                .testTag("typing-trial-keys-only"),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

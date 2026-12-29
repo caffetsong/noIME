@@ -8,7 +8,8 @@ param(
     [switch]$RunLayoutGate,
     [int]$AdbPort = 5037,
     [string]$Serial = '',
-    [string]$BuildDirectory = 'app/build'
+    [string]$BuildDirectory = 'app/build',
+    [string]$OutputSubdir = ''
 )
 $ErrorActionPreference = 'Stop'
 function Get-ApkSha256([string]$LiteralPath) {
@@ -118,9 +119,11 @@ try {
     } }
     [pscustomobject]@{ version=$version; versionCode=$versionCode; buildType=$kind; bundledModels=$BundleModels.IsPresent; files=@($files); layoutGate=$layoutGate; sourceCommit=(git rev-parse HEAD).Trim() } |
         ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 (Join-Path $output 'latest.json')
-    # Keep both editions when the next build replaces the shared Gradle output folder.
+    # Keep both editions when the next build replaces the shared Gradle output folder; self-use/targeted builds use their own subdir.
     $edition = if ($BundleModels) { 'full' } else { 'standard' }
-    $delivery = Join-Path $apkRoot "editions/$version/$edition/$kind"
+    $deliveryRel = if ($OutputSubdir) { $OutputSubdir } else { "editions/$version/$edition/$kind" }
+    $delivery = [IO.Path]::GetFullPath((Join-Path $apkRoot $deliveryRel))
+    if (-not $delivery.StartsWith($apkRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw 'Unsafe delivery output directory.' }
     if ($BuildType -eq "Release" -and $ReleaseAbi -ne "arm64-v8a") { $delivery = Join-Path $delivery $ReleaseAbi }
     New-Item -ItemType Directory -Force -Path $delivery | Out-Null
     foreach ($item in $files) { Copy-Item -LiteralPath $item.path -Destination $delivery }

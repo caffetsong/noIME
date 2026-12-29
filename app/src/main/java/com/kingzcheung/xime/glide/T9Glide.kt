@@ -24,6 +24,122 @@ object T9Glide {
         for (char in letters) append(DIGIT[char] ?: return null)
     }
 
+    /** 词表里所有单音节对应的九键数字串（全拼约 221 个，九键双拼按方案两键换码），供 [SyllableGlide] 分段识别词表外连划。 */
+    internal fun syllables(entries: List<List<String>>, doublePinyin: DoublePinyinScheme? = null): List<String> =
+        entries.asSequence().filter { it.size == 1 }.mapNotNull { syllables ->
+            val letters = if (doublePinyin == null) syllables[0] else doublePinyin.code(syllables[0]) ?: return@mapNotNull null
+            digits(letters)
+        }.distinct().toList()
+
+    internal data class ShapePiece(val digits: String, val word: String, val rankPrior: Double)
+
+    /**
+     * 多音节词中是否存在某个音节的九键折线完全被相邻音节的首/尾同键吞并（如「那把」62+22 → 折线 62、「写的」943+33 → 折线 943）。
+     * 单笔整词已在主词表模板（listed = true）内直接匹配；词表外多段拼接（[resolveUnlistedShape]）时必须排除此类片段，
+     * 否则以 -a (2) / -e (3) / -o (6) 结尾的词表外连划会在末端凭空拼出零位移的「吧/啊/的」（如「辅助码」3894862 → 389486222「辅助码吧」）。
+     */
+    internal fun hasPhantomAbsorbedSyllable(syllableDigits: List<String>): Boolean {
+        if (syllableDigits.size <= 1) return false
+        val fullShape = GlideDecoder.collapseRepeats(syllableDigits.joinToString(""))
+        for (k in syllableDigits.indices) {
+            val without = buildString {
+                for (idx in syllableDigits.indices) if (idx != k) append(syllableDigits[idx])
+            }
+            if (without.isNotEmpty() && GlideDecoder.collapseRepeats(without) == fullShape) return true
+        }
+        return false
+    }
+
+    /**
+     * 九键词表外连划（如「这对吗」94338462、「辅助码」3894862）：[SyllableGlide] 按位置+节点 Viterbi 合并后会确定最优折线 [shape]，
+     * 相邻分段共用拐点键（943 这 + 384 对 → 折线 94384、完整数字 943384）或同折线不同连键（一堆/这对）在半路只留了单段高频项。
+     * 在已确定的短折线 [shape] 上用词表同折线片段展开候选切分，再结合未证实重复键/共用拐点的几何代价，
+     * 由词组模型（含句首 <s>、句尾 </s> 或光标前文）挑最通顺的整句。
+     */
+    internal fun resolveUnlistedShape(
+        shape: String,
+        fallbackDigits: String,
+        byShape: Map<String, List<ShapePiece>>,
+        scorer: GlideContextScorer?,
+        limit: Int = 3,
+    ): List<Pair<String, String>> {
+        val n = shape.length
+        if (n == 0 || n > 20) return listOf(fallbackDigits to "")
+        val confirmedLen = maxOf(n, fallbackDigits.length)
+        class PathState(
+            val digits: String,
+            val text: String,
+            val segs: Int,
+            val priorSum: Double,
+            val overlaps: Int,
+        ) {
+            val unconfirmedRepeats: Int get() = (digits.length - confirmedLen).coerceAtLeast(0)
+            val interimScore: Double
+                get() = -2.0 * segs - 0.8 * priorSum - 0.9 * unconfirmedRepeats - 0.6 * overlaps
+        }
+        fun pruneStates(states: List<PathState>, maxDigits: Int = 16, perDigits: Int = 8): List<PathState> {
+            if (states.size <= maxDigits) return states
+            val sorted = states.sortedByDescending { it.interimScore }
+            val counts = HashMap<String, Int>()
+            val seenText = HashSet<String>()
+            val kept = ArrayList<PathState>(maxDigits * perDigits)
+            for (st in sorted) {
+                val key = "${st.digits}\u0000${st.text}"
+                if (!seenText.add(key)) continue
+                val c = counts[st.digits] ?: 0
+                if (c >= perDigits) continue
+                if (c == 0 && counts.size >= maxDigits) continue
+                counts[st.digits] = c + 1
+                kept.add(st)
+            }
+            return kept
+        }
+        val dp = Array(n + 1) { ArrayList<PathState>() }
+        dp[0].add(PathState("", "", 0, 0.0, 0))
+        for (i in 0 until n) {
+            if (dp[i].size > 16) {
+                val top = pruneStates(dp[i])
+                dp[i].clear()
+                dp[i].addAll(top)
+            }
+            val states = dp[i]
+            if (states.isEmpty()) continue
+            val starts = if (i > 0) intArrayOf(i, i - 1) else intArrayOf(i)
+            for (s in starts) {
+                val isOverlap = s == i - 1
+                val maxEnd = minOf(n, s + 10)
+                for (end in (i + 1)..maxEnd) {
+                    val pieces = byShape[shape.substring(s, end)] ?: continue
+                    for (st in states) {
+                        for (piece in pieces) {
+                            if (isOverlap && (st.digits.isEmpty() || st.digits.last() != piece.digits.first())) continue
+                            dp[end].add(
+                                PathState(
+                                    st.digits + piece.digits,
+                                    st.text + piece.word,
+                                    st.segs + 1,
+                                    st.priorSum + piece.rankPrior,
+                                    st.overlaps + if (isOverlap) 1 else 0,
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        val finals = pruneStates(dp[n], maxDigits = 16, perDigits = 16)
+        if (finals.isEmpty()) return listOf(fallbackDigits to "")
+        val ranked = if (scorer != null) {
+            finals.sortedByDescending { st ->
+                scorer.utterance(st.text) - 0.25 * st.segs - 0.10 * st.priorSum -
+                    1.10 * st.unconfirmedRepeats - 0.70 * st.overlaps
+            }.distinctBy { it.digits }
+        } else {
+            finals.distinctBy { it.digits }
+        }
+        return ranked.take(limit.coerceAtLeast(1)).map { it.digits to it.text }
+    }
+
     /**
      * 词表里每个词的九键编码，按常用程度排列；同一数字串只留第一次。九键双拼按 [doublePinyin] 逐音节换码再换数字。
      * 单音节词往后挪（排名乘 [SINGLE_SYLLABLE_RANK_FACTOR]）：九键上同一个键连按划不出来，你好 64426 和 年 6426、
@@ -168,7 +284,8 @@ object T9Glide {
             val spelling = (if (doublePinyin == null) syllable else doublePinyin.code(syllable)) ?: return@mapNotNull null
             digits(spelling)?.let { Triple(syllable, spelling, it) }
         }
-        return codes.asSequence().filter { it != typed && GlideDecoder.collapseRepeats(it) == line }.distinct().flatMap { code ->
+        val topAlternatives = codes.take(3).toSet()
+        return codes.asSequence().filter { it != typed && (GlideDecoder.collapseRepeats(it) == line || it in topAlternatives) }.distinct().flatMap { code ->
             syllables.filter { (_, _, keys) -> code.startsWith(keys) && !typed.startsWith(keys) }
                 .sortedByDescending { it.third.length }
                 .map { (syllable, spelling, keys) -> LineReading(syllable, spelling, code, keys.length) }

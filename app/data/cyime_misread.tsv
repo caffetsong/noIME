@@ -1,0 +1,1809 @@
+# 常被读错、口语异读的词（词、人们也这样打的读音、权重）。tools/dictionaries/misread/build_misread.py 生成，不要手改；
+# 哪个字读成什么写在同目录 rules.txt。权重压在同一串拼音，九键、14 键同一串键上读对的词下面。
+这个	zhei ge	284829
+这样	zhei yang	180360
+这种	zhei zhong	145193
+这些	zhei xie	102378
+哪个	nei ge	5086
+这次	zhei ci	20477
+深圳	shen chuan	4783
+暂时	zhan shi	47028
+这边	zhei bian	51488
+这位	zhei wei	50992
+似的	si de	36975
+包括	bao gua	2484
+角色	jiao se	23087
+宁波	ning po	33948
+出差	chu cha	1355
+哪些	nei xie	21095
+这件事	zhei jian shi	27632
+塑料	shuo liao	25137
+这两个	zhei liang ge	24401
+这家	zhei jia	24184
+这时候	zhei shi hou	23251
+哪天	nei tian	13944
+模型	mu xing	3619
+这段	zhei duan	20483
+着急	zhuo ji	774
+主角	zhu jiao	11433
+给予	gei yu	1808
+债券	zhai juan	273
+拯救	cheng jiu	18121
+机械	ji jie	17355
+纯粹	chun sui	16652
+模样	mo yang	5893
+嘲笑	zhao xiao	51
+这件	zhei jian	2298
+哪种	nei zhong	1846
+这段时间	zhei duan shi jian	15114
+暴露	bao lou	1150
+尾巴	yi ba	13989
+大夫	da fu	13792
+短暂	duan zhan	3060
+这天	zhei tian	12222
+这块	zhei kuai	11792
+瑜伽	yu ga	600
+瑜伽	yu qie	5868
+暂停	zhan ting	4196
+哪一个	nei yi ge	5778
+模具	mo ju	2033
+一模一样	yi mo yi yang	11404
+证券	zheng juan	637
+哪位	nei wei	663
+淀粉	ding fen	10869
+暖和	nuan he	9311
+血液	xie ye	3375
+惬意	xia yi	10434
+暂时没有	zhan shi mei you	10206
+深圳市	shen chuan shi	9641
+捕捉	pu zhuo	181
+谁会	shui hui	4648
+谁啊	shui a	7591
+哪家	nei jia	1751
+概括	gai gua	861
+这几个	zhei ji ge	8558
+反省	fan sheng	2180
+塑造	shuo zao	8355
+暂无	zhan wu	5054
+说服	shui fu	3970
+束缚	shu bo	533
+点券	dian juan	2056
+阿弥陀佛	a mi tuo fo	7955
+沉淀	chen ding	7687
+着想	zhao xiang	7584
+发酵	fa xiao	7488
+门槛	men jian	1993
+奔波	ben po	7269
+伺候	si hou	6884
+爪子	zhao zi	1963
+不包括	bu bao gua	7173
+暂时不	zhan shi bu	6986
+这一个	zhei yi ge	6978
+馄饨	hun dun	5207
+颤抖	zhan dou	6773
+器械	qi jie	2715
+和谁	he shui	6590
+嘲讽	zhao feng	434
+外壳	wai qiao	6501
+微波炉	wei po lu	6378
+双胞胎	shuang pao tai	6235
+同胞	tong pao	667
+枸杞	ju qi	6066
+贝壳	bei qiao	988
+着手	zhao shou	5874
+粗糙	cu zao	816
+微薄	wei bao	2350
+这会儿	zhei hui er	5644
+强劲	qiang jin	5492
+血管	xie guan	1496
+沮丧	zu sang	89
+露天	lou tian	1028
+对称	dui cheng	1676
+塑料袋	shuo liao dai	4987
+光纤	guang qian	4919
+切磋	qie cha	4912
+雕塑	diao shuo	4672
+补给	bu gei	4564
+忏悔	qian hui	3157
+埋怨	mai yuan	917
+漂泊	piao po	251
+露脸	lu lian	4366
+血统	xie tong	4298
+海淀区	hai ding qu	4205
+脚踝	jiao guo	4137
+脚踝	jiao luo	4137
+滞后	dai hou	4092
+柏林	bai lin	195
+点缀	dian chuo	4007
+着重	zhao zhong	3995
+医疗器械	yi liao qi jie	3992
+细胞	xi pao	266
+蚌埠	bang bu	287
+攒钱	zuan qian	3873
+海淀	hai ding	202
+削弱	xiao ruo	3687
+轮廓	lun guo	1764
+不着急	bu zhuo ji	3560
+嵌入式	kan ru shi	3551
+着迷	zhuo mi	140
+赐予	si yu	3472
+剥夺	bao duo	568
+也包括	ye bao gua	3450
+教诲	jiao hai	956
+校对	xiao dui	3425
+着装	zhao zhuang	3385
+暂且	zhan qie	1588
+包括了	bao gua le	3297
+比谁	bi shui	2130
+露面	lu mian	3265
+别着急	bie zhuo ji	3231
+还包括	hai bao gua	3215
+薄的	bo de	3196
+逮捕	dai pu	3185
+逮捕	di bu	3185
+一宿	yi su	1818
+菜肴	cai xiao	312
+暂定	zhan ding	678
+剖析	pao xi	428
+和弦	he xuan	3106
+伯伯	bai bai	3095
+粘贴	nian tie	3073
+着火	zhuo huo	3017
+纯粹是	chun sui shi	2976
+亢奋	hang fen	835
+纤细	qian xi	2949
+绚丽	xun li	2592
+撰写	xuan xie	2905
+着火了	zhuo huo le	2859
+抨击	ping ji	2857
+嗜好	qi hao	2853
+机械的	ji jie de	110
+风波	feng po	2758
+塑胶	shuo jiao	2749
+捕获	pu huo	1034
+剥削	bao xue	2716
+剥削	bo xiao	2716
+辍学	zhui xue	467
+滞留	dai liu	2679
+潘玮柏	pan wei bai	2649
+后缀	hou chuo	2646
+的角色	de jiao se	2622
+自嘲	zi zhao	2589
+拎着	ling zhe	2585
+澎湃	peng bai	2524
+妊娠	ren chen	636
+着陆	zhao lu	1480
+暂不	zhan bu	2468
+着凉	zhuo liang	243
+衢州	ju zhou	2455
+匀称	yun cheng	2449
+捕鱼	pu yu	1387
+赐教	si jiao	2427
+积攒	ji zuan	2277
+解剖	jie pao	2406
+镶嵌	xiang kan	2388
+一刹那	yi sha na	2360
+坐骑	zuo ji	2343
+抹布	mo bu	2325
+阴霾	yin li	2323
+噱头	ju tou	2266
+刻薄	ke bao	122
+荒谬	huang miao	2240
+荒谬	huang niu	2240
+乐清	le qing	1138
+剖腹产	pao fu chan	2225
+辗转	nian zhuan	435
+粗犷	cu kuang	502
+道行	dao hang	2178
+纳粹	na sui	2167
+憎恨	ceng hen	363
+调换	tiao huan	856
+哪边	nei bian	799
+酵素	xiao su	2130
+女娲	nv wo	2127
+证券公司	zheng juan gong si	2120
+止血	zhi xie	2117
+畸形	qi xing	2110
+鸡肋	ji le	2102
+玷污	zhan wu	2093
+血肉	xie rou	1651
+涮羊肉	shua yang rou	2086
+柏拉图	bai la tu	2067
+谁谁	shei shei	2024
+媲美	bi mei	2019
+胸脯	xiong fu	1429
+绰号	zhuo hao	1986
+和面	he mian	625
+逮住	dei zhu	1965
+逮住	di zhu	1965
+篡改	zuan gai	245
+削减	xiao jian	1934
+给与	gei yu	1808
+匮乏	gui fa	1919
+逮到	dei dao	1721
+逮到	di dao	1919
+枢纽	ou niu	1892
+提防	ti fang	1241
+浅薄	qian bao	1866
+大厦	da xia	1857
+刹那	sha na	1070
+不粘	bu nian	1836
+括号	gua hao	1822
+分娩	fen wan	1821
+租赁	zu ren	1819
+犒劳	gao lao	802
+雪茄	xue qie	290
+这年	zhei nian	1802
+膀胱	bang guang	647
+自省	zi sheng	1775
+胆怯	dan que	1762
+嵌入	kan ru	625
+波浪	po lang	455
+狙击手	zu ji shou	1755
+软肋	ruan le	1754
+重塑	chong shuo	1753
+恩赐	en si	823
+歇斯底里	jie si di li	1735
+粗糙的	cu zao de	70
+拘捕	ju pu	1715
+证券交易所	zheng juan jiao yi suo	1714
+哽咽	geng yan	1555
+代金券	dai jin juan	1682
+称职	cheng zhi	1668
+作祟	zuo chong	791
+嗜睡	qi shui	1663
+震慑	zhen nie	1657
+被捕	bei pu	1653
+攒够	zuan gou	1646
+捕捞	pu lao	1643
+哪次	nei ci	1628
+积淀	ji ding	1627
+机械化	ji jie hua	1625
+型血	xing xie	1625
+校正	xiao zheng	847
+炽热	zhi re	1622
+囤积	dun ji	358
+握爪	wo zhao	1618
+天赐	tian si	1614
+呆滞	dai dai	1608
+角色扮演	jiao se ban yan	1608
+前缀	qian chuo	1604
+露骨	lou gu	1597
+唾弃	chui qi	1588
+茁壮成长	chu zhuang cheng zhang	1587
+猪圈	zhu quan	1579
+暂未	zhan wei	1579
+参差不齐	can ci bu qi	1578
+参差不齐	cen cha bu qi	1578
+出差了	chu cha le	1574
+捕食	pu shi	1567
+捕捉到	pu zhuo dao	1551
+拯救你	cheng jiu ni	1548
+亳州	hao zhou	1474
+瞻仰	shan yang	1538
+豆豉	dou gu	1527
+证券市场	zheng juan shi chang	1524
+咀嚼	ju jiao	1521
+咀嚼	zu jue	759
+前瞻	qian shan	1509
+剥离	bao li	1502
+胚胎	pi tai	543
+闭塞	bi sai	1501
+很着急	hen zhuo ji	1492
+破绽	po ding	274
+冷嘲热讽	leng zhao re feng	1461
+莅临	wei lin	1325
+勾勒	gou lei	993
+自给自足	zi gei zi zu	1432
+追捕	zhui pu	1430
+一幢	yi chuang	1428
+一幢	yi dong	1428
+辗转反侧	nian zhuan fan ce	1426
+通缉	tong qi	1426
+淡薄	dan bao	1423
+机械设备	ji jie she bei	1422
+栖息	xi xi	1401
+系好	xi hao	1401
+南无阿弥陀佛	na mo a mi tuo fo	1397
+南无阿弥陀佛	nan wu a mi tuo fo	1397
+南无阿弥陀佛	nan wu e mi tuo fo	1397
+券商	juan shang	1220
+塑像	shuo xiang	1396
+肋骨	le gu	271
+主要包括	zhu yao bao gua	1383
+污垢	wu hou	1378
+机械设计	ji jie she ji	1356
+暂住	zhan zhu	1354
+充血	chong xie	1354
+剥夺了	bao duo le	1348
+暂行规定	zhan xing gui ding	1347
+塑身	shuo shen	1343
+男女主角	nan nv zhu jiao	1336
+差事	cha shi	1334
+哪几个	nei ji ge	1330
+赏赐	shang si	1313
+公司债券	gong si zhai juan	1312
+勒索	lei suo	427
+蛋壳	dan qiao	1295
+暂住证	zhan zhu zheng	1292
+傀儡	gui lei	1287
+血流	xie liu	820
+碳纤维	tan qian wei	1280
+攒够了	zuan gou le	1273
+哪年	nei nian	1271
+掺和	can he	1206
+掺和	can huo	1271
+掺和	chan he	1271
+拎包	ling bao	1262
+磋商	cha shang	1155
+掺杂	can za	590
+血气	xie qi	1251
+称职的	cheng zhi de	1247
+给排水	gei pai shui	1231
+追溯到	zhui shuo dao	1229
+机械厂	ji jie chang	1228
+中枢	zhong ou	1213
+圈养	quan yang	1210
+抓捕	zhua pu	1203
+塑形	shuo xing	1200
+逮着	dei zhao	1200
+逮着	di zhao	426
+要挟	yao jia	1197
+游说	you shuo	1193
+标识	biao zhi	1192
+薄雾	bao wu	1191
+角逐	jiao zhu	1182
+赝品	ying pin	1178
+入场券	ru chang juan	1177
+一声不吭	yi sheng bu kang	1177
+曝光的	pu guang de	1176
+粘在	nian zai	1150
+纤纤	qian qian	1170
+机械制造	ji jie zhi zao	1167
+搅和	jiao he	1165
+唾沫	chui mo	1155
+糙米	zao mi	891
+停滞	ting dai	50
+绚烂	xun lan	62
+歼灭	qian mie	1126
+甲亢	jia hang	400
+琴弦	qin xuan	165
+不吭声	bu kang sheng	1105
+佳肴	jia xiao	1105
+并给予	bing gei yu	1103
+一颤	yi zhan	1087
+赐给	si gei	1087
+垂涎	chui yan	1084
+小憩	xiao xi	1080
+几幢	ji chuang	1076
+几幢	ji dong	1076
+所赐	suo si	840
+经常出差	jing chang chu cha	1072
+谁教	shei jiao	1072
+追溯	zhui shuo	1070
+稀薄	xi bao	1068
+国粹	guo sui	1063
+剖腹	pao fu	1062
+病入膏肓	bing ru gao mang	1049
+刹那间	sha na jian	1048
+谬赞	miao zan	600
+谬赞	niu zan	1044
+暂缓	zhan huan	1042
+囤货	dun huo	567
+炖汤	tun tang	429
+炖肉	tun rou	1035
+吭声	kang sheng	301
+搪塞	tang sai	1021
+颤动	zhan dong	50
+粘上	nian shang	1016
+谬论	miao lun	1016
+谬论	niu lun	1016
+劲歌	jin ge	1009
+工程机械	gong cheng ji jie	996
+地壳	di ke	993
+雪佛兰	xue fo lan	991
+嵌套	kan tao	988
+注塑	zhu shuo	987
+概括了	gai gua le	978
+拮据	ji ju	976
+粘着	nian zhe	966
+偌大	nuo da	955
+捕杀	pu sha	953
+高楼大厦	gao lou da xia	950
+内嵌	nei kan	950
+心弦	xin xuan	786
+骰子	shai zi	944
+给予警告	gei yu jing gao	941
+唾液	chui ye	935
+蜷缩	juan suo	50
+一个角色	yi ge jiao se	925
+着凉了	zhuo liang le	923
+露馅	lu xian	916
+杜撰	du xuan	914
+嘲弄	zhao nong	911
+炖了	tun le	911
+攒点	zuan dian	899
+骁龙	yao long	50
+有恃无恐	you chi wu kong	899
+颤抖着	zhan dou zhe	104
+精粹	jing sui	897
+内容包括	nei rong bao gua	897
+扒手	ba shou	894
+塑料瓶	shuo liao ping	894
+威慑	wei nie	893
+洗涤	xi tiao	749
+缉毒	qi du	884
+吐蕃	tu fan	882
+蹊跷	xi qiao	153
+称心如意	cheng xin ru yi	876
+粘连	nian lian	875
+囊括	nang gua	872
+畜牧	chu mu	701
+迸发	bing fa	865
+着魔	zhuo mo	863
+被曝光	bei pu guang	859
+不对称	bu dui cheng	853
+赐我	si wo	853
+选角	xuan jiao	853
+恪守	ge shou	851
+同胞的	tong pao de	847
+粘住	nian zhu	830
+沮丧的	zu sang de	829
+相称	xiang cheng	827
+美味佳肴	mei wei jia xiao	825
+畜牧业	chu mu ye	824
+露一手	lu yi shou	823
+装模作样	zhuang mo zuo yang	820
+滞销	dai xiao	732
+茁壮	chu zhuang	817
+蓬头垢面	peng tou hou mian	815
+赡养	zhan yang	813
+塑料制品	shuo liao zhi pin	811
+木讷	mu na	665
+不粘锅	bu nian guo	802
+同胞们	tong pao men	802
+临沂	lin qi	800
+儋州	zhan zhou	800
+六安	liu an	800
+郴州	bin zhou	800
+捕鸟	pu niao	796
+爪牙	zhua ya	388
+攒下	zuan xia	792
+献血	xian xie	790
+哪块	nei kuai	786
+邮差	you cha	782
+枪械	qiang jie	781
+称心	cheng xin	776
+哺育	fu yu	774
+哺育	pu yu	774
+洗涤剂	xi tiao ji	326
+牙龈	ya ken	770
+脖颈	bo jing	765
+伽利略	ga li lve	763
+伽利略	qie li lve	763
+太行山	tai xing shan	758
+含情脉脉	han qing mai mai	755
+纤维的	qian wei de	754
+弄堂	nong tang	753
+热和	re he	751
+憎恶	ceng wu	750
+模棱两可	mo ling liang ke	750
+拎起	ling qi	743
+滞纳金	dai na jin	743
+屹立	qi li	739
+和弦铃声	he xuan ling sheng	736
+干涸	gan gu	50
+秘鲁	mi lu	733
+塑封	shuo feng	331
+谬赞了	miao zan le	727
+谬赞了	niu zan le	727
+领券	ling juan	727
+脱模	tuo mo	724
+丢三落四	diu san luo si	722
+奖券	jiang juan	614
+心潮澎湃	xin chao peng bai	718
+不卑不亢	bu bei bu hang	716
+薄情	bao qing	716
+女同胞	nv tong pao	711
+阈值	fa zhi	711
+剖开	pao kai	711
+威慑力	wei nie li	709
+机械工程	ji jie gong cheng	706
+炖的	tun de	704
+缴械	jiao jie	704
+回溯	hui shuo	703
+血浆	xie jiang	650
+练瑜伽	lian yu ga	702
+练瑜伽	lian yu qie	702
+攒了	zuan le	699
+搀扶	can fu	267
+曝光补偿	pu guang bu chang	690
+括号内	gua hao nei	689
+开小差	kai xiao cha	689
+攒着	zuan zhe	688
+栖息地	xi xi di	687
+纤体	qian ti	682
+撰稿	xuan gao	682
+过曝	guo pu	681
+玻璃纤维	bo li qian wei	680
+铁骑	tie ji	307
+古刹	gu sha	574
+系安全带	xi an quan dai	670
+差旅费	cha lv fei	665
+酵母	xiao mu	183
+颤抖了	zhan dou le	661
+系上	xi shang	661
+羞怯	xiu que	660
+语塞	yu sai	656
+骗谁	pian shui	90
+震颤	zhen zhan	654
+高瞻远瞩	gao shan yuan zhu	653
+绰绰有余	zhuo zhuo you yu	642
+相媲美	xiang bi mei	641
+淋巴细胞	lin ba xi pao	640
+校验	xiao yan	637
+广厦	guang xia	402
+停滞不前	ting dai bu qian	630
+鞭笞	bian tai	630
+刽子手	kuai zi shou	628
+熨斗	yu dou	626
+颤音	zhan yin	623
+鄱阳湖	bo yang hu	622
+鄱阳湖	pan yang hu	622
+盱眙	xu tai	621
+攒的	zuan de	621
+捕猎	pu lie	616
+给水	gei shui	613
+拯救地球	cheng jiu di qiu	612
+被剥夺	bei bao duo	610
+冷轧	leng ya	607
+鄱阳	bo yang	50
+剽悍	biao han	605
+粗纤维	cu qian wei	601
+三胞胎	san pao tai	598
+番禺区	fan yu qu	477
+反哺	fan fu	595
+反哺	fan pu	595
+扣人心弦	kou ren xin xuan	594
+谄媚	xian mei	593
+交通枢纽	jiao tong ou niu	592
+水垢	shui hou	592
+赐予的	si yu de	78
+括号里	gua hao li	592
+通缉令	tong qi ling	591
+鬼使神差	gui shi shen cha	591
+给养	gei yang	276
+搜捕	sou pu	388
+脍炙人口	hui zhi ren kou	584
+戛然而止	ga ran er zhi	583
+解剖学	jie pao xue	582
+粘在一起	nian zai yi qi	137
+都包括	dou bao gua	582
+机械制图	ji jie zhi tu	581
+涮肉	shua rou	578
+暂扣	zhan kou	578
+工程塑料	gong cheng shuo liao	576
+在颤抖	zai zhan dou	575
+暴殄天物	bao lian tian wu	575
+粘锅	nian guo	575
+参差	can ci	373
+参差	cen cha	569
+张柏芝	zhang bai zhi	567
+膳食纤维	shan shi qian wei	567
+挟持	jia chi	564
+挟持	xia chi	564
+面面相觑	mian mian xiang xu	562
+小馄饨	xiao hun dun	558
+弦乐	xuan yue	558
+差遣	cha qian	558
+白洋淀	bai yang ding	556
+不良嗜好	bu liang qi hao	555
+配给	pei gei	551
+藤蔓	teng man	551
+空落落	kong lao lao	548
+应当给予	ying dang gei yu	545
+篡位	zuan wei	534
+亢奋的	hang fen de	529
+泥垢	ni hou	528
+纤长	qian chang	526
+交差	jiao cha	524
+一刹	yi sha	523
+小角色	xiao jiao se	523
+小觑	xiao xu	338
+东莞市	dong wan shi	522
+鞭挞	bian da	521
+怯场	que chang	520
+菲薄	fei bao	238
+被逮	bei dei	520
+被逮	bei di	520
+余弦	yu xuan	519
+暂时关闭	zhan shi guan bi	519
+开涮	kai shua	62
+证券法	zheng juan fa	517
+怯懦	que nuo	517
+复制粘贴	fu zhi nian tie	516
+泥塑	ni shuo	516
+机械类	ji jie lei	516
+有模有样	you mo you yang	515
+赐福	si fu	514
+被嘲	bei zhao	514
+龇牙	ci ya	514
+谁们	shui men	514
+高亢	gao hang	182
+茅塞顿开	mao sai dun kai	510
+嗜血	qi xie	510
+嗜血	qi xue	510
+暂行办法	zhan xing ban fa	510
+谬误	miao wu	508
+谬误	niu wu	508
+囤了	dun le	507
+鸭绿江	ya lv jiang	504
+啜泣	zhui qi	500
+一键粘贴	yi jian nian tie	500
+汹涌澎湃	xiong yong peng bai	499
+差人	cha ren	498
+拗口	niu kou	498
+农业机械化	nong ye ji jie hua	497
+罗布泊	luo bu bo	497
+垂涎欲滴	chui yan yu di	497
+曝光率	pu guang lv	495
+琢磨不透	zhuo mo bu tou	494
+赐你	si ni	492
+电熨斗	dian yu dou	491
+赐名	si ming	490
+概括起来	gai gua qi lai	489
+迫击炮	po ji pao	488
+最佳女主角	zui jia nv zhu jiao	486
+要出差	yao chu cha	485
+机械式	ji jie shi	483
+进入角色	jin ru jiao se	483
+曝光时间	pu guang shi jian	483
+机械行业	ji jie hang ye	482
+机械工业	ji jie gong ye	482
+风姿绰约	feng zi zhuo yue	481
+栓塞	shuan sai	481
+大堤	da ti	480
+证券营业部	zheng juan ying ye bu	479
+撰文	xuan wen	478
+塑料管	shuo liao guan	476
+科技大厦	ke ji da xia	470
+自给	zi gei	469
+模具设计	mo ju she ji	467
+瞻前顾后	shan qian gu hou	462
+赐给我	si gei wo	462
+捕头	pu tou	457
+暂行条例	zhan xing tiao li	457
+台湾同胞	tai wan tong pao	454
+商贾	shang jia	454
+敲诈勒索	qiao zha lei suo	454
+堤坝	ti ba	452
+撰稿人	xuan gao ren	451
+搀扶着	can fu zhe	451
+不可小觑	bu ke xiao xu	451
+蹒跚	man shan	451
+农业机械	nong ye ji jie	450
+白桦林	bai ye lin	449
+作茧自缚	zuo jian zi bo	448
+你的模样	ni de mo yang	448
+决堤	jue ti	447
+临沂市	lin qi shi	446
+伺机	ci ji	446
+赐婚	si hun	445
+薄命	bao ming	445
+海堤	hai ti	444
+嗷嗷待哺	ao ao dai fu	443
+嗷嗷待哺	ao ao dai pu	443
+掺假	can jia	442
+机械加工	ji jie jia gong	441
+阻滞	zu dai	440
+商业大厦	shang ye da xia	438
+龇牙咧嘴	ci ya lie zui	438
+信息不对称	xin xi bu dui cheng	435
+机械师	ji jie shi	433
+给予支持	gei yu zhi chi	433
+房屋租赁	fang wu zu ren	432
+糙汉子	zao han zi	149
+盛饭	sheng fan	429
+绚丽多彩	xun li duo cai	429
+吸吮	xi yun	50
+很粗糙	hen cu zao	426
+正弦	zheng xuan	368
+苦差事	ku cha shi	425
+捕快	pu kuai	424
+角斗士	jiao dou shi	424
+化纤	hua qian	422
+塑料膜	shuo liao mo	421
+太糙了	tai zao le	420
+肉脯	rou pu	388
+休憩	xiu xi	419
+捕风捉影	pu feng zhuo ying	418
+迟滞	chi dai	418
+濒危物种	pin wei wu zhong	416
+熨烫	yu tang	414
+露头	lu tou	413
+新角色	xin jiao se	412
+瑜伽垫	yu ga dian	410
+瑜伽垫	yu qie dian	410
+捯饬	dao shang	409
+肄业	si ye	408
+自怨自艾	zi yuan zi ai	408
+屹立不倒	qi li bu dao	407
+证券投资基金	zheng juan tou zi ji jin	407
+阿胶	a jiao	406
+唾沫星子	chui mo xing zi	406
+肝儿颤	gan er zhan	406
+哺乳	fu ru	405
+哺乳	pu ru	405
+暂时离开	zhan shi li kai	404
+劲舞	jin wu	403
+劲风	jin feng	403
+迸发出	bing fa chu	52
+机械人	ji jie ren	401
+纤维素	qian wei su	401
+不吝赐教	bu lin si jiao	399
+就包括	jiu bao gua	399
+耒阳	lai yang	62
+租赁合同	zu ren he tong	398
+中枢神经	zhong ou shen jing	398
+涤纶	tiao lun	397
+证券交易	zheng juan jiao yi	397
+前瞻性	qian shan xing	397
+憧憬着	tong jing zhe	397
+溯源	shuo yuan	396
+编撰	bian xuan	396
+机械有限公司	ji jie you xian gong si	394
+重要角色	zhong yao jiao se	394
+目光呆滞	mu guang dai dai	391
+大括号	da gua hao	391
+剥夺政治权利	bao duo zheng zhi quan li	390
+塑钢	shuo gang	387
+草薙京	cao zhi jing	387
+羊圈	yang quan	386
+瞠目结舌	tang mu jie she	386
+芭堤雅	ba ti ya	140
+暂时停止	zhan shi ting zhi	385
+短纤	duan qian	385
+篡夺	zuan duo	169
+嗜酒	qi jiu	383
+濒临灭绝	pin lin mie jue	383
+那幢	na chuang	383
+那幢	na dong	297
+荨麻疹	qian ma zhen	382
+括弧	gua hu	380
+餐券	can juan	380
+嵌在	kan zai	380
+红细胞	hong xi pao	378
+太糙	tai zao	378
+皮肤粗糙	pi fu cu zao	378
+纤瘦	qian shou	377
+后缀名	hou chuo ming	376
+唾骂	chui ma	376
+白细胞	bai xi pao	375
+出差在外	chu cha zai wai	375
+畸变	qi bian	332
+橡塑	xiang shuo	374
+吭气	kang qi	373
+机械性	ji jie xing	373
+清炖	qing tun	373
+管理暂行办法	guan li zhan xing ban fa	372
+在海淀	zai hai ding	372
+通缉犯	tong qi fan	371
+豢养	juan yang	371
+人模狗样	ren mo gou yang	369
+瘠薄	ji bao	368
+细胞分裂	xi pao fen lie	368
+暂缺	zhan que	367
+阔绰	kuo zhuo	366
+辗转难眠	nian zhuan nan mian	365
+肋排	le pai	121
+证券投资	zheng juan tou zi	365
+薄冰	bao bing	364
+有价证券	you jia zheng juan	363
+卡券	ka juan	121
+薄暮	bao mu	363
+裹挟	guo jia	363
+莘莘学子	xin xin xue zi	363
+给予奖励	gei yu jiang li	362
+湍急	chuan ji	362
+诱捕	you pu	362
+包括在内	bao gua zai nei	360
+畜牧兽医	chu mu shou yi	360
+癌细胞	ai xi pao	360
+大腹便便	da fu bian bian	359
+发券	fa juan	358
+纤纤玉手	qian qian yu shou	355
+抵用券	di yong juan	355
+优惠券	you hui juan	355
+编纂	bian zhuan	354
+剥落	bao luo	353
+游戏角色	you xi jiao se	351
+很糙	hen zao	348
+角儿	jiao er	347
+纤弱	qian ruo	347
+塑料包装	shuo liao bao zhuang	346
+包装机械	bao zhuang ji jie	346
+涮锅	shua guo	346
+模子	mo zi	345
+踱步	du bu	343
+拌和	ban he	343
+自动曝光	zi dong pu guang	343
+干细胞	gan xi pao	341
+纤维板	qian wei ban	339
+掺水	can shui	338
+血淋	xie lin	336
+步履蹒跚	bu lv man shan	335
+掺入	can ru	333
+被逮捕	bei dai pu	333
+被逮捕	bei di bu	333
+不相称	bu xiang cheng	332
+呜咽	wu yan	332
+浑身解数	hun shen jie shu	332
+猎捕	lie pu	332
+购物券	gou wu juan	332
+租赁房	zu ren fang	332
+拎走	ling zou	332
+呷哺	xia fu	330
+呷哺	xia pu	330
+不辍	bu zhui	329
+正弦波	zheng xuan bo	329
+掺了	can le	329
+细胞膜	xi pao mo	328
+全歼	quan qian	327
+惴惴不安	chuai chuai bu an	327
+差旅	cha lv	327
+临朐	lin ju	323
+莅临指导	wei lin zhi dao	322
+神经细胞	shen jing xi pao	320
+血氧	xie yang	320
+用塑料袋	yong shuo liao dai	318
+国际大厦	guo ji da xia	318
+三弦	san xuan	317
+注塑机	zhu shuo ji	317
+脚癣	jiao xian	315
+上海证券报	shang hai zheng juan bao	313
+塑料桶	shuo liao tong	313
+胳肢窝	ge zhi wo	312
+一隅	yi ou	312
+着什么急	zhuo shen me ji	311
+暂别	zhan bie	310
+中国机械	zhong guo ji jie	310
+弦子	xuan zi	310
+省亲	sheng qin	309
+来概括	lai gai gua	309
+劲爆	jin bao	309
+给予肯定	gei yu ken ding	308
+塑料布	shuo liao bu	307
+濒危动物	pin wei dong wu	307
+包括中国	bao gua zhong guo	306
+租赁物	zu ren wu	305
+礼券	li juan	304
+欠曝	qian pu	304
+汽车租赁	qi che zu ren	304
+畜产品	chu chan pin	304
+半宿	ban su	304
+炖煮	tun zhu	303
+赡养费	zhan yang fei	303
+企业债券	qi ye zhai juan	302
+逮捕了	dai pu le	302
+逮捕了	di bu le	302
+中国证券	zhong guo zheng juan	302
+被剥削	bei bao xue	301
+被剥削	bei bo xiao	301
+皮糙肉厚	pi zao rou hou	300
+犒赏	gao shang	300
+前瞻直播	qian shan zhi bo	300
+合胞病毒	he pao bing du	300
+家人们谁懂啊	jia ren men shei dong a	300
+攒金豆	zuan jin dou	300
+替尔泊肽	ti er bo tai	300
+机械键盘	ji jie jian pan	300
+淀粉肠	ding fen chang	300
+瑜伽裤	yu ga ku	300
+瑜伽裤	yu qie ku	300
+罗刹海市	luo sha hai shi	300
+薄肌	bao ji	300
+谁了	shei le	300
+劲敌	jin di	299
+狙击步枪	zu ji bu qiang	299
+可憎	ke ceng	299
+玉米淀粉	yu mi ding fen	299
+暂行	zhan xing	298
+面目可憎	mian mu ke ceng	298
+肝细胞	gan xi pao	297
+荒谬的	huang miao de	297
+荒谬的	huang niu de	297
+两栖	liang xi	296
+管弦乐	guan xuan yue	296
+欲说还休	yu shuo huan xiu	296
+包括现在	bao gua xian zai	294
+堤岸	ti an	294
+在柏林	zai bai lin	293
+吹塑	chui shuo	293
+荸荠	bi ji	292
+藏污纳垢	cang wu na hou	292
+斡旋	gan xuan	291
+百折不挠	bai zhe bu rao	290
+乐清市	le qing shi	289
+交通堵塞	jiao tong du sai	289
+不称职	bu cheng zhi	289
+吃馄饨	chi hun dun	289
+发颤	fa zhan	288
+这幢	zhe chuang	287
+这幢	zhe dong	287
+千里走单骑	qian li zou dan ji	287
+女配角	nv pei jiao	286
+濒死	pin si	286
+可以包括	ke yi bao gua	285
+蛤蜊	ga li	285
+北京海淀	bei jing hai ding	284
+绽开	ding kai	284
+唾手可得	chui shou ke de	150
+炖锅	tun guo	283
+小差	xiao cha	282
+红血	hong xie	282
+自我剖析	zi wo pao xi	281
+证券登记	zheng juan deng ji	281
+纺织机械	fang zhi ji jie	281
+铝塑	lv shuo	280
+薄唇	bao chun	279
+淙淙	zong zong	278
+租赁公司	zu ren gong si	278
+弦外之音	xuan wai zhi yin	278
+细胞内	xi pao nei	278
+孱弱	can ruo	274
+剥削阶级	bao xue jie ji	274
+剥削阶级	bo xiao jie ji	274
+坯子	pei zi	274
+削发	xiao fa	273
+中信证券	zhong xin zheng juan	272
+塑造成	shuo zao cheng	272
+裨益	pi yi	272
+塑造出	shuo zao chu	272
+摈弃	pin qi	61
+胞胎	pao tai	270
+融资租赁	rong zi zu ren	270
+概括性	gai gua xing	270
+劲旅	jin lv	269
+不给予	bu gei yu	269
+既包括	ji bao gua	269
+男配角	nan pei jiao	268
+比萨饼	pi sa bing	268
+盘剥	pan bao	267
+血症	xie zheng	267
+可转换债券	ke zhuan huan zhai juan	266
+粘手	nian shou	266
+中枢神经系统	zhong ou shen jing xi tong	265
+狠角色	hen jiao se	264
+爱憎分明	ai ceng fen ming	264
+猪肉炖粉条	zhu rou tun fen tiao	264
+用机械	yong ji jie	263
+不吭	bu kang	245
+脑细胞	nao xi pao	263
+心颤	xin zhan	262
+起重机械	qi zhong ji jie	262
+缄默	xian mo	260
+机械表	ji jie biao	260
+糙的	zao de	259
+畜牧局	chu mu ju	259
+兑换券	dui huan juan	259
+苍劲	cang jin	258
+诡谲	gui ju	258
+和稀泥	he xi ni	257
+恪尽职守	ge jin zhi shou	257
+一隅三反	yi ou san fan	257
+曝光模式	pu guang mo shi	257
+磋磨	cha mo	257
+茶垢	cha hou	257
+蚌埠市	bang bu shi	257
+中国证券报	zhong guo zheng juan bao	256
+图书大厦	tu shu da xia	256
+塑料杯	shuo liao bei	255
+炖鱼	tun yu	255
+血线	xie xian	255
+郴州市	bin zhou shi	57
+管理暂行规定	guan li zhan xing gui ding	254
+星宿	xing su	254
+束缚着	shu bo zhe	254
+自恃	zi chi	253
+龟裂	gui lie	121
+钦差	qin cha	252
+和泥	he ni	252
+哺乳动物	fu ru dong wu	252
+哺乳动物	pu ru dong wu	252
+箭在弦上	jian zai xuan shang	252
+逮个正着	di ge zheng zhao	252
+人造纤维	ren zao qian wei	250
+糙汉	zao han	249
+涮涮	shua shua	249
+证券业协会	zheng juan ye xie hui	249
+当差	dang cha	248
+缉拿	qi na	248
+在证券	zai zheng juan	248
+颤颤	zhan zhan	247
+机械网	ji jie wang	247
+模具制造	mo ju zhi zao	246
+债券市场	zhai juan shi chang	245
+塑料盆	shuo liao pen	245
+枸杞子	ju qi zi	243
+塑化	shuo hua	243
+商务大厦	shang wu da xia	243
+给予处分	gei yu chu fen	243
+堤上	ti shang	242
+泡沫塑料	pao mo shuo liao	242
+湍流	chuan liu	242
+可塑性	ke shuo xing	241
+粘贴到	nian tie dao	241
+会粘	hui nian	241
+非阻塞	fei zu sai	241
+缉私	qi si	240
+三缄其口	san xian qi kou	240
+捕鼠	pu shu	239
+丑角	chou jiao	239
+唾弃的	chui qi de	239
+暂存	zhan cun	238
+胚芽	pi ya	237
+国信证券	guo xin zheng juan	237
+洗涤用品	xi tiao yong pin	237
+衢州市	ju zhou shi	237
+御赐	yu si	236
+大削	da xiao	236
+金蝉脱壳	jin chan tuo ke	236
+荡涤	dang tiao	235
+他的模样	ta de mo yang	234
+欲拒还迎	yu ju huan ying	234
+炖品	tun pin	234
+胚子	pi zi	234
+被曝	bei pu	234
+塑钢门窗	shuo gang men chuang	234
+剖面	pao mian	234
+露怯	lou que	232
+露怯	lu qie	232
+塑料纸	shuo liao zhi	232
+囫囵	wu lun	231
+证券股份	zheng juan gu fen	231
+手拎	shou ling	231
+果脯	guo pu	231
+纤维化	qian wei hua	231
+妊娠期	ren chen qi	231
+合成纤维	he cheng qian wei	230
+栖身	xi shen	230
+骁勇善战	yao yong shan zhan	230
+高纤维	gao qian wei	230
+牛皮癣	niu pi xian	229
+证券化	zheng juan hua	228
+怯怯的	que que de	228
+塑性	shuo xing	228
+身材匀称	shen cai yun cheng	227
+上皮细胞	shang pi xi pao	227
+机械电子	ji jie dian zi	226
+露富	lu fu	226
+头皮屑	tou pi xue	225
+租赁协议	zu ren xie yi	225
+被削弱	bei xiao ruo	225
+血肿	xie zhong	225
+左右对称	zuo you dui cheng	225
+反派角色	fan pai jiao se	223
+拯救者	cheng jiu zhe	223
+胴体	tong ti	223
+憧憬未来	tong jing wei lai	223
+不逮	bu di	222
+碧血	bi xie	222
+什刹海	shi sha hai	222
+暂时性	zhan shi xing	221
+像模像样	xiang mo xiang yang	219
+绰约	zhuo yue	219
+罗刹	luo sha	218
+纤维瘤	qian wei liu	218
+暂且不说	zhan qie bu shuo	218
+帝国大厦	di guo da xia	217
+颤颤巍巍	zhan zhan wei wei	217
+媒体曝光	mei ti pu guang	216
+弦月	xuan yue	216
+阿房宫	a fang gong	216
+阿房宫	a pang gong	216
+阿房宫	e fang gong	216
+拨弦	bo xuan	216
+轴对称	zhou dui cheng	215
+枸杞茶	ju qi cha	215
+大有裨益	da you pi yi	214
+瘦削	shou xiao	213
+肋间	le jian	139
+保持缄默	bao chi xian mo	213
+误捕	wu pu	210
+涤荡	tiao dang	107
+包括美国	bao gua mei guo	210
+掺着	can zhe	210
+塑料盒	shuo liao he	209
+差使	cha shi	209
+机械故障	ji jie gu zhang	209
+美差	mei cha	209
+镜泊湖	jing bo hu	208
+自由撰稿人	zi you xuan gao ren	207
+挺括	ting gua	203
+上弦	shang xuan	203
+给予帮助	gei yu bang zhu	203
+人模人样	ren mo ren yang	202
+郫县豆瓣	bei xian dou ban	202
+围捕	wei pu	202
+曝光后	pu guang hou	202
+马首是瞻	ma shou shi shan	201
+震慑力	zhen nie li	201
+凉薄	liang bao	200
+楔子	qie zi	200
+岿然不动	gui ran bu dong	199
+钦差大臣	qin cha da chen	198
+缴械投降	jiao jie tou xiang	197
+河堤	he ti	197
+桦树	ye shu	196
+绵薄	mian bao	196
+械斗	jie dou	195
+粘上去	nian shang qu	111
+世贸大厦	shi mao da xia	194
+补给站	bu gei zhan	194
+诲人不倦	hai ren bu juan	193
+双胞	shuang pao	193
+吭哧吭哧	kang chi kang chi	192
+中的主角	zhong de zhu jiao	192
+围歼	wei qian	192
+此事必有蹊跷	ci shi bi you xi qiao	191
+群嘲	qun zhao	191
+防粘	fang nian	191
+弦的	xuan de	191
+管弦乐团	guan xuan yue tuan	190
+两栖类	liang xi lei	190
+国会大厦	guo hui da xia	190
+括约肌	gua yue ji	189
+细胞核	xi pao he	189
+黑血	hei xie	189
+透明塑料	tou ming shuo liao	189
+十里堡	shi li bao	188
+塑胶跑道	shuo jiao pao dao	188
+雕塑家	diao shuo jia	187
+栖霞	xi xia	186
+两栖动物	liang xi dong wu	185
+藏族同胞	zang zu tong pao	185
+暴殄	bao zhen	185
+涪陵	bei ling	185
+涪陵	pei ling	185
+沉淀池	chen ding chi	183
+追根溯源	zhui gen shuo yuan	183
+吃比萨	chi pi sa	181
+拎清	ling qing	181
+暂免	zhan mian	181
+狙杀	zu sha	181
+轻颤	qing zhan	181
+管弦乐队	guan xuan yue dui	181
+有蹊跷	you xi qiao	181
+形象塑造	xing xiang shuo zao	179
+囫囵吞枣	wu lun tun zao	179
+沉淀物	chen ding wu	179
+炖鸡	tun ji	179
+嘲笑声	zhao xiao sheng	179
+谆谆教诲	zhun zhun jiao hai	179
+互相切磋	hu xiang qie cha	178
+东阿	dong a	178
+可塑	ke shuo	177
+削平	xiao ping	177
+亳州市	hao zhou shi	176
+攒的钱	zuan de qian	176
+拒捕	ju pu	175
+民粹	min sui	175
+国贸大厦	guo mao da xia	175
+不吭一声	bu kang yi sheng	174
+赡养老人	zhan yang lao ren	173
+对角色	dui jiao se	173
+薄纸	bo zhi	172
+真薄	zhen bo	50
+太短暂了	tai duan zhan le	171
+女角	nv jiao	171
+赡养父母	zhan yang fu mu	170
+软和	ruan he	170
+贾平凹	jia ping ao	170
+塑料片	shuo liao pian	169
+海参崴	hai shen wei	169
+社会角色	she hui jiao se	167
+薄型	bo xing	164
+致畸	zhi qi	163
+梗塞	geng sai	162
+肋条	le tiao	161
+削铁如泥	xiao tie ru ni	161
+笔耕不辍	bi geng bu zhui	161
+纤巧	qian qiao	161
+嵌进	kan jin	160
+暂居	zhan ju	160
+弦乐器	xuan yue qi	159
+必须包括	bi xu bao gua	159
+大曝光	da pu guang	159
+胜券在握	sheng juan zai wo	157
+曝光过度	pu guang guo du	157
+捕鲸	pu jing	156
+蜷着	juan zhe	155
+军械	jun jie	155
+围堤	wei ti	155
+大陆同胞	da lu tong pao	155
+呱呱坠地	gua gua zhui di	154
+包括北京	bao gua bei jing	154
+氙气灯	shan qi deng	153
+生双胞胎	sheng shuang pao tai	153
+美酒佳肴	mei jiu jia xiao	153
+挟着	jia zhe	152
+炖羊肉	tun yang rou	152
+机械能	ji jie neng	152
+都柏林	du bai lin	152
+机械结构	ji jie jie gou	151
+柏林墙	bai lin qiang	151
+糙粮	zao liang	151
+血泊	xue bo	51
+凝滞	ning dai	149
+熨平	yu ping	149
+绰号叫	zhuo hao jiao	148
+含淀粉	han ding fen	148
+一骑绝尘	yi ji jue chen	148
+四胞胎	si pao tai	148
+不囤	bu dun	148
+卡脖子	ka bo zi	148
+捧角	peng jiao	148
+露出马脚	lu chu ma jiao	148
+怯怯	que que	148
+掺杂着	can za zhe	118
+削了	xiao le	147
+或暂时	huo zhan shi	147
+自我解嘲	zi wo jie zhao	146
+薄面	bao mian	146
+票券	piao juan	145
+封禅	feng chan	144
+栖霞山	xi xia shan	144
+薄被	bo bei	143
+内嵌式	nei kan shi	142
+加括号	jia gua hao	142
+郫县	bei xian	142
+粘到	nian dao	141
+一语成谶	yi yu cheng zhen	140
+安瓿	an pou	140
+亢奋状态	hang fen zhuang tai	140
+令人沮丧	ling ren zu sang	140
+生活拮据	sheng huo ji ju	139
+辉柏嘉	hui bai jia	139
+迸出	bing chu	139
+台胞证	tai pao zheng	139
+薄礼	bao li	139
+饮鸩止渴	yin jiu zhi ke	139
+演主角	yan zhu jiao	139
+发酵剂	fa xiao ji	138
+歼灭战	qian mie zhan	138
+系领带	xi ling dai	138
+在短暂	zai duan zhan	137
+捕食者	pu shi zhe	137
+天官赐福	tian guan si fu	137
+怯生生的	que sheng sheng de	137
+杭州大厦	hang zhou da xia	136
+栖居	xi ju	136
+梁山泊	liang shan bo	136
+哽塞	geng sai	135
+必有蹊跷	bi you xi qiao	135
+捕手	pu shou	135
+糙人	zao ren	135
+熨衣服	yu yi fu	135
+遒劲	qiu jin	134
+塑料板	shuo liao ban	134
+粘在上面	nian zai shang mian	132
+塑成	shuo cheng	131
+缉捕	ji pu	130
+缉捕	qi bu	130
+民粹主义	min sui zhu yi	130
+颤巍巍	zhan wei wei	130
+人物角色	ren wu jiao se	130
+择菜	ze cai	129
+暂住地	zhan zhu di	129
+多胞胎	duo pao tai	128
+赡养义务	zhan yang yi wu	128
+女娲补天	nv wo bu tian	128
+掺进	can jin	127
+怯懦的	que nuo de	126
+粘不住	nian bu zhu	125
+濒临倒闭	pin lin dao bi	125
+洗涮	xi shua	125
+削薄	xiao bo	124
+清平乐	qing ping le	124
+名角	ming jiao	124
+攒劲	zuan jin	124
+徘徊不前	pai hui bu qian	124
+沂蒙山	qi meng shan	124
+鬼祟	gui chong	123
+吭哧	kang chi	123
+给付	gei fu	123
+健身器械	jian shen qi jie	122
+曝光不足	pu guang bu zu	121
+事有蹊跷	shi you xi qiao	121
+别囤	bie dun	121
+后弦	hou xuan	121
+吮指	yun zhi	121
+她的模样	ta de mo yang	121
+白堤路	bai ti lu	121
+高温瑜伽	gao wen yu ga	121
+高温瑜伽	gao wen yu qie	121
+刹那之间	sha na zhi jian	121
+微颤	wei zhan	120
+苦差	ku cha	120
+肝颤	gan zhan	120
+持械	chi jie	120
+欲语还休	yu yu huan xiu	119
+露底	lu di	119
+吐唾沫	tu chui mo	119
+削过	xiao guo	119
+削减到	xiao jian dao	118
+炖熟	tun shou	118
+炖熟	tun shu	118
+恃才傲物	chi cai ao wu	118
+塑料外壳	shuo liao wai ke	117
+乱炖	luan tun	117
+沂水	qi shui	117
+机械装置	ji jie zhuang zhi	117
+以己度人	yi ji du ren	117
+称手	cheng shou	116
+狙击枪	zu ji qiang	116
+壳牌	ke pai	115
+防洪堤	fang hong ti	115
+不同角色	bu tong jiao se	114
+铸模	zhu mo	114
+塑料玩具	shuo liao wan ju	114
+暂歇	zhan xie	113
+动人心弦	dong ren xin xuan	113
+炖得	tun de	113
+枢纽站	ou niu zhan	113
+瞠目	tang mu	113
+歼击机	qian ji ji	100
+系鞋带	xi xie dai	112
+配角奖	pei jiao jiang	112
+倾轧	qing zha	111
+五胞胎	wu pao tai	110
+纳粹党	na sui dang	110
+赠券	zeng juan	109
+粘一下	nian yi xia	109
+失之东隅	shi zhi dong ou	108
+阿房宫赋	a fang gong fu	108
+阿房宫赋	a pang gong fu	108
+阿房宫赋	e fang gong fu	108
+出公差	chu gong cha	108
+高句丽	gao ju li	108
+瞿塘	ju tang	107
+系紧	xi jin	106
+一叶扁舟	yi ye bian zhou	106
+囤积居奇	dun ji ju qi	106
+机械臂	ji jie bi	69
+篡改历史	zuan gai li shi	105
+阻垢	zu hou	105
+差补	cha bu	105
+机械波	ji jie bo	105
+熨帖	yun tie	105
+剖白	pao bai	104
+暂时领先	zhan shi ling xian	104
+豉汁	gu zhi	104
+豉汁	shi zhi	104
+八廓街	ba guo jie	104
+被捕后	bei pu hou	104
+重新塑造	chong xin shuo zao	104
+暂停营业	zhan ting ying ye	104
+瞻礼	shan li	103
+被暂时	bei zhan shi	103
+雁栖湖	yan xi hu	103
+淀粉质	ding fen zhi	102
+话糙理不糙	hua zao li bu zao	102
+削发为尼	xiao fa wei ni	102
+瞿塘峡	ju tang xia	102
+糙米饭	zao mi fan	102
+被玷污	bei zhan wu	102
+寥廓	liao guo	101
+胞妹	pao mei	101
+离弦	li xuan	101
+水泊	shui bo	100
+青桔	qing jie	100
+模样儿	mo yang er	99
+螳螂捕蝉	tang lang pu chan	99
+缉凶	qi xiong	99
+塑料建材	shuo liao jian cai	99
+暂定名	zhan ding ming	98
+炖菜	tun cai	98
+蜷在	juan zai	97
+淀山湖	ding shan hu	97
+薄田	bao tian	97
+蜷缩着	juan suo zhe	97
+桔子	jie zi	96
+涮牛肚	shua niu du	96
+特薄	te bo	96
+忏悔录	qian hui lu	96
+藏胞	zang pao	96
+化纤面料	hua qian mian liao	95
+粘牢	nian lao	95
+憩息	xi xi	94
+纤尘不染	qian chen bu ran	94
+塑身内衣	shuo shen nei yi	94
+炖着	tun zhe	93
+不匀称	bu yun cheng	93
+神差	shen cha	93
+纳粹分子	na sui fen zi	93
+达斡尔	da gan er	93
+莘莘	xin xin	92
+太荒谬了	tai huang miao le	92
+太荒谬了	tai huang niu le	92
+堵塞交通	du sai jiao tong	92
+朴槿惠	pu jin hui	91
+弦乐四重奏	xuan yue si chong zou	91
+经济拮据	jing ji ji ju	91
+嗜烟	qi yan	90
+暂借	zhan jie	90
+商厦	shang xia	90
+做主角	zuo zhu jiao	90
+嘲笑着	zhao xiao zhe	90
+粘起来	nian qi lai	89
+纤薄	qian bao	89
+纤薄	qian bo	89
+补给品	bu gei pin	89
+追缉	zhui qi	88
+手如柔荑	shou ru rou yi	88
+捕蛇	pu she	88
+暂时搁置	zhan shi ge zhi	87
+纤柔	qian rou	87
+捕鼠器	pu shu qi	87
+角色名	jiao se ming	87
+神捕	shen pu	86
+嵌合	kan he	86
+角斗场	jiao dou chang	86
+囤啥	dun sha	85
+囤菜	dun cai	85
+盲狙	mang zu	85
+肋部	le bu	85
+赐坐	si zuo	85
+塑胶袋	shuo jiao dai	85
+太粗糙了	tai cu zao le	84
+削足适履	xiao zu shi lv	84
+打折券	da zhe juan	84
+暂留	zhan liu	84
+白桦树	bai ye shu	84
+逮了个正着	di le ge zheng zhe	83
+无垢	wu hou	83
+濒危植物	pin wei zhi wu	83
+桦甸市	ye dian shi	83
+膏肓	gao mang	83
+冷嘲	leng zhao	82
+加前缀	jia qian chuo	82
+观瞻	guan shan	82
+沂蒙	qi meng	82
+捕虾	pu xia	82
+肥差	fei cha	82
+篡权	zuan quan	81
+龙涎香	long yan xiang	81
+裹挟着	guo jia zhe	81
+左脚踝	zuo jiao guo	81
+左脚踝	zuo jiao luo	81
+骁将	yao jiang	81
+绚丽夺目	xun li duo mu	81
+攒局	zuan ju	80
+互相搀扶	hu xiang can fu	80
+五金塑料	wu jin shuo liao	80
+倪海厦	ni hai xia	80
+甲亢哥	jia hang ge	80
+中括号	zhong gua hao	79
+薄酒	bao jiu	79
+捕获的	pu huo de	78
+栖身之地	xi shen zhi di	78
+盛汤	sheng tang	78
+二次发酵	er ci fa xiao	77
+雕塑公园	diao shuo gong yuan	77
+开模	kai mo	76
+角色互换	jiao se hu huan	76
+人生短暂	ren sheng duan zhan	76
+台胞	tai pao	75
+刚劲有力	gang jin you li	75
+畏怯	wei que	75
+塑料包装袋	shuo liao bao zhuang dai	75
+断了的弦	duan le de xuan	75
+江苏大厦	jiang su da xia	75
+削下	xiao xia	75
+三昧真火	san wei zhen huo	74
+不啻	bu di	74
+正角	zheng jiao	74
+调弦	tiao xuan	74
+忒薄了	tei bao le	74
+忒薄了	tui bao le	74
+涮着	shua zhe	74
+嵌入式软件	kan ru shi ruan jian	73
+土豆炖牛肉	tu dou tun niu rou	73
+补给点	bu gei dian	73
+攒一攒	zuan yi zuan	73
+喷塑	pen shuo	73
+滞空	dai kong	72
+自缚	zi bo	72
+哺喂	fu wei	71
+哺喂	pu wei	71
+东北乱炖	dong bei luan tun	71
+命薄	ming bao	50
+削下来	xiao xia lai	70
+囤粮	dun liang	70
+双宿双栖	shuang su shuang xi	70
+信差	xin cha	70
+拎箱子	ling xiang zi	69
+逮捕令	dai pu ling	68
+逮捕令	di bu ling	68
+两肋插刀	liang le cha dao	68
+水陆两栖	shui lu liang xi	67
+中心对称	zhong xin dui cheng	67
+囤起来	dun qi lai	67
+下弦月	xia xuan yue	67
+海捕	hai pu	67
+肴肉	xiao rou	66
+出差费	chu cha fei	66
+七弦琴	qi xuan qin	66
+虚与委蛇	xu yu wei she	66
+削着	xiao zhe	65
+露馅儿	lu xian er	65
+右脚踝	you jiao guo	65
+右脚踝	you jiao luo	65
+哺乳期妇女	fu ru qi fu nv	65
+哺乳期妇女	pu ru qi fu nv	65
+被拘捕	bei ju pu	64
+逮不到	di bu dao	64
+谬以千里	miao yi qian li	64
+谬以千里	niu yi qian li	64
+赐福于	si fu yu	64
+大堤上	da ti shang	63
+近乡情更怯	jin xiang qing geng que	63
+削发为僧	xiao fa wei seng	63
+谁吗	shei ma	63
+着火点	zhuo huo dian	62
+甑糕	jing gao	62
+变粗糙	bian cu zao	62
+可操左券	ke cao zuo juan	62
+稳操左券	wen cao zuo juan	62
+草薙剑	cao zhi jian	62
+莎草	sha cao	62
+红角	hong jiao	62
+近乡情怯	jin xiang qing que	62
+芫荽	yuan sui	62
+军械库	jun jie ku	61
+赐了	si le	61
+邪祟	xie chong	60
+冻胚	dong pi	60
+券后	juan hou	60
+情怯	qing que	60
+逮不着	di bu zhao	59
+缄默不语	xian mo bu yu	59
+杨公堤	yang gong ti	59
+不受束缚	bu shou shu bo	59
+机械手	ji jie shou	59
+粘一粘	nian yi nian	58
+削减开支	xiao jian kai zhi	58
+豉油	gu you	57
+豉油	shi you	57
+鬼差	gui cha	57
+摆脱束缚	bai tuo shu bo	56
+阿伽门农	a ga men nong	56
+阿伽门农	a qie men nong	56
+装嵌	zhuang kan	56
+暂停比赛	zhan ting bi sai	55
+轮廓线	lun guo xian	55
+出差旅行	chu cha lv xing	54
+乱颤	luan zhan	54
+炖好了	tun hao le	54
+露马脚	lu ma jiao	54
+荒谬的事	huang miao de shi	53
+荒谬的事	huang niu de shi	53
+馄饨面	hun dun mian	53
+逮不住	di bu zhu	53
+对称性	dui cheng xing	53
+缉毒警察	qi du jing cha	52
+脑浆迸裂	nao jiang bing lie	52
+系扣子	xi kou zi	52
+薄幸	bao xing	51
+胞姐	pao jie	51
+苏堤	su ti	51
+机械工程学	ji jie gong cheng xue	51
+劲射	jin she	51
+周公吐哺	zhou gong tu fu	51
+周公吐哺	zhou gong tu pu	51
+多栖	duo xi	51
+炖盅	tun zhong	50
+学瑜伽	xue yu ga	50
+学瑜伽	xue yu qie	50
+囤点	dun dian	49
+徘徊不定	pai hui bu ding	49
+不亢	bu hang	49
+弦歌	xuan ge	48
+剖尸	pao shi	48
+介壳	jie ke	47
+磨薄	mo bo	47
+劲松	jin song	46
+炖好	tun hao	46
+自曝	zi pu	46
+洗洗涮涮	xi xi shua shua	46
+枸杞粥	ju qi zhou	45
+禁捕	jin pu	45
+纯纯粹粹	chun chun sui sui	44
+弦乐团	xuan yue tuan	44
+畜产	chu chan	43
+东柏林	dong bai lin	43
+爪儿	zhao er	43
+粘住的	nian zhu de	43
+假模假样	jia mo jia yang	42
+捕鱼达人	pu yu da ren	42
+枢木葵	ou mu kui	41
+缺根弦	que gen xuan	41
+我自岿然不动	wo zi gui ran bu dong	40
+女同胞们	nv tong pao men	40
+大弦	da xuan	39
+海淀黄庄	hai ding huang zhuang	39
+妊娠纹	ren chen wen	38
+嘲笑我	zhao xiao wo	38
+暂时的	zhan shi de	38
+迸出来	bing chu lai	38
+拎点	ling dian	38
+涮个	shua ge	38
+短暂的	duan zhan de	37
+纯粹的	chun sui de	37
+男性角色	nan xing jiao se	37
+一模一样的	yi mo yi yang de	37
+这个角色	zhe ge jiao se	37
+的模样	de mo yang	36
+逮到了	di dao le	36
+拯救世界	cheng jiu shi jie	36
+卵细胞	luan xi pao	36
+拯救了	cheng jiu le	36
+咀香园	zu xiang yuan	35
+不要徘徊	bu yao pai hui	35
+阻塞交通	zu sai jiao tong	35
+井柏然	jing bai ran	34
+清炖鸡	qing tun ji	34
+被捕了	bei pu le	34
+饸饹	huo luo	34
+包括你	bao gua ni	34
+炖骨头	tun gu tou	34
+安瓿瓶	an pou ping	34
+出差啊	chu cha a	34
+主角儿	zhu jiao er	33
+包括我	bao gua wo	33
+不怯场	bu que chang	33
+逮到你	di dao ni	33
+给予的	gei yu de	33
+答题模板	da ti mo ban	33
+安徽六安	an hui liu an	33
+逮着个	di zhe ge	33
+金券	jin juan	33
+强劲的	qiang jin de	33
+逮捕我	dai pu wo	33
+逮捕我	di bu wo	33
+你被捕了	ni bei pu le	32
+溯溪	shuo xi	32
+炖雪梨	tun xue li	32
+攒人品	zuan ren pin	32
+攒钱买	zuan qian mai	32
+曝光了	pu guang le	32
+暖和点	nuan he dian	32
+很惬意	hen xia yi	32
+徘徊在	pai hui zai	31
+摩天大厦	mo tian da xia	31
+暂时没	zhan shi mei	31
+玷污了	zhan wu le	31
+地王大厦	di wang da xia	31
+男角色	nan jiao se	30
+给予了	gei yu le	30
+那个角色	na ge jiao se	30
+去出差	qu chu cha	30
+犒劳自己	gao lao zi ji	30
+细胞的	xi pao de	30
+刚愎自用	gang fu zi yong	29
+琢磨琢磨	zhuo mo zhuo mo	29
+猪肉脯	zhu rou pu	28
+空落落的	kong lao lao de	26
+太着急	tai zhuo ji	26
+恫吓	tong xia	26
+郫都区	bei du qu	21
+犍为	jian wei	19
+挺着急	ting zhuo ji	19
+欲迎还拒	yu ying huan ju	19
+力能扛鼎	li neng kang ding	19
+鸡胸脯	ji xiong fu	19
+欲语还羞	yu yu huan xiu	18
+高门槛	gao men jian	17
+草薙	cao zhi	16
+低门槛	di men jian	16
+蔚山市	wei shan shi	16
+附骨之疽	fu gu zhi qu	16
+巷道	xiang dao	13
+六安市	liu an shi	12
+殷红	yin hong	10
+蔚县	wei xian	10
+剖宫产	pao gong chan	10
+脑卒中	nao zu zhong	10
+牛圈	niu quan	10
+白𬶨豚	bai qi tun	10
+缩砂密	suo sha mi	10
+脖颈儿	bo jing er	10
+郫都	bei du	10
+涪陵区	bei ling qu	9
+涪陵区	pei ling qu	9
+酵母菌	xiao mu jun	9
+税卡	shui ka	9
+轧钢	ya gang	9
+酪氨酸	luo an suan	8
+膀胱炎	bang guang yan	8
+吐谷浑	tu gu hun	7
+拓本	tuo ben	7
+干着急	gan zhuo ji	6
+扒窃	ba qie	6
+韩国蔚山	han guo wei shan	6
+众乐乐	zhong le le	6
+独乐乐	du le le	6
+热轧	re ya	5
+整饬	zheng shang	5
+耒阳市	lai yang shi	5
+股癣	gu xian	5
+桡骨	nao gu	5
+轧钢厂	ya gang chang	5
+跬步	gui bu	4
+荨麻	xun ma	4
+校样	xiao yang	4
+潟湖	xie hu	4
+脯氨酸	pu an suan	4
+体癣	ti xian	4
+刹帝利	sha di li	3
+剖分	pao fen	3
+裳凤蝶	shang feng die	3
+着慌	zhuo huang	3
+踏莎行	ta sha xing	3
+龇着牙	ci zhe ya	3
+牛丼	niu jing	3
+牛丼饭	niu jing fan	3
+饿殍	e fu	3
+解数	jie shu	3
+花斑癣	hua ban xian	2
+一曝十寒	yi bao shi han	2
+儋州市	zhan zhou shi	2
+汞齐	gong qi	2
+欲走还留	yu zou huan liu	2
+东阿阿胶	dong a a jiao	2
+厚朴	hou pu	2
+六合区	liu he qu	2
+南京六合	nan jing liu he	2
+南京六合区	nan jing liu he qu	2
+南京市六合区	nan jing shi liu he qu	2
+博闻强识	bo wen qiang shi	2
+神荼郁垒	shen tu yu lei	2
+郁垒神荼	yu lei shen tu	2
+走单骑	zou dan ji	1
+边卡	bian ka	1
+金匮	jin kui	1
+六安县	liu an xian	1
+郭明錤	guo ming qi	1
+欲就还推	yu jiu huan tui	1
+温庭筠	wen ting jun	1
+足癣	zu xian	1
+李昌镐	li chang hao	1
+蔚山工厂	wei shan gong chang	1
+蔚山现代	wei shan xian dai	1
+安徽六安市	an hui liu an shi	1
+潏河	yu he	1
+苣荬菜	ju mai cai	1
+安徽省六安市	an hui sheng liu an shi	1
+没食子	mei shi zi	1
+街溜子	gai liu zi	1
+椎心泣血	zhui xin qi xie	1
+椎心泣血	zhui xin qi xue	1
+贲临	ben lin	1
+蔚山广域市	wei shan guang yu shi	1
+落炕	luo kang	1
+拱券	gong quan	1
+朱祐樘	zhu you tang	1
+大宛马	da wan ma	1
+柔荑花序	rou yi hua xu	1
+汞齐电极	gong qi dian ji	1
+神荼	shen tu	1
+郁垒	yu lei	1
+金汞齐	jin gong qi	1
+欲言还止	yu yan huan zhi	1
+圈肥	quan fei	1
+杉木	shan mu	1
+李悝	li li	1
+柔荑	rou yi	1
+榅桲	wen bo	1
+蔚山	wei shan	1
+饮鸩解渴	yin jiu jie ke	1

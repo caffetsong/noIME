@@ -1,5 +1,8 @@
 package com.kingzcheung.xime.ui.settings
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
@@ -23,6 +26,7 @@ import com.kingzcheung.xime.clipboard.CLIPBOARD_IMAGE_CACHE_MB_OPTIONS
 import com.kingzcheung.xime.clipboard.ClipboardHistoryLimits
 import com.kingzcheung.xime.clipboard.ClipboardImages
 import com.kingzcheung.xime.clipboard.clipboardImageCacheMbLabel
+import com.kingzcheung.xime.clipboard.ClipboardFilter
 import com.kingzcheung.xime.clipboard.ClipboardManager
 import com.kingzcheung.xime.clipboard.ClipboardRetention
 import kotlinx.coroutines.Dispatchers
@@ -40,14 +44,26 @@ internal fun ClipboardHistoryLimitsSetting() {
     val scope = rememberCoroutineScope()
     var limits by remember { mutableStateOf<ClipboardHistoryLimits?>(null) }
     var pending by remember { mutableStateOf<Pair<ClipboardHistoryLimits, Int>?>(null) }
-    LaunchedEffect(manager) { limits = manager.historyLimits() }
+    // 库读不出来时先显示默认的，不让设置页（和键盘同一个进程）退出。
+    LaunchedEffect(manager) {
+        try { limits = manager.historyLimits() }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) { com.kingzcheung.xime.util.FileLogger.e("Clipboard", "Could not read the limits", e) }
+    }
     fun save(next: ClipboardHistoryLimits) {
         limits = next
         manager.setHistoryLimits(next)
     }
     fun choose(next: ClipboardHistoryLimits) {
         scope.launch {
-            val removed = manager.removedBy(next)
+            val removed = try { manager.removedBy(next) }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Exception) {
+                    // 数不出要删几条就不改：不能没说一声就删。
+                    com.kingzcheung.xime.util.FileLogger.e("Clipboard", "Could not count the records", e)
+                    com.kingzcheung.xime.ui.i18n.UiToast.makeText(context, "没有保存成功，请重试", android.widget.Toast.LENGTH_LONG).show()
+                    return@launch
+                }
             if (removed > 0) pending = next to removed else save(next)
         }
     }
@@ -59,6 +75,10 @@ internal fun ClipboardHistoryLimitsSetting() {
     val textCount by manager.unpinnedCount.collectAsState()
     var imageBytes by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(imageMb) { imageBytes = withContext(Dispatchers.IO) { runCatching { images.cacheUsedBytes() }.getOrNull() } }
+    // 按类型清空（群友 12-13：只想删「电话」下面的）：每类现在有几条，历史一变就重数。
+    var categoryCounts by remember { mutableStateOf<Map<ClipboardFilter, Int>?>(null) }
+    var clearing by remember { mutableStateOf<Pair<ClipboardFilter, Int>?>(null) }
+    LaunchedEffect(textCount) { categoryCounts = manager.countCategories(CLIPBOARD_CLEARABLE_KINDS) }
     SettingsSection(title = "保存", searchKey = "历史记录", content = {
         Text(clipboardUsageLine(textCount, imageBytes), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -77,7 +97,33 @@ internal fun ClipboardHistoryLimitsSetting() {
                 images.setCacheLimitMb(it)
             }
         }
+        SettingsChoiceRow("按类型清空", "只删这一类里没固定、没分组的；键盘上剪贴板在这一类时，⋯ 菜单里也能清空") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CLIPBOARD_CLEARABLE_KINDS.forEach { kind ->
+                    val count = categoryCounts?.get(kind)
+                    OutlinedButton(onClick = { clearing = kind to (count ?: 0) }, enabled = (count ?: 0) > 0,
+                        contentPadding = PaddingValues(horizontal = 4.dp),
+                        modifier = Modifier.weight(1f).testTag("clipboard-clear-kind:${kind.name}")) {
+                        // 分类名单独一段，英文界面能翻；数字跟在后面。
+                        Text(kind.label, maxLines = 1)
+                        if (count != null) Text(" $count", maxLines = 1)
+                    }
+                }
+            }
+        }
     })
+    clearing?.let { (kind, count) ->
+        AlertDialog(
+            onDismissRequest = { clearing = null },
+            title = { Text("删除「${kind.label}」里 $count 条记录？") },
+            text = { Text("固定的和分组里的保留，其余删除后无法恢复。") },
+            confirmButton = {
+                Button(onClick = { clearing = null; manager.clearCategory(kind) },
+                    modifier = Modifier.testTag("clipboard-clear-kind-confirm")) { Text("删除") }
+            },
+            dismissButton = { OutlinedButton(onClick = { clearing = null }) { Text("取消") } },
+        )
+    }
     pending?.let { (next, removed) ->
         AlertDialog(
             onDismissRequest = { pending = null },
@@ -101,3 +147,10 @@ internal fun clipboardUsageLine(textCount: Int, imageBytes: Long?): String {
 /** 分段按钮一格放得下的叫法：「1000」不带「条」，「不限」照旧。 */
 private fun shortCountLabel(count: Int): String =
     if (count == ClipboardRetention.UNLIMITED) "不限" else count.toString()
+
+/**
+ * 设置页「按类型清空」列出的几类：自动认出来的四类。「文本」就是全部文字（用「清空剪贴板历史」），图片不在文字库里，
+ * 在键盘上「图片」那一页的 ⋯ 菜单清空。
+ */
+internal val CLIPBOARD_CLEARABLE_KINDS =
+    listOf(ClipboardFilter.LINK, ClipboardFilter.ADDRESS, ClipboardFilter.PHONE, ClipboardFilter.EMAIL)

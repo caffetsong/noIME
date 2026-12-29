@@ -34,11 +34,17 @@ class T9SwipeActionEditorTest {
             .putBoolean("reverse_symbol_swipe", reverse).apply()
         LetterSwipeBindings.saveT9(context, initial)
         SettingsSearchFocus.open(SettingsSearchIndex.first { it.title == "九键滑动动作" })
-        rule.setContent { XimeTheme(darkTheme = dark) { LayoutInputSettingsContent(LayoutInputCategory.Nine, {}) } }
+        rule.setContent {
+            XimeTheme(darkTheme = dark) {
+                QwertySymbolEditor(onBack = {}, initialTarget = com.kingzcheung.xime.ui.keyboard.SideSymbolTarget.T9.key)
+            }
+        }
         rule.mainClock.advanceTimeBy(3500)
         rule.onNodeWithTag("settings-search-anchor:九键滑动动作").assertIsDisplayed()
         for (digit in 1..9) key(digit).assertIsDisplayed().assertHasClickAction()
             .assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+        rule.onNodeWithText("角标滑动方向").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("settings-search-anchor:九键滑动动作").performScrollTo().assertIsDisplayed()
     }
 
     @Test fun editInTwoTapsCancelAndRestoreOnlyOneKey() {
@@ -68,7 +74,7 @@ class T9SwipeActionEditorTest {
         for (id in LetterSwipeBindings.actions.keys) rule.onNodeWithTag("t9-swipe-action-$id").assertIsDisplayed()
         save("narrow-picker", dialog = true)
         rule.onNodeWithTag("t9-swipe-action-clipboard").performClick()
-        key(9).assertTextContains("剪贴板").assertContentDescriptionContains("剪贴板历史", substring = true)
+        key(9).assertTextContains("剪贴板").assertContentDescriptionContains("剪贴板", substring = true)
         assertEquals(key(2).fetchSemanticsNode().size.height, key(9).fetchSemanticsNode().size.height)
         save("narrow-bound")
     }

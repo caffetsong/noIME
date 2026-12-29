@@ -4,10 +4,16 @@ import android.content.Context
 import android.content.res.AssetManager
 import android.graphics.Typeface
 import android.util.Log
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import com.kingzcheung.xime.settings.KeyboardFontConfig
+import com.kingzcheung.xime.ui.theme.ThemeFontStyle
+import com.kingzcheung.xime.ui.theme.ThemeLook
+import com.kingzcheung.xime.ui.theme.ThemeLooks
+import com.kingzcheung.xime.ui.theme.currentThemeLook
 import java.io.File
+import java.util.EnumMap
 
 /**
  * 字体管理器，管理键盘相关字体的加载和缓存。
@@ -55,25 +61,55 @@ object AppFonts {
     // 粗体 Typeface 缓存（避免每次访问都新建）
     private var _keyFontTypeface: Typeface? = null
 
+    // 设计主题内置字体缓存（全进程每个 ThemeFontStyle 只解析一次，渲染期零分配）
+    private val themeTypefaces = EnumMap<ThemeFontStyle, Typeface>(ThemeFontStyle::class.java)
+    private val themeFontFamilies = EnumMap<ThemeFontStyle, FontFamily>(ThemeFontStyle::class.java)
+
+    private fun resolveThemeTypeface(style: ThemeFontStyle?): Typeface? {
+        if (style == null || !initialized) return null
+        synchronized(themeTypefaces) {
+            themeTypefaces[style]?.let { return it }
+            return runCatching { Typeface.createFromAsset(assetManager, style.assetFileName) }
+                .getOrNull()
+                ?.also { themeTypefaces[style] = it }
+        }
+    }
+
+    internal fun themeFontFamily(style: ThemeFontStyle?): FontFamily? {
+        if (style == null || !initialized) return null
+        synchronized(themeFontFamilies) {
+            themeFontFamilies[style]?.let { return it }
+            val tf = resolveThemeTypeface(style) ?: return null
+            return FontFamily(tf).also { themeFontFamilies[style] = it }
+        }
+    }
+
+    /** 按显式或上下文 [ThemeLook] 取按键字体：用户自定义字体优先，其次设计主题内置字体，最后默认字体。 */
+    @Composable
+    internal fun keyFontFamilyFor(look: ThemeLook? = currentThemeLook()): FontFamily =
+        _keyFontFamily ?: themeFontFamily(look?.fontStyle) ?: FontFamily.Default
+
     /** 按键主字 Typeface */
-    val keyTypeface: Typeface get() = _keyTypeface ?: Typeface.DEFAULT
+    val keyTypeface: Typeface get() = _keyTypeface ?: resolveThemeTypeface(ThemeLooks.current?.fontStyle) ?: Typeface.DEFAULT
     /** 按键主字粗体 Typeface（用于编辑键盘方向标签等） */
     val keyFontTypeface: Typeface get() {
+        val themeTf = if (_keyTypeface == null) resolveThemeTypeface(ThemeLooks.current?.fontStyle) else null
+        if (themeTf != null) return themeTf
         val cached = _keyFontTypeface
         if (cached != null) return cached
-        val created = Typeface.create(keyTypeface, Typeface.BOLD)
+        val created = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         _keyFontTypeface = created
         return created
     }
-    /** 字根标签 Typeface */
-    val keyLabelTypeface: Typeface get() = _keyLabelTypeface ?: chaiPuaTypeface
+    /** 字根标签 Typeface（按下/长按气泡同步跟随主题字体；五笔字根等扩展字由系统回退链托底） */
+    val keyLabelTypeface: Typeface get() = _keyLabelTypeface ?: resolveThemeTypeface(ThemeLooks.current?.fontStyle) ?: chaiPuaTypeface
     /** 候选项 Typeface */
     val candidateTypeface: Typeface get() = _candidateTypeface ?: Typeface.DEFAULT
     /** 注释 Typeface */
     val commentTypeface: Typeface get() = _commentTypeface ?: Typeface.DEFAULT
 
     /** 按键主字 FontFamily */
-    val keyFontFamily: FontFamily get() = _keyFontFamily ?: FontFamily.Default
+    val keyFontFamily: FontFamily get() = _keyFontFamily ?: themeFontFamily(ThemeLooks.current?.fontStyle) ?: FontFamily.Default
     /** 字根标签 FontFamily */
     val keyLabelFontFamily: FontFamily get() = _keyLabelFontFamily ?: chaiPuaFontFamily
     /** 候选项 FontFamily */
@@ -87,6 +123,7 @@ object AppFonts {
         assetManager = context.assets
         filesDir = context.filesDir
         rimeDir = File(filesDir, "rime")
+        ExtHanGlyphs.initialize(assetManager)
     }
 
     /**

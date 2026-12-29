@@ -664,7 +664,8 @@ bool T9UndoModel::UndoOp(const T9SegmentOp& op) {
                 restored = seg_digits + consumed;
             }
             tail_digits_ = restored + tail_digits_;
-            undone_commit_count_++;  // 撤销一个 commit 操作（供 Kotlin 同步）
+            // 和 kRC 同一次选词时由 kRC 计：App 按这个数删已选的词，多计会把前面选好的词也删掉。
+            if (!op.linked_rc) undone_commit_count_++;
             return true;
         }
         case T9SegmentOp::kEditBoundary:

@@ -118,8 +118,7 @@ fun ClipboardGroupSettingsContent(onBack: () -> Unit) {
                 contentPadding = keyboardPreviewContentPadding(bottom = 24.dp),
             ) {
                 item(key = "heading") {
-                    Text("分组", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.settingsSearchAnchor("分组").padding(bottom = 8.dp))
+                    SettingsGroupTitle("分组", Modifier.settingsSearchAnchor("分组"))
                 }
                 itemsIndexed(rows, key = { _, tab -> tab.key }) { index, tab ->
                     ClipboardSettingsRow(first = index == 0, last = false, lifted = dragOrder.dragging == tab.key,

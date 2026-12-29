@@ -153,8 +153,8 @@ object PreparationProgress {
     }
 
     /** 纯函数，可单测：首次准备时通知栏的两行字（[PreparationService]），和向导第 2 步写的一样。 */
-    internal fun notificationText(state: State): Pair<String, String> {
-        val idle = "首次使用需要几分钟，切到别的应用也会接着准备"
+    internal fun notificationText(state: State, afterUpdate: Boolean = false): Pair<String, String> {
+        val idle = if (afterUpdate) "应用更新了，正在更新词库，完成后就能打字" else "首次使用需要几分钟，切到别的应用也会接着准备"
         val step = state.step?.takeIf { it != Step.DONE } ?: return "正在准备词库" to idle
         val count = if (step == Step.COMPILE && state.total > 0) "（${state.done}/${state.total}）" else ""
         return "正在准备词库：第 ${step.ordinal + 1}/${Step.entries.size - 1} 步 ${step.label}$count" to state.detail.ifEmpty { idle }

@@ -227,7 +227,11 @@ public final class ChatReplay {
             }
             engine.nativeSetOption("ascii_mode", false);
             engine.nativeSetOption("full_shape", false);
-            idleSpelling = engine.nativeGetSchemaString(schema, "cyime_edit_schema") != null;
+            // The app refreshes after a pause (ImeSessionController, RefineOmission) on every letter layout with a pause
+            // lookup: 26 keys (cyime_edit_schema) and 14 keys, which only name cyime_omission_schema but still compare the
+            // word model's sentences with the first choice there (t9/model_sentences_on_pause).
+            idleSpelling = engine.nativeGetSchemaString(schema, "cyime_edit_schema") != null ||
+                engine.nativeGetSchemaString(schema, "cyime_omission_schema") != null;
             JSONObject settings = new JSONObject();
             for (String key : Arrays.asList("t9/dictionary_beam", "t9/sentence_beam", "t9/result_budget",
                     "t9/word_penalty", "t9/spelling_penalty", "t9/sentence_model", "t9/sentence_weight",

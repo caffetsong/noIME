@@ -10,6 +10,7 @@ import com.kingzcheung.xime.ui.theme.VisualStyles
 import com.kingzcheung.xime.ui.theme.visualMaterial
 import com.kingzcheung.xime.ui.theme.drawUnderTopFeather
 import com.kingzcheung.xime.ui.theme.liquidGlassEdge
+import com.kingzcheung.xime.ui.theme.liveWindowPosition
 import com.kingzcheung.xime.ui.theme.withSharedBackdropMotion
 
 import com.kingzcheung.xime.service.PredictionManager
@@ -88,6 +89,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.lifecycle.repeatOnLifecycle
@@ -95,6 +97,9 @@ import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.FirstBaseline
 import kotlin.math.roundToInt
@@ -138,9 +143,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.sp
@@ -235,6 +238,8 @@ data class CandidateBarCallbacks(
     // 长按候选：抛事件给宿主（键盘视图内弹确认覆盖层，不弹独立窗口——
     // 焦点型弹窗会抢焦点导致 IME 被系统收起）。
     val onCandidateLongPress: ((Int) -> Unit)? = null,
+    /** 长按联想词或英文补全词：index 为当前联想栏（rowAssociation）内的下标。 */
+    val onAssociationLongPress: ((Int) -> Unit)? = null,
     /** A long press followed by a drag selects a range within the first sentence. */
     val onSentenceSelection: ((Int, Int) -> Unit)? = null,
     val onSentenceSelectionChange: ((Int, Int) -> Unit)? = null,
@@ -248,30 +253,14 @@ data class CandidateBarCallbacks(
     val allowSingleCharacterEdit: Boolean = false,
 )
 
-/** 空间充足时均匀排布，项目溢出时保留完整触控尺寸并允许滚动。 */
-@Composable
-internal fun ToolbarItemsRow(
-    modifier: Modifier = Modifier,
-    content: @Composable RowScope.() -> Unit,
-) {
-    BoxWithConstraints(modifier) {
-        Row(
-            modifier = Modifier
-                .horizontalScroll(rememberScrollState())
-                .widthIn(min = maxWidth),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            content = content,
-        )
-    }
-}
-
 @Composable
 fun CandidateBar(
     state: CandidateBarState,
     page: KeyboardPage = KeyboardPage.Main(com.kingzcheung.xime.keyboard.MainType.FULL),
     candidatePageExpanded: Boolean = false,
     strokeFilterLabel: String = "",
+    /** 已输入的笔画筛选串（如「一丨」）：直接拼接在顶部拼音栏显示，不再塞进候选栏左上角取消按钮或展开页右下角。 */
+    strokePreedit: String = "",
     /** 改局部时左边那个键上的字（「取消」）：不看「显示 ‹ 取消键」开关，总显示（#860），点了走 onCancelInput。 */
     editCancelLabel: String = "",
     toolbarActions: List<ToolbarAction> = emptyList(),
@@ -300,9 +289,17 @@ fun CandidateBar(
     auxCodeShown: Boolean = false,
     auxCodeOpen: Boolean = false,
     onAuxCode: (() -> Unit)? = null,
+    /**
+     * 被隐藏在工具栏之外（放在菜单或不使用）且当前开启的独立面板工具，按触发顺序从底到顶排列；
+     * 非空时显示在空闲栏最左侧菜单按钮位（多个时叠层显示），点击关闭最顶层工具。
+     */
+    hiddenActivePanels: List<ToolbarAction> = emptyList(),
 ) {
-    // 自动填充建议（密码框、账号框里密码管理器给的账号）只在没打字时显示，打字时系统那边也会撤掉。
-    val autofillChips = if (state is CandidateBarState.Idle) inlineSuggestions else emptyList<Any>()
+    // 自动填充建议（密码框、账号框里密码管理器给的账号）在未开始输入时优先显示，不被 30 秒内复制过的旧剪贴板预览挡住；点「<」收起后仍可看到剪贴板或工具栏。
+    // 例外：栏里是刚到或刚复制的验证码时验证码优先（见 verificationCodeFirst）。
+    val autofillChips = if (state is CandidateBarState.Idle ||
+        (state is CandidateBarState.ClipboardDisplay && !CandidateBarState.verificationCodeFirst(state))) inlineSuggestions
+        else emptyList<Any>()
     val glass = LocalKeyboardInputPreferences.current.frostedGlass
     val glassEnabled = glass.enabled
     val themeSurface = com.kingzcheung.xime.ui.theme.LocalMaterialPalette.current?.surface
@@ -341,9 +338,11 @@ fun CandidateBar(
     // 只取一半左右的浓度，处在候选栏底和中间按钮之间：玻璃时是同一种键帽玻璃（半透明，跟键帽一致），
     // 非玻璃时是同一种白/灰叠色，所以黑白主题也只是比底色稍亮或稍暗一点，不会冒出一块别的颜色。
     val edgeStrength = LocalEdgeButtonStrength.current
-    val edgeButtonFill = protectedVisuals.glassControlBackground?.let { it.copy(alpha = it.alpha * edgeStrength) }
-        ?: if (protectedVisuals.isDarkTheme) Color.White.copy(alpha = 0.25f * edgeStrength)
-        else Color(0xFFE0E0E0).copy(alpha = edgeStrength)
+    val designThemeLook = com.kingzcheung.xime.ui.theme.currentThemeLook()
+    val edgeButtonFill = if (designThemeLook?.ownsSurfaceMaterial == true && !glassEnabled) Color.Transparent
+        else protectedVisuals.glassControlBackground?.let { it.copy(alpha = it.alpha * edgeStrength) }
+            ?: if (protectedVisuals.isDarkTheme) Color.White.copy(alpha = 0.25f * edgeStrength)
+            else Color(0xFFE0E0E0).copy(alpha = edgeStrength)
     val preferences = remember(context) { SettingsPreferences.getPrefsPublic(context) }
     var showCancelButton by remember(preferences) {
         mutableStateOf(SettingsPreferences.shouldShowCandidateCancelButton(context))
@@ -402,7 +401,7 @@ fun CandidateBar(
     // 左边不放；打字时点它取消、出联想时点它关联想、回到空闲后同一个位置是收起键盘。开关关着时和 1.15.101 一样。
     // 「右边一处关」= 左右滑展开开着且关闭键放右边：右边那一格只用来关，▾/▴ 不放（展开、收回只靠滑）。
     // 其余（「经典」，滑不滑都一样）右边照 1.15.101 放 ▾/▴（11-23 他选：左右滑单独做开关，经典也能滑）。
-    val rightCloses = swipeExpand && closeOnRight
+    val rightCloses = CandidateEdgeRules.rightCloses(swipeExpand, closeOnRight)
     // 「收键盘」（= 1.15.103，11-24 他：还有人要）：右边打字、联想、展开着都是收起键盘，左边「‹」照取消按钮开关，展开靠滑。
     val rightHides = swipeExpand && hidesOnRight && !rightCloses
     // 「经典」不看「显示 ‹ 取消键」「关联想用 ⊗」：那两个开关只管左边（11-23 设置改版，「经典」下不显示它们）。
@@ -463,7 +462,7 @@ fun CandidateBar(
             displayCandidates = s.candidates
             displayComments = s.comments
 
-            hasAnyMore = s.hasMore || s.candidates.size > 1
+            hasAnyMore = CandidateBarState.showsExpand(s)
             showLeftIcon = false
             displayAssociation = s.associationCandidates.take(PredictionManager.MAX_ASSOCIATION_COUNT)
         }
@@ -471,7 +470,7 @@ fun CandidateBar(
             displayCandidates = emptyList()
             // 展开时和打字候选一样：栏里能放几个放几个，展开页从放不下的那个接着排（用户 11-03：只显示一个「除」）。
             displayAssociation = s.candidates.take(maxOf(PredictionManager.MAX_ASSOCIATION_COUNT, s.highlightIndex + 1))
-            hasAnyMore = s.hasMore
+            hasAnyMore = CandidateBarState.showsExpand(s)
             showLeftIcon = false
             displayComments = s.comments
         }
@@ -498,7 +497,7 @@ fun CandidateBar(
         }
     }
     showInputTextRow = when (page) {
-        is KeyboardPage.Overlay -> page.route !is OverlayRoute.Clipboard
+        is KeyboardPage.Overlay -> page.route !is OverlayRoute.Clipboard && page.route !is OverlayRoute.Phrases
         else -> true
     }
 
@@ -536,15 +535,22 @@ fun CandidateBar(
         targetValue = if (candidatePageExpanded) CANDIDATE_EXPANSION_ARROW_EXPANDED_DEGREES else 0f,
         animationSpec = tween(200, easing = FastOutSlowInEasing), label = "candidateExpansion",
     )
-    val existingPreedit = (state as? CandidateBarState.ChineseCandidates)?.let {
-        it.preeditText.ifEmpty { it.inputText }
-    }.orEmpty()
-    val preeditText = if (glidePreviewText.isEmpty()) existingPreedit else
-        listOf(existingPreedit, glidePreviewText).filter { it.isNotBlank() }.joinToString(" ")
     val previewPrefs = LocalKeyboardInputPreferences.current
-    // 编码只显示在选中的一处：显示在输入框时不再另浮气泡（用户 11-01「只显示一处」；另设开关被他否掉：「这是想干什么」）。
-    val showPreedit = showPreeditPreview && showInputTextRow && preeditText.isNotEmpty() &&
-        previewPrefs.showCodeInCandidateBar
+    val chineseCandidates = state as? CandidateBarState.ChineseCandidates
+    val existingPreedit = if (previewPrefs.showCodeInCandidateBar) {
+        chineseCandidates?.let {
+            it.preeditText.ifEmpty { it.inputText }
+        }.orEmpty()
+    } else {
+        chineseCandidates?.let { com.kingzcheung.xime.service.extractTrailingAuxCodeLabel(it.preeditText) }.orEmpty()
+    }
+    // 滑行预览只看拼音显示在哪：放输入框时候选栏不出；「拼音预览」关着时照 1.16.11 仍显示，不按那个开关藏。
+    val visibleGlidePreview = if (com.kingzcheung.xime.service.TerminalEditor.inputTextLocation { previewPrefs.inputTextLocation } ==
+        SettingsPreferences.INPUT_TEXT_CANDIDATE_BAR) glidePreviewText else ""
+    val preeditText = listOf(existingPreedit, strokePreedit, visibleGlidePreview)
+        .filter { it.isNotBlank() }.joinToString(" ")
+    // 编码只显示在选中的一处：显示在输入框时不再另浮拼音气泡，但正在输入辅助码/声调（辅 …）或笔画筛选（strokePreedit 不空）时仍在顶部预编辑区显示状态。
+    val showPreedit = showPreeditPreview && showInputTextRow && preeditText.isNotEmpty()
     // 分体时工具栏和候选栏也分到中缝两侧；剪贴板预览与自动填充建议仍是整条。
     // 浮窗不受中缝裁剪影响，排进键盘的整行编码也要完整保留（#805）。
     val splitGap = LocalSplitKeyboardGap.current
@@ -552,8 +558,10 @@ fun CandidateBar(
     val splitGapX = splitGap?.gapX()?.takeIf {
         joining?.joined != true && state !is CandidateBarState.ClipboardDisplay && autofillChips.isEmpty()
     }
-    var barOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-    var barTopInWindow by remember { mutableStateOf<Float?>(null) }
+    val barView = LocalView.current
+    val barWindowLoc = remember { IntArray(2) }
+    var barRootOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    var barMeasured by remember { mutableStateOf(false) }
     // 候选栏连内边距的整宽＝键盘卡片宽：「键盘顶上一行」要和卡片一样宽。
     var barWidthPx by remember { mutableStateOf(0) }
     // 根布局坐标：Shift 拖线和候选位置都用这个坐标系。
@@ -579,28 +587,47 @@ fun CandidateBar(
     val stripHoldsText = stripRowHeight > 0.dp && ((stripInRow && pinyinTabMode) || inlinePreeditEditor != null)
     val stripHeightPx = with(LocalDensity.current) { stripRowHeight.roundToPx().toFloat() }
     val gapTopInsetPx = if (stripHoldsText) stripHeightPx else 0f
-    SideEffect { splitGap?.reportBarTop(if (splitGapX != null) barTopInWindow?.plus(gapTopInsetPx) else null) }
+    SideEffect {
+        val liveTop = if (splitGapX != null && barMeasured) {
+            barView.liveWindowPosition(barRootOrigin, barWindowLoc).y + gapTopInsetPx
+        } else null
+        splitGap?.reportBarTop(liveTop)
+    }
     // 「拼音显示声调」（11-20）：按高亮候选的读音给拼音标调，只改这里画出来的字，上屏和编辑还是原来的字母。
     val toneData = LocalPreeditToneData.current
+    val apostropheSeparator = rememberPreeditApostropheSeparator()
     val toneCandidate = (state as? CandidateBarState.ChineseCandidates)?.let { it.candidates.getOrNull(it.highlightIndex) }
     val toneText: ((String) -> String)? = remember(toneData, toneCandidate) {
         if (toneData == null || toneCandidate.isNullOrEmpty()) null
         else ({ text: String -> com.kingzcheung.xime.rime.PinyinTones.mark(text, toneCandidate, toneData) })
     }
+    val themeLook = com.kingzcheung.xime.ui.theme.currentThemeLook()
     Column(
         modifier = modifier
             .fillMaxWidth()
             .then(if (state is CandidateBarState.ClipboardDisplay) Modifier.heightIn(min = 44.dp + stripRowHeight)
                 else Modifier.height(44.dp + stripRowHeight))
             .onGloballyPositioned {
-                barOrigin = it.positionInWindow()
-                barTopInWindow = barOrigin.y
+                barRootOrigin = it.positionInRoot()
+                barMeasured = true
                 if (barWidthPx != it.size.width) barWidthPx = it.size.width
                 barDragOrigin = dragSpace.point(it)
             }
             .shiftDragOverlay({ barDragOrigin }, protectedVisuals.accentColor)
-            .clipSplitGapColumn(splitGapX, splitGap, gapTopInsetPx) { barOrigin }
+            .clipSplitGapColumn(splitGapX, splitGap, gapTopInsetPx) { barView.liveWindowPosition(barRootOrigin, barWindowLoc) }
             .background(if (glassEnabled) Color.Transparent else protectedVisuals.backgroundColor)
+            .then(if (!glassEnabled && themeLook?.toolbarBottomHairline == true && state is CandidateBarState.Idle) {
+                val hairlineColor = protectedVisuals.dividerColor
+                Modifier.drawBehind {
+                    val strokePx = 0.8.dp.toPx()
+                    drawLine(
+                        color = hairlineColor,
+                        start = androidx.compose.ui.geometry.Offset(12.dp.toPx(), size.height - strokePx / 2f),
+                        end = androidx.compose.ui.geometry.Offset((size.width - 12.dp.toPx()).coerceAtLeast(12.dp.toPx()), size.height - strokePx / 2f),
+                        strokeWidth = strokePx,
+                    )
+                }
+            } else Modifier)
             .then(if (stripBoost > 0f) Modifier.glassStripBoost(stripBoost) else Modifier)
             // Glass rails inherit the keyboard background; only individual controls get a material.
             // 描边的上两角跟键盘卡片同一圆角，否则直角描边在卡片圆角处被切掉（用户 10-31）。
@@ -613,7 +640,8 @@ fun CandidateBar(
         Box(Modifier.fillMaxWidth().height(stripRowHeight).glassTextHalo(textSurface?.halo).testTag("preedit-strip-row")) {
             if (stripInRow && pinyinTabMode) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalPreeditToneText provides toneText) {
-                    val (label, corrected) = preeditLineLabel(state, preeditText, protectedVisuals.textColor, protectedVisuals.accentColor)
+                    val (label, corrected) = preeditLineLabel(state, preeditText, protectedVisuals.textColor,
+                        protectedVisuals.accentColor, apostropheSeparator)
                     PreeditStripRow(LocalPreeditToneText.current?.let { label.withSameLengthText(it) } ?: label,
                         protectedVisuals.textColor, previewPrefs.preeditAlign, horizontalPadding + 8.dp, onEditPreedit, corrected)
                 }
@@ -642,7 +670,8 @@ fun CandidateBar(
                 // 首选是纠错来的：小签显示纠正后的读音，改动的字母标红。
                 val tabColor = preeditTabColor(themeSurface)
                 val tabText = readableThemeText(protectedVisuals.textColor, tabColor.copy(alpha = 1f))
-                val (tabLabel, corrected) = preeditLineLabel(state, preeditText, tabText, protectedVisuals.accentColor)
+                val (tabLabel, corrected) = preeditLineLabel(state, preeditText, tabText,
+                    protectedVisuals.accentColor, apostropheSeparator)
                 PreeditTab(LocalPreeditToneText.current?.let { tabLabel.withSameLengthText(it) } ?: tabLabel,
                     tabText, tabColor, previewPrefs.preeditStyle, previewPrefs.preeditAlign, horizontalPadding, cardTopCorner,
                     with(LocalDensity.current) { barWidthPx.toDp() }, onEditPreedit, hidden, corrected)
@@ -686,14 +715,14 @@ fun CandidateBar(
             if (autofillRoomPx > 0) com.kingzcheung.xime.service.InlineSuggestionViews.chipMaxWidthPx = autofillRoomPx
         }
 
-        if (state is CandidateBarState.ClipboardDisplay) {
-            ClipboardPreviewBar(state.candidates, protectedVisuals, callbacks, iconButtonContainer, state.image,
-                extractedCount = state.extractedCount, edgeSlot = edgeSlot, edgeCorner = edgeCorner)
-            return@Column
-        }
         if (autofillChips.isNotEmpty()) {
             AutofillSuggestionBar(autofillChips, protectedVisuals, callbacks, iconButtonContainer,
                 edgeSlot = edgeSlot, edgeCorner = edgeCorner)
+            return@Column
+        }
+        if (state is CandidateBarState.ClipboardDisplay) {
+            ClipboardPreviewBar(state.candidates, protectedVisuals, callbacks, iconButtonContainer, state.image,
+                extractedCount = state.extractedCount, edgeSlot = edgeSlot, edgeCorner = edgeCorner)
             return@Column
         }
         // 窄键盘两端锚定在候选箭头的中心，中间工具均分余宽。宽键盘的所有工具仍各占完整一格。
@@ -711,7 +740,7 @@ fun CandidateBar(
         // 只在有留白时才读栏的位置，平常（含悬浮拖动）不因栏移动重排。
         val splitOuterX = splitGap?.outerX?.takeIf { joining?.joined != true }
         val outerInsets = if (splitOuterX == null) 0f to 0f
-            else splitBarOuterInsets(splitOuterX, barOrigin.x, barWidthPx.toFloat())
+            else splitBarOuterInsets(splitOuterX, barView.liveWindowPosition(barRootOrigin, barWindowLoc).x, barWidthPx.toFloat())
         androidx.compose.runtime.CompositionLocalProvider(
             LocalCandidateRowHeight provides candidateRowHeight,
             LocalArrangingToolbar provides ((page as? KeyboardPage.Overlay)?.route == OverlayRoute.ToolbarCustomize),
@@ -726,13 +755,17 @@ fun CandidateBar(
                 .onSizeChanged { toolbarRowWidth = with(rowDensity) { it.width.toDp() } }
                 // 工具栏和候选互换（开始打字、上屏回到空闲）时新内容快速淡入，和键盘换页同一套；
                 // 只淡这一行的图标和字，不淡栏底色，候选从第一帧起就能点。
-                .then(if (directEnglishInput) Modifier else Modifier.cySwapFadeIn(state is CandidateBarState.Idle)),
+                // 「候选出现动效」默认关（他 12-13 嫌晃）：关着时直接换。
+                .then(if (directEnglishInput || !LocalKeyboardInputPreferences.current.candidateMotionEnabled) Modifier
+                    else Modifier.cySwapFadeIn(state is CandidateBarState.Idle, slideDp = 8.dp)),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (cancelAtLeft && strokeFilterLabel.isNotEmpty()) {
                 KeyboardToolbarButton({ callbacks.onCancelInput?.invoke() }, edgePressedFill,
-                    slotWidth = edgeSlot, restingFill = edgeButtonFill, cornerRadius = edgeCorner, continuousPill = true) {
-                    Text(strokeFilterLabel, color = protectedVisuals.textColor, fontSize = 10.sp, lineHeight = 10.sp, maxLines = 2)
+                    slotWidth = null, restingFill = edgeButtonFill, cornerRadius = edgeCorner, continuousPill = true,
+                    modifier = Modifier.padding(horizontal = 2.dp)) {
+                    Text("$strokeFilterLabel ✕", color = protectedVisuals.textColor, fontSize = 12.sp, lineHeight = 14.sp,
+                        maxLines = 1, modifier = Modifier.padding(horizontal = 8.dp))
                 }
                 Spacer(Modifier.width(4.dp).fillMaxHeight().candidateGapTaps())
             } else if (cancelAtLeft && editCancelLabel.isNotEmpty()) {
@@ -765,16 +798,61 @@ fun CandidateBar(
                     is CandidateBarState.Idle -> {
                         val panelHasToolbarBack = page is KeyboardPage.Overlay &&
                             (page.route is OverlayRoute.Menu || page.route is OverlayRoute.SchemaList || page.route is OverlayRoute.Edit ||
-                                page.route is OverlayRoute.Emoji || page.route is OverlayRoute.Clipboard)
-                        if ((page is KeyboardPage.Main && page.type == MainType.HANDWRITING || panelHasToolbarBack) && callbacks.onBack != null) {
+                                page.route is OverlayRoute.Emoji || page.route is OverlayRoute.Clipboard || page.route is OverlayRoute.Phrases)
+                        if (hiddenActivePanels.isNotEmpty()) {
+                            StackedHiddenPanelLeadingButton(
+                                panels = hiddenActivePanels,
+                                visuals = protectedVisuals,
+                                iconTint = iconButtonTint,
+                                voiceAmplitude = voiceAmplitude,
+                                voiceState = voiceRecognitionState,
+                                slotWidth = toolbarSlot,
+                                modifier = Modifier.testTag("toolbar-leading"),
+                            )
+                        } else if ((page is KeyboardPage.Main && page.type == MainType.HANDWRITING || panelHasToolbarBack) && callbacks.onBack != null) {
                             KeyboardBackButton(callbacks.onBack, iconButtonContainer, protectedVisuals.textColor,
                                 modifier = Modifier.testTag("toolbar-leading"), slotWidth = toolbarSlot)
                         } else {
-                            KeyboardToolbarButton({ callbacks.onLogoClick?.invoke() }, iconButtonContainer,
-                                modifier = Modifier.testTag("toolbar-leading"), slotWidth = toolbarSlot) {
-                                // 图标照旧用 CyIME 标志，只把读屏说明改成它的作用「展开菜单」。
-                                Icon(painterResource(R.drawable.cyime_toolbar_mark), contentDescription = "展开菜单",
-                                    tint = iconButtonTint, modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current))
+                            val leadingDisc = themeLook?.toolbarLeadingDisc(protectedVisuals.isDarkTheme)
+                            KeyboardToolbarButton(
+                                { callbacks.onLogoClick?.invoke() },
+                                iconButtonContainer,
+                                restingFill = Color.Transparent,
+                                modifier = Modifier.testTag("toolbar-leading"),
+                                slotWidth = toolbarSlot,
+                            ) {
+                                if (leadingDisc != null) {
+                                    // 柔光·鼠尾草参考图左端紧凑超椭圆圆润鹅卵石徽标（与工具栏图标等量级）+ 柔和底影 + 中心纯白圆点
+                                    val sizeFactor = LocalCandidateSizeFactor.current
+                                    val pebbleCorner = 7.8.dp * sizeFactor
+                                    val shadowAlpha = if (protectedVisuals.isDarkTheme) 0.24f else 0.085f
+                                    Box(
+                                        modifier = Modifier
+                                            .size(width = 18.0.dp * sizeFactor, height = 19.0.dp * sizeFactor)
+                                            .drawBehind {
+                                                val cr = androidx.compose.ui.geometry.CornerRadius(pebbleCorner.toPx())
+                                                drawRoundRect(
+                                                    color = Color.Black.copy(alpha = shadowAlpha),
+                                                    topLeft = androidx.compose.ui.geometry.Offset(0f, (1.35.dp * sizeFactor).toPx()),
+                                                    size = size,
+                                                    cornerRadius = cr,
+                                                )
+                                            }
+                                            .clip(RoundedCornerShape(pebbleCorner))
+                                            .background(leadingDisc),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Box(
+                                            Modifier
+                                                .size(5.2.dp * sizeFactor)
+                                                .drawBehind { drawCircle(Color.White.copy(alpha = 0.96f)) }
+                                        )
+                                    }
+                                } else {
+                                    // 图标照旧用 CyIME 标志，只把读屏说明改成它的作用「展开菜单」。
+                                    Icon(painterResource(R.drawable.cyime_toolbar_mark), contentDescription = "展开菜单",
+                                        tint = iconButtonTint, modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current))
+                                }
                             }
                         }
                         Spacer(modifier = Modifier.width(4.dp))
@@ -800,7 +878,8 @@ fun CandidateBar(
             // 展开靠右边 ▾。往左拉展开只是附加，设置「候选滑到头回弹展开」打开才有：滑到头再往左拉过门槛松手展开（[PullToExpandCandidates]）。
             if (state is CandidateBarState.ChineseCandidates || (isGlidePreview && state is CandidateBarState.AssociationOnly) ||
                 (splitGapX != null && state !is CandidateBarState.Idle) ||
-                (candidatePageExpanded && state is CandidateBarState.AssociationOnly && (state.hasMore || strokeFilterLabel.isNotEmpty()))) {
+                (candidatePageExpanded && state is CandidateBarState.AssociationOnly &&
+                    (state.hasMore || strokePreedit.isNotEmpty() || strokeFilterLabel.isNotEmpty()))) {
                 val previewAssociations = isGlidePreview && state is CandidateBarState.AssociationOnly
                 val stripCallbacks = if (isGlidePreview) callbacks.copy(
                     onVisibleCandidatesChanged = null,
@@ -921,6 +1000,7 @@ fun CandidateBar(
                             text = candidateNumberedText(candidate, index, showNumberLabels && assocState != null),
                             index = -1,
                             onClick = { callbacks.onAssociationSelect?.invoke(index) },
+                            onLongClick = callbacks.onAssociationLongPress?.let { action -> { action(index) } },
                             textColor = protectedVisuals.textColor,
                             comment = if (showComments) displayComments.getOrElse(index) { "" } else "",
                             isSelected = assocState?.highlightIndex == index,
@@ -978,21 +1058,25 @@ fun CandidateBar(
 
                     val editor = LocalInlineQuickActionEditor.current
                     if (editor?.active == true && callbacks.onSaveQuickActions != null) {
+                        val iconStyle = com.kingzcheung.xime.ui.theme.currentThemeLook()?.iconStyle
                         Spacer(modifier = Modifier.width(4.dp))
                         KeyboardToolbarButton(callbacks.onSaveQuickActions, iconButtonContainer,
                             modifier = Modifier.testTag("toolbar-save").onGloballyPositioned {
                                 editor.saveBounds = it.boundsInRoot()
                             }, slotWidth = toolbarSlot) {
-                            Icon(Icons.Default.Check, contentDescription = "保存排列", tint = protectedVisuals.textColor,
-                                modifier = Modifier.size(24.dp))
+                            Icon(com.kingzcheung.xime.ui.theme.ThemeIcons.check(iconStyle) ?: Icons.Default.Check,
+                                contentDescription = "保存排列", tint = protectedVisuals.textColor,
+                                modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current))
                         }
                     } else if (page is KeyboardPage.Overlay && page.route is OverlayRoute.Menu &&
                         callbacks.onEditQuickActions != null) {
+                        val iconStyle = com.kingzcheung.xime.ui.theme.currentThemeLook()?.iconStyle
                         Spacer(modifier = Modifier.width(4.dp))
                         KeyboardToolbarButton(callbacks.onEditQuickActions, iconButtonContainer,
                             modifier = Modifier.testTag("toolbar-edit"), slotWidth = toolbarSlot) {
-                            Icon(Icons.Default.Edit, contentDescription = "编辑排列", tint = protectedVisuals.textColor,
-                                modifier = Modifier.size(22.dp))
+                            Icon(com.kingzcheung.xime.ui.theme.ThemeIcons.railEdit(iconStyle) ?: Icons.Default.Edit,
+                                contentDescription = "编辑排列", tint = protectedVisuals.textColor,
+                                modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current))
                         }
                     } else if (callbacks.onHideKeyboard != null) {
                         Spacer(modifier = Modifier.width(4.dp))
@@ -1057,21 +1141,26 @@ fun CandidateBar(
                 )
             }
             if (rightCloses || rightHides) {
+                val iconStyle = com.kingzcheung.xime.ui.theme.currentThemeLook()?.iconStyle
                 if (closeAtRight) {
                     // 和下面收起键盘、空闲时的收起键同一格：同一个位置先关候选／联想，再点就收起键盘。
                     KeyboardToolbarButton({ callbacks.onCancelInput?.invoke() }, edgePressedFill,
                         modifier = Modifier.testTag("candidate-close-right"), restingFill = edgeButtonFill,
                         slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true) {
-                        Icon(Icons.Default.Close, contentDescription = if (closesAssociation) "关闭联想" else "取消输入",
+                        Icon(com.kingzcheung.xime.ui.theme.ThemeIcons.close(iconStyle) ?: Icons.Default.Close,
+                            contentDescription = if (closesAssociation) "关闭联想" else "取消输入",
                             tint = protectedVisuals.textColor, modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current))
                     }
                 } else if (state !is CandidateBarState.Idle && !rightClearShown && callbacks.onHideKeyboard != null) {
                     KeyboardToolbarButton(callbacks.onHideKeyboard, edgePressedFill,
                         modifier = Modifier.testTag("candidate-hide"), restingFill = edgeButtonFill,
                         slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true) {
-                        Icon(if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown else Icons.Default.KeyboardArrowDown,
+                        val hideIcon = com.kingzcheung.xime.ui.theme.ThemeIcons.hideKeyboard(isVoiceSticky, iconStyle)
+                            ?: if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown else Icons.Default.KeyboardArrowDown
+                        val hideSize = (if (iconStyle != null) 22.dp else 24.dp) * LocalCandidateSizeFactor.current
+                        Icon(hideIcon,
                             contentDescription = if (isVoiceSticky) "收起成悬浮条" else "收起键盘",
-                            tint = protectedVisuals.textColor, modifier = Modifier.size(24.dp * LocalCandidateSizeFactor.current))
+                            tint = protectedVisuals.textColor, modifier = Modifier.size(hideSize))
                     }
                 }
             } else if (state !is CandidateBarState.Idle && (candidatePageExpanded || hasAnyMore || isGlidePreview)) {
@@ -1137,10 +1226,14 @@ private fun HideKeyboardButton(
     tint: Color,
     slotWidth: androidx.compose.ui.unit.Dp?,
 ) {
+    val iconStyle = com.kingzcheung.xime.ui.theme.currentThemeLook()?.iconStyle
+    val hideIcon = com.kingzcheung.xime.ui.theme.ThemeIcons.hideKeyboard(isVoiceSticky, iconStyle)
+        ?: if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown else Icons.Default.KeyboardArrowDown
+    val hideSize = (if (iconStyle != null) 22.dp else 24.dp) * LocalCandidateSizeFactor.current
     KeyboardToolbarButton(onHide, background, modifier = Modifier.testTag("toolbar-hide"), slotWidth = slotWidth) {
-        Icon(if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown else Icons.Default.KeyboardArrowDown,
+        Icon(hideIcon,
             contentDescription = if (isVoiceSticky) "收起成悬浮条" else "收起键盘",
-            tint = tint, modifier = Modifier.size(24.dp * LocalCandidateSizeFactor.current))
+            tint = tint, modifier = Modifier.size(hideSize))
     }
 }
 
@@ -1182,14 +1275,12 @@ internal fun ToolbarActionButton(
         val surface = fill.copy(alpha = 1f)
         if (textContrast(visuals.accentColor, surface) >= 3f) visuals.accentColor.copy(alpha = 1f) else tint.copy(alpha = 1f)
     }
-    // 离线语音模型已在内存、按下就能说：图标稍微变绿，绿色主题改成右上角小圆点（用户 12-07，见 VoiceReadyColors）。
-    // 开着时照旧是强调色，不叠这一层。
-    val readyMark = if (action.item.id == "voice" && !action.active && voiceModelReady())
-        voiceReadyMark(tint, visuals.accentColor) else null
+    // 离线语音模型已在内存、按下就能说：麦克风由空心换成同轮廓实心，颜色保持主题原色（用户 12-18，见 VoiceReadyMark）。
+    val voiceReady = action.item.id == com.kingzcheung.xime.keyboard.ToolbarButton.VOICE.id &&
+        !action.active && voiceModelReady()
     val iconTint = when {
         glassActiveFill != null -> if (glassActiveFill.luminance() > 0.5f) Color.Black else Color.White
         action.active -> visuals.accentColor
-        readyMark != null -> readyMark.iconTint
         else -> tint
     }
     // 大屏参照 Gboard：整格都可点，按下/开启的底色是随格宽向两边拉长的胶囊；窄格仍是圆形。
@@ -1210,7 +1301,7 @@ internal fun ToolbarActionButton(
             .semantics {
                 selected = action.active
                 if (voiceActive) stateDescription = if (voiceState == RecognitionState.PROCESSING) "正在转录" else "正在聆听，点击结束"
-                else if (readyMark != null) stateDescription = VOICE_READY_DESCRIPTION
+                else if (voiceReady) stateDescription = VOICE_READY_DESCRIPTION
             }
             .then(if (inlineEditor?.active == true || LocalArrangingToolbar.current) Modifier else if (pressMenu != null) Modifier
                 // 读屏照样能点（clickable 那条路自带，这里补上）。
@@ -1240,10 +1331,143 @@ internal fun ToolbarActionButton(
         if (voiceActive && voiceState == RecognitionState.PROCESSING) {
             androidx.compose.material3.CircularProgressIndicator(Modifier.size(36.dp), color = visuals.accentColor, strokeWidth = 2.dp)
         }
-        ToolbarButtonIcon(action.item, tint = iconTint, active = action.active,
-            modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current).voiceReadyDot(readyMark?.dot)
-                .then(if (readyMark != null) Modifier.testTag("voice-ready-mark") else Modifier))
+        ToolbarButtonIcon(action.item, tint = iconTint, active = action.active, voiceReady = voiceReady,
+            modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current)
+                .then(if (voiceReady) Modifier.testTag("voice-ready-mark") else Modifier))
     }
+    }
+}
+
+/**
+ * 空闲工具栏最左侧的「隐藏独立面板开启态」按钮：
+ * - 单个开启时直接以高亮激活态显示该工具图标，点击即关闭；
+ * - 多个同时开启时按触发顺序先后叠层显示（最早在最底、最新在最顶），点击关闭最顶层工具后露出下一层。
+ */
+@Composable
+internal fun StackedHiddenPanelLeadingButton(
+    panels: List<ToolbarAction>,
+    visuals: CandidateBarVisuals,
+    iconTint: Color,
+    voiceAmplitude: Float,
+    voiceState: RecognitionState,
+    slotWidth: androidx.compose.ui.unit.Dp?,
+    modifier: Modifier = Modifier,
+) {
+    val top = panels.lastOrNull() ?: return
+    val visibleLayers = panels.takeLast(3)
+    val stackDepth = visibleLayers.lastIndex
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val pressAlpha by animateFloatAsState(
+        if (pressed) 1f else 0f,
+        animationSpec = tween(if (pressed) 0 else 300),
+        label = "hidden-panel-leading-press",
+    )
+    val voiceActive = top.item.id == com.kingzcheung.xime.keyboard.ToolbarButton.VOICE.id
+    val voiceLevel by animateFloatAsState(
+        if (voiceActive && voiceState == RecognitionState.LISTENING) microphoneLevel(voiceAmplitude) else 0f,
+        animationSpec = tween(100),
+        label = "hidden-panel-mic-level",
+    )
+    val listening = voiceActive && voiceState == RecognitionState.LISTENING
+    val pillSize = if (listening) androidx.compose.ui.unit.DpSize(36.dp, 36.dp)
+        else slotWidth?.let(::toolbarPillSize) ?: androidx.compose.ui.unit.DpSize(32.dp, 32.dp)
+    val glassActiveFill = visuals.glassControlBackground?.takeIf { !voiceActive }?.let { fill ->
+        val surface = fill.copy(alpha = 1f)
+        if (textContrast(visuals.accentColor, surface) >= 3f) visuals.accentColor.copy(alpha = 1f) else iconTint.copy(alpha = 1f)
+    }
+    val topIconTint = when {
+        glassActiveFill != null -> if (glassActiveFill.luminance() > 0.5f) Color.Black else Color.White
+        else -> visuals.accentColor
+    }
+    val topBaseFill = when {
+        listening -> Color.Transparent
+        glassActiveFill != null -> glassActiveFill
+        visuals.glassControlBackground != null -> androidx.compose.ui.graphics.lerp(
+            visuals.glassControlBackground, visuals.accentColor, 0.18f
+        ).copy(alpha = visuals.glassControlBackground.alpha)
+        else -> visuals.accentColor.copy(alpha = 0.28f)
+    }
+    // 多层叠放时顶层卡片用不透明混色底，彻底遮住下层卡片，避免上下图标重叠发花。
+    val stackBackdrop = if (visuals.isDarkTheme) Color(0xFF23242C) else Color(0xFFF3F4F8)
+    val effectiveTopBaseFill = if (stackDepth > 0 && !listening && topBaseFill.alpha < 0.99f) {
+        topBaseFill.compositeOver(stackBackdrop)
+    } else {
+        topBaseFill
+    }
+    val topFill = if (listening || pressAlpha <= 0f) effectiveTopBaseFill else {
+        val overlay = if (visuals.isDarkTheme) Color.White.copy(alpha = 0.12f * pressAlpha)
+            else Color.Black.copy(alpha = 0.08f * pressAlpha)
+        overlay.compositeOver(effectiveTopBaseFill)
+    }
+    val liquidEdge = com.kingzcheung.xime.ui.theme.LiquidGlass.surfacesOn() && !listening
+    val label = top.item.stateLabel(true)
+    val closeDesc = if (panels.size > 1) "关闭${label}（共${panels.size}个已开工具）" else "关闭$label"
+    val containerModifier = if (slotWidth != null) modifier.width(slotWidth).height(40.dp)
+        else modifier.size(40.dp)
+    Box(
+        containerModifier
+            .then(if (listening) Modifier.microphoneLevelHalo({ voiceLevel }, visuals.accentColor) else Modifier)
+            .semantics {
+                selected = true
+                contentDescription = closeDesc
+                if (voiceActive) stateDescription = if (voiceState == RecognitionState.PROCESSING) "正在转录" else "正在聆听，点击结束"
+            }
+            .clickable(interactionSource = source, indication = null, onClick = top.onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.testTag("toolbar-leading-hidden:${top.item.id}"))
+        val centerShiftX = (stackDepth * 1.5f).dp
+        val centerShiftY = (-stackDepth * 0.75f).dp
+        visibleLayers.forEachIndexed { index, layerAction ->
+            val depth = stackDepth - index
+            val offsetX = centerShiftX - (depth * 3.5f).dp
+            val offsetY = centerShiftY + (depth * 1.5f).dp
+            if (depth > 0) {
+                val layerScale = (1f - depth * 0.05f).coerceAtLeast(0.86f)
+                val layerFill = visuals.accentColor.copy(alpha = (0.18f - depth * 0.04f).coerceAtLeast(0.09f))
+                    .compositeOver(stackBackdrop)
+                val layerBorder = visuals.accentColor.copy(alpha = (0.50f - depth * 0.12f).coerceAtLeast(0.24f))
+                Box(
+                    Modifier
+                        .offset(x = offsetX, y = offsetY)
+                        .size(pillSize.width * layerScale, pillSize.height * layerScale)
+                        .clip(CircleShape)
+                        .background(layerFill)
+                        .border(0.85.dp, layerBorder, CircleShape)
+                        .testTag("toolbar-leading-stack-layer:${layerAction.item.id}"),
+                )
+            } else {
+                Box(
+                    Modifier
+                        .offset(x = offsetX, y = offsetY)
+                        .size(pillSize)
+                        .clip(CircleShape)
+                        .background(topFill)
+                        .then(
+                            if (stackDepth > 0 && !listening) Modifier.border(1.dp, visuals.accentColor.copy(alpha = 0.65f), CircleShape)
+                            else if (liquidEdge) Modifier.liquidGlassEdge(CAPSULE_RADIUS) { 1f }
+                            else Modifier
+                        )
+                        .testTag("toolbar-leading-stack:${panels.size}"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (voiceActive && voiceState == RecognitionState.PROCESSING) {
+                        androidx.compose.material3.CircularProgressIndicator(
+                            Modifier.size(36.dp),
+                            color = visuals.accentColor,
+                            strokeWidth = 2.dp,
+                        )
+                    }
+                    ToolbarButtonIcon(
+                        top.item,
+                        tint = topIconTint,
+                        active = true,
+                        modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -1301,16 +1525,24 @@ private fun ClipboardPreviewBar(
     val extracted = previews.subList(0, splitAt)
     val originals = previews.subList(splitAt, previews.size)
     val textMeasurer = rememberTextMeasurer()
-    val textStyle = LocalTextStyle.current.merge(TextStyle(fontSize = 15.sp))
+    val textStyle = LocalTextStyle.current.merge(
+        TextStyle(
+            fontSize = 15.sp,
+            platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+        )
+    )
     val density = LocalDensity.current
     val tallestPreviewPx = previews.maxOfOrNull {
         textMeasurer.measure(it.take(80), style = textStyle, maxLines = 1, softWrap = false).size.height
     } ?: 0
-    val verticalTextPadding = with(density) { ((44.dp - tallestPreviewPx.toDp()) / 2).coerceIn(0.dp, 7.dp) }
+    // 胶囊与工具栏其他胶囊同高（32dp，在 44dp 栏里上下各留 6dp 外边距），避免大屏缩小时贴边、气泡内部上下过空。
+    val verticalTextPadding = with(density) {
+        ((CLIPBOARD_CAPSULE_HEIGHT - tallestPreviewPx.toDp()) / 2).coerceIn(2.dp, 4.dp)
+    }
     val capsuleColor = visuals.preeditBackgroundColor.takeIf { it != Color.Unspecified }
         ?: MaterialTheme.colorScheme.surfaceContainer
     val liquidEdge = com.kingzcheung.xime.ui.theme.LiquidGlass.surfacesOn()
-    val capsuleModifier = Modifier.heightIn(min = 36.dp)
+    val capsuleModifier = Modifier.heightIn(min = CLIPBOARD_CAPSULE_HEIGHT)
         .clip(CircleShape)
         .background(capsuleColor)
         // 液态玻璃：强调色描边换成按键同款细亮边。
@@ -1320,7 +1552,7 @@ private fun ClipboardPreviewBar(
         KeyboardBackButton({ callbacks.onDismissClipboardPreview?.invoke() },
             iconButtonContainer, visuals.textColor, label = "返回工具栏",
             slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true)
-        BoxWithConstraints(Modifier.weight(1f).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+        BoxWithConstraints(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
             val itemGapPx = with(density) { 16.dp.roundToPx() }
             /** 一串预览排成一行要多宽；超过 [limitPx] 或有很长的一项就按 [limitPx] 算（反正要横滑）。 */
             fun rowTextWidth(items: List<String>, limitPx: Int): Int {
@@ -1352,7 +1584,7 @@ private fun ClipboardPreviewBar(
                         .testTag("clipboard-extracted-pill").padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically, overscrollEffect = null) {
                         itemsIndexed(extracted) { index, preview ->
-                            Text(preview, color = visuals.accentColor, fontSize = 15.sp, maxLines = 1,
+                            Text(preview, color = visuals.accentColor, style = textStyle, maxLines = 1,
                                 softWrap = false,
                                 modifier = Modifier.testTag("clipboard-preview-text:$index")
                                     .clickable { callbacks.onCandidateSelect(index) }
@@ -1366,31 +1598,32 @@ private fun ClipboardPreviewBar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(Icons.Default.ContentPaste, contentDescription = null,
-                        tint = visuals.textColor, modifier = Modifier.size(18.dp * LocalCandidateSizeFactor.current))
+                        tint = visuals.textColor, modifier = Modifier.size((18.dp * LocalCandidateSizeFactor.current).coerceAtMost(20.dp)))
                     if (image != null) {
                         ClipboardImagePreview(image,
                             modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                             onPaste = { callbacks.onClipboardImageSelect?.invoke(image) })
                     } else LazyRow(Modifier.weight(1f).padding(horizontal = 8.dp).testTag("clipboard-preview-scroll"),
+                        verticalAlignment = Alignment.CenterVertically,
                         overscrollEffect = null) {
                         itemsIndexed(originals) { index, preview ->
                             // 预览可横向滚动全部内容；换行仅在显示时折成空格，粘贴仍使用原文。
                             val candidateIndex = splitAt + index
-                            Text(preview, color = visuals.textColor, fontSize = 15.sp, maxLines = 1,
+                            Text(preview, color = visuals.textColor, style = textStyle, maxLines = 1,
                                 softWrap = false,
                                 modifier = Modifier.testTag("clipboard-preview-text:$candidateIndex")
                                     .clickable { callbacks.onCandidateSelect(candidateIndex) }
                                     .padding(vertical = verticalTextPadding, horizontal = if (index == 0) 0.dp else 8.dp))
                         }
                     }
-                    Box(Modifier.size(30.dp).clip(CircleShape)
+                    Box(Modifier.size(28.dp).clip(CircleShape)
                         .then(if (image != null) Modifier.testTag("clipboard-image-more") else Modifier)
                         .clickable {
                             (callbacks.onOpenClipboard ?: if (image != null) callbacks.onExpandClipboardImages else null)?.invoke()
                         },
                         contentAlignment = Alignment.Center) {
                         Icon(Icons.AutoMirrored.Filled.FormatListBulleted, contentDescription = "打开剪贴板",
-                            tint = visuals.accentColor, modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current))
+                            tint = visuals.accentColor, modifier = Modifier.size((20.dp * LocalCandidateSizeFactor.current).coerceAtMost(22.dp)))
                     }
                 }
             }
@@ -1407,6 +1640,7 @@ private fun ClipboardPreviewBar(
     }
 }
 
+private val CLIPBOARD_CAPSULE_HEIGHT = 32.dp
 private val CLIPBOARD_CAPSULE_GAP = 8.dp
 
 /** 自动填充建议那块左右各留的空，和剪贴板胶囊离两端按钮一样远。 */
@@ -1484,7 +1718,8 @@ private fun AutofillSuggestionBar(
                     }
                 }
             }
-            val widths = suggestions.map { com.kingzcheung.xime.service.InlineSuggestionViews.inflatedWidth(it) }
+            val fallbackChipPx = with(density) { 180.dp.roundToPx() }
+            val widths = suggestions.map { com.kingzcheung.xime.service.InlineSuggestionViews.inflatedWidth(it, fallbackChipPx) }
             var pages = autofillPages(widths, roomPx, gapPx)
             val chipRoomPx = if (pages.size > 1) (roomPx - moreButtonPx - gapPx).coerceAtLeast(0) else roomPx
             if (pages.size > 1) pages = autofillPages(widths, chipRoomPx, gapPx)
@@ -1594,14 +1829,87 @@ internal fun preeditStripRowDp(prefs: KeyboardInputPreferences, available: Boole
 /** 键盘留给「整行」拼音的高度（真实 dp）；只有键盘本身的主候选栏读到非 0，别处的候选栏照旧。 */
 internal val LocalPreeditStripRow = androidx.compose.runtime.staticCompositionLocalOf { 0.dp }
 
-/** 小签、整行里显示的拼音：首选是纠错来的就显示纠正后的读音（改动的字母标红），否则是拼音（拖选的那段标出来）。第二个值：是不是纠错。 */
+/** A02: 候选按下（ACTION_DOWN）时通知宿主锁定当刻候选快照，防按下至抬起期间异步重排换词误选。 */
+internal val LocalCandidatePressCapture =
+    androidx.compose.runtime.staticCompositionLocalOf<((index: Int, global: Boolean) -> Unit)?> { null }
+
+/**
+ * 逐字筛选激活时的预编辑区层次着色（无锁形图标）：
+ * - 已确定的汉字前缀置灰（降低对比度表示已固定）；
+ * - 当前正在筛选的首个未确定音节用主题强调色加粗标出；
+ * - 其余未确定音节保持正常正文色；
+ * - 尾部 `辅 ...` 条件标签用主题强调色轻标。
+ */
+internal fun styleLeadingAuxPreedit(
+    preeditText: String,
+    textColor: Color,
+    accentColor: Color,
+): AnnotatedString {
+    if (preeditText.isEmpty()) return AnnotatedString("")
+    val auxIdx = when {
+        preeditText.startsWith("辅 ") -> 0
+        else -> preeditText.lastIndexOf(" 辅 ").let { if (it >= 0) it + 1 else -1 }
+    }
+    val body = if (auxIdx >= 0) preeditText.substring(0, auxIdx) else preeditText
+    val auxSuffix = if (auxIdx >= 0) preeditText.substring(auxIdx) else ""
+    var confirmedEnd = 0
+    while (confirmedEnd < body.length) {
+        val cp = body.codePointAt(confirmedEnd)
+        val isAsciiCode = cp in 'a'.code..'z'.code || cp in 'A'.code..'Z'.code || cp in '0'.code..'9'.code
+        if (isAsciiCode || cp == ' '.code || cp == '\''.code) break
+        confirmedEnd += Character.charCount(cp)
+    }
+    var firstStart = confirmedEnd
+    while (firstStart < body.length && (body[firstStart] == ' ' || body[firstStart] == '\'' || body[firstStart] == '\u200B')) {
+        firstStart++
+    }
+    var firstEnd = firstStart
+    while (firstEnd < body.length && body[firstEnd] != ' ' && body[firstEnd] != '\'') {
+        firstEnd++
+    }
+    return androidx.compose.ui.text.buildAnnotatedString {
+        if (confirmedEnd > 0) {
+            withStyle(androidx.compose.ui.text.SpanStyle(color = textColor.copy(alpha = 0.55f))) {
+                append(body.substring(0, confirmedEnd))
+            }
+        }
+        if (firstStart > confirmedEnd) {
+            append(body.substring(confirmedEnd, firstStart))
+        }
+        if (firstEnd > firstStart) {
+            withStyle(androidx.compose.ui.text.SpanStyle(color = accentColor, fontWeight = FontWeight.Medium)) {
+                append(body.substring(firstStart, firstEnd))
+            }
+        }
+        if (firstEnd < body.length) {
+            append(body.substring(firstEnd))
+        }
+        if (auxSuffix.isNotEmpty()) {
+            withStyle(androidx.compose.ui.text.SpanStyle(color = accentColor)) {
+                append(auxSuffix)
+            }
+        }
+    }
+}
+
+/** 小签、整行里显示的拼音：首选是纠错来的就显示纠正后的读音（改动的字母标红），否则是拼音（拖选或逐字筛选的那段标出来）。第二个值：是不是纠错。 */
 @Composable
 private fun preeditLineLabel(state: CandidateBarState, preeditText: String, textColor: Color,
-    accentColor: Color): Pair<androidx.compose.ui.text.AnnotatedString, Boolean> {
-    val highlighted = (state as? CandidateBarState.ChineseCandidates)?.let { it.candidates.getOrNull(it.highlightIndex) }
+    accentColor: Color, apostropheSeparator: Boolean = false): Pair<androidx.compose.ui.text.AnnotatedString, Boolean> {
+    val chinese = state as? CandidateBarState.ChineseCandidates
+    val highlighted = chinese?.let { it.candidates.getOrNull(it.highlightIndex) }
     val corrected = highlighted?.let { LocalPreeditLineCorrections.current[it] }.orEmpty()
-    return if (corrected.isNotEmpty()) correctionAnnotatedString(corrected, textColor, LocalCorrectionFullScheme.current) to true
-        else sentenceSelectionText(preeditText, LocalSentenceSelection.current.value, accentColor) to false
+    if (corrected.isNotEmpty()) {
+        return correctionAnnotatedString(corrected, textColor, LocalCorrectionFullScheme.current,
+            separator = if (apostropheSeparator) '\'' else ' ') to true
+    }
+    val selection = LocalSentenceSelection.current.value
+    val base = if (selection == null && chinese?.auxCodeLeading == true) {
+        styleLeadingAuxPreedit(preeditText, textColor, accentColor)
+    } else {
+        AnnotatedString(preeditText)
+    }
+    return sentenceSelectionText(preeditText, selection, accentColor, base = base) to false
 }
 
 /**
@@ -1648,7 +1956,8 @@ private val CorrectionRed = Color(0xFFE53935)
 
 /** 纠错候选的拼音只显示改正后的读音（所打字母已在输入框里），改动的字母标红：补上的、换成的、对调的；多打的不再显示。 */
 internal fun correctionAnnotatedString(marks: String, plain: Color,
-    fullScheme: com.kingzcheung.xime.settings.DoublePinyinScheme? = null): androidx.compose.ui.text.AnnotatedString =
+    fullScheme: com.kingzcheung.xime.settings.DoublePinyinScheme? = null,
+    separator: Char = ' '): androidx.compose.ui.text.AnnotatedString =
     androidx.compose.ui.text.buildAnnotatedString {
         val keep = androidx.compose.ui.text.SpanStyle(color = plain)
         val changed = androidx.compose.ui.text.SpanStyle(color = CorrectionRed)
@@ -1660,7 +1969,7 @@ internal fun correctionAnnotatedString(marks: String, plain: Color,
             is com.kingzcheung.xime.rime.CorrectionMark.Missing -> withStyle(changed) { append(mark.letter) }
             is com.kingzcheung.xime.rime.CorrectionMark.Replace -> withStyle(changed) { append(mark.correct) }
             is com.kingzcheung.xime.rime.CorrectionMark.Swap -> withStyle(changed) { append(mark.correct) }
-            com.kingzcheung.xime.rime.CorrectionMark.Gap -> withStyle(keep) { append(' ') }
+            com.kingzcheung.xime.rime.CorrectionMark.Gap -> withStyle(keep) { append(separator) }
         }
     }
 
@@ -1689,8 +1998,11 @@ fun CandidateItem(
     learned: Boolean = false,
     /** 纠错来的候选：引擎给的逐音节纠正，代替拼音注释标出怎么改的。 */
     correction: String = "",
-    /** Shift 拖动指着别的候选时由候选栏统一画底色，这里先不画，保证只亮一个。 */
-    selectionFill: Boolean = true,
+    /**
+     * 候选栏统一画选中底色时（滑动、Shift 拖动指着别的候选），这里先不画，保证只亮一个；null 表示这里一直自己画。
+     * 只在绘制时读：整条底色第一次就位时它会翻一次，组合时读会让每个词的第一个字母把整排候选多重组一遍（12-15）。
+     */
+    selectionFill: (() -> Boolean)? = null,
     /** 候选栏还没滑动时藏起来的候选：不能点，也不接 Shift 拖动。 */
     interactive: Boolean = true,
     /** 左右留白（含在点按范围和选中底色里），见 [rememberCandidateItemPadding]。 */
@@ -1699,11 +2011,16 @@ fun CandidateItem(
     fit: CandidateFit? = null,
     allowSingleCharacterEdit: Boolean = false,
 ) {
+    val candidateSpeech = LocalCandidateSpeech.current
     // 登记位置给 Shift 拖动：从 Shift 拖到这里松手，按住 Shift 选它（释义模式上屏英文）。
     val dragSpace = LocalKeyDragSpace.current
     val dropBounds = remember(dragSpace) { CandidateHitBounds(dragSpace::bounds) }
     val currentClick by rememberUpdatedState(onClick)
     val currentLongClick by rememberUpdatedState(onLongClick)
+    val pressCapture by rememberUpdatedState(LocalCandidatePressCapture.current)
+    val currentIndex by rememberUpdatedState(index)
+    // A02: 按下瞬间锁定当前候选快照回调，防止 ACTION_DOWN→ACTION_UP 期间异步重排换词导致误提交新候选。
+    var pressedClick by remember { mutableStateOf<(() -> Unit)?>(null) }
     DisposableEffect(dropBounds, interactive) {
         if (interactive) CandidateDropTargets.shared.register(dropBounds, dropBounds::read) { currentClick() }
         onDispose {
@@ -1711,34 +2028,91 @@ fun CandidateItem(
             dropBounds.placed(null)
         }
     }
+    val highlight = if (index == 0) LocalSentenceCandidateHighlight.current else null
+    val mode = candidatePrimaryMode(text, index, interactive, onSentenceSelection != null, highlight)
+    val drag = if (mode == CandidatePrimaryMode.EDITABLE) remember(text) { CandidateSentenceDrag() } else null
+    var textOriginInRow by remember(text, mode) { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    val currentSentenceSelection by rememberUpdatedState(onSentenceSelection)
+    val currentSentenceSelectionChange by rememberUpdatedState(onSentenceSelectionChange)
+    val currentSentenceSelectionEnd by rememberUpdatedState(onSentenceSelectionEnd)
+    val rowSentenceGesture = if (drag == null) Modifier else Modifier
+        .magnifier(sourceCenter = {
+            if (drag.magnifier == androidx.compose.ui.geometry.Offset.Unspecified) drag.magnifier
+            else drag.magnifier + textOriginInRow
+        })
+        .sentenceCandidateGesture(
+            text, allowSingleCharacterEdit, { drag.layout }, { drag.magnifier = it },
+            preview = { range ->
+                drag.selection = range
+                if (range == null) currentSentenceSelectionEnd?.invoke()
+                else currentSentenceSelectionChange?.invoke(range.first, range.last + 1)
+            },
+            select = { from, to -> currentSentenceSelection?.invoke(from, to) },
+            showMenu = { currentLongClick?.invoke() },
+            pointOffset = { textOriginInRow },
+        )
+    val itemLook = com.kingzcheung.xime.ui.theme.currentThemeLook()
+    val pillHighlight = itemLook?.candidatePillShape == true
+    val selectedFillColor = itemLook?.candidateSelectedFill(textColor.luminance() > 0.5f) ?: accentColor.copy(alpha = 0.2f)
+    val effectiveHorizontalPadding = if (pillHighlight && isSelected) maxOf(horizontalPadding, 12.dp) else horizontalPadding
     Row(
         modifier = modifier
             .then(if (interactive) Modifier.onGloballyPositioned(dropBounds::placed) else Modifier)
             // 手柄：从键盘第一行往上走进候选栏，A 上屏（1.16）。藏在栏边的那个不登记，走到边时栏先滑一格。
             .then(if (interactive) gamepadTarget(GamepadTargetKind.CANDIDATE) else Modifier)
             .height(if (fit?.twoLines == true) maxOf(candidateItemHeight(fontSize), LocalCandidateRowHeight.current - 4.dp)
-                else candidateItemHeight(fontSize))
-            .clip(RoundedCornerShape(5.dp))
-            .background(
-                if (isSelected && selectionFill) accentColor.copy(alpha = 0.2f)
-                else Color.Transparent
-            )
-            .semantics { selected = isSelected }
+                else candidateItemHeight(fontSize) + if (pillHighlight) 2.dp else 0.dp)
+            .then(when {
+                !isSelected -> Modifier
+                selectionFill == null -> Modifier
+                    .clip(if (pillHighlight) CircleShape else RoundedCornerShape(5.dp))
+                    .background(selectedFillColor)
+                else -> Modifier.drawBehind {
+                    if (selectionFill()) {
+                        val cr = if (pillHighlight) size.height / 2f else 5.dp.toPx()
+                        drawRoundRect(selectedFillColor, cornerRadius = androidx.compose.ui.geometry.CornerRadius(cr))
+                    }
+                }
+            })
+            // 读屏念「按钮」。只写 selected、不写角色时，系统把它当成能勾选的，每个候选都念「单选按钮，未选中」（#1217）；
+            // 没高亮的干脆不写 selected，念完字就完。
+            .semantics {
+                role = Role.Button
+                if (isSelected) selected = true
+            }
             // 鼠标右键 = 长按（出固定 / 删除卡片），见 secondaryClick。
             .then(if (interactive && onLongClick != null) Modifier.secondaryClick { currentLongClick?.invoke() } else Modifier)
+            // 首候选可拖选改词时，整格 Row 共用 sentenceCandidateGesture，点边距/注释也不吞长按。
+            .then(rowSentenceGesture)
+            .then(if (interactive) Modifier.pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                        if (event.changes.any { it.pressed && !it.previousPressed }) {
+                            pressCapture?.invoke(currentIndex, false)
+                            pressedClick = currentClick
+                        }
+                    }
+                }
+            } else Modifier)
             .then(if (interactive) Modifier.combinedClickable(
-                onClick = onClick,
-                onLongClick = if (onSentenceSelection == null) onLongClick else null
+                onClick = {
+                    val tap = pressedClick ?: currentClick
+                    pressedClick = null
+                    tap()
+                },
+                onLongClick = if (drag == null) onLongClick?.let { { pressedClick = null; currentLongClick?.invoke() } } else null
             ) else Modifier)
-            .padding(horizontal = horizontalPadding, vertical = CANDIDATE_ITEM_VERTICAL_PADDING),
+            .padding(horizontal = effectiveHorizontalPadding, vertical = CANDIDATE_ITEM_VERTICAL_PADDING),
         verticalAlignment = Alignment.CenterVertically
     ) {
         val textSize = fit?.fontSize ?: fontSize
         val twoLineWidth = fit?.takeIf { it.twoLines }?.textWidth
-        val weight = if (isSelected) LocalSelectedCandidateWeight.current else FontWeight.Normal
+        val baseSelectedWeight = itemLook?.chineseLabelWeight ?: LocalSelectedCandidateWeight.current
+        val weight = if (isSelected) baseSelectedWeight else (itemLook?.chineseLabelWeight ?: FontWeight.Normal)
         val foreground = when {
             !isSelected -> textColor
-            weight != FontWeight.Normal -> selectedTextColor
+            pillHighlight || LocalSelectedCandidateWeight.current != FontWeight.Normal -> selectedTextColor
             else -> {
                 // 同一套字体的 400 和 500 可能落到同一个中文字形。只保留底色时也使用普通字色。
                 val surface = com.kingzcheung.xime.ui.theme.LocalMaterialPalette.current?.surface
@@ -1752,37 +2126,32 @@ fun CandidateItem(
             if (twoLineWidth != null) candidateTwoLineTextStyle(it, textSize) else it
         }.copy(shadow = textShadow).withInputTextLocale()
         // 两行时高度不受候选行限制：差一两个像素也画出第二行，不把它挤成「…」。
-        val textModifier = if (twoLineWidth != null) Modifier.width(with(LocalDensity.current) { twoLineWidth.toDp() })
-            .wrapContentHeight(unbounded = true) else Modifier.candidateBaseline(textSize)
+        // 单字读屏时念「张，紧张的张」，同音字才分得开。写在字自己身上：写在外面那层，读屏会连里面的字再念一遍。
+        val spoken = candidateSpeech?.invoke(text)
+        val textModifier = (if (twoLineWidth != null) Modifier.width(with(LocalDensity.current) { twoLineWidth.toDp() })
+            .wrapContentHeight(unbounded = true) else Modifier.candidateBaseline(textSize))
+            .then(if (spoken == null) Modifier else Modifier.semantics { contentDescription = spoken })
         val lines = if (twoLineWidth != null) 2 else 1
-        val highlight = if (index == 0) LocalSentenceCandidateHighlight.current else null
-        val mode = candidatePrimaryMode(text, index, interactive, onSentenceSelection != null, highlight)
         if (mode == CandidatePrimaryMode.PLAIN) {
-            Text(text = text, modifier = textModifier, color = foreground, fontSize = textSize,
+            // 手机字体缺字形的字（𰻝 biang 等）优先用内置补字字体画，补字字体也没有时画 1em 码位方框，见 ExtHanGlyphs；其余候选照旧走纯文字。
+            if (ExtHanGlyphs.mayNeed(text)) {
+                val styled = ExtHanGlyphs.styled(text)
+                Text(text = styled, modifier = textModifier, color = foreground,
+                    fontSize = textSize, maxLines = lines, fontFamily = candidateFontFamily,
+                    style = primaryStyle, overflow = TextOverflow.Ellipsis,
+                    inlineContent = ExtHanGlyphs.inlineContent(styled, foreground))
+            } else Text(text = text, modifier = textModifier, color = foreground, fontSize = textSize,
                 maxLines = lines, fontFamily = candidateFontFamily, style = primaryStyle, overflow = TextOverflow.Ellipsis)
         } else androidx.compose.runtime.key(mode) {
-            // 同一句退出改词后重新挂上布局回调，保证下一次长按拿到当前文字的命中位置。
-            val drag = if (mode == CandidatePrimaryMode.EDITABLE) remember(text) { CandidateSentenceDrag() } else null
-            val modifierWithGesture = if (drag == null) textModifier else {
-                val currentSentenceSelection by rememberUpdatedState(onSentenceSelection)
-                val currentSentenceSelectionChange by rememberUpdatedState(onSentenceSelectionChange)
-                val currentSentenceSelectionEnd by rememberUpdatedState(onSentenceSelectionEnd)
-                textModifier.magnifier(sourceCenter = { drag.magnifier })
-                    .sentenceCandidateGesture(
-                        text, allowSingleCharacterEdit, { drag.layout }, { drag.magnifier = it },
-                        preview = { range ->
-                            drag.selection = range
-                            if (range == null) currentSentenceSelectionEnd?.invoke()
-                            else currentSentenceSelectionChange?.invoke(range.first, range.last + 1)
-                        },
-                        select = { from, to -> currentSentenceSelection?.invoke(from, to) },
-                        showMenu = { currentLongClick?.invoke() },
-                    )
-            }
-            Text(text = sentenceCandidateText(text, index, drag?.selection, highlight, accentColor),
-                modifier = modifierWithGesture, onTextLayout = { if (drag != null) drag.layout = it },
+            val modifierWithOrigin = if (drag == null) textModifier else textModifier.then(
+                Modifier.onPlaced { coords -> textOriginInRow = coords.positionInParent() }
+            )
+            val styled = ExtHanGlyphs.styled(sentenceCandidateText(text, index, drag?.selection, highlight, accentColor))
+            Text(text = styled,
+                modifier = modifierWithOrigin, onTextLayout = { if (drag != null) drag.layout = it },
                 color = foreground, fontSize = textSize, maxLines = lines, fontFamily = candidateFontFamily,
-                style = primaryStyle, overflow = TextOverflow.Ellipsis)
+                style = primaryStyle, overflow = TextOverflow.Ellipsis,
+                inlineContent = ExtHanGlyphs.inlineContent(styled, foreground))
         }
         val followed = fit?.hideSecondary != true && (correction.isNotEmpty() || comment.isNotEmpty())
         if (learned) {
@@ -1943,12 +2312,15 @@ private fun CandidateExpansionButton(
     cornerRadius: androidx.compose.ui.unit.Dp? = null,
     continuousPill: Boolean = false,
 ) {
+    val chevronIcon = com.kingzcheung.xime.ui.theme.ThemeIcons.expandChevron(
+        com.kingzcheung.xime.ui.theme.currentThemeLook()?.iconStyle
+    ) ?: CANDIDATE_EXPANSION_ARROW
     KeyboardToolbarButton(onClick, background, restingFill = restingFill, slotWidth = slotWidth, cornerRadius = cornerRadius,
         continuousPill = continuousPill,
         modifier = Modifier.testTag("candidate-expansion").semantics { stateDescription = if (expanded) "已展开" else "已收起" }
             // 手柄：候选栏里往右走到头、或再往上走，就是按它（1.16）。
             .then(gamepadTarget(GamepadTargetKind.CANDIDATE, GamepadRole.EXPAND))) {
-        Icon(CANDIDATE_EXPANSION_ARROW,
+        Icon(chevronIcon,
             contentDescription = if (expanded) "返回键盘" else "展开候选词",
             tint = foreground, modifier = Modifier.size(24.dp * LocalCandidateSizeFactor.current).rotate(rotation))
     }
@@ -1983,34 +2355,40 @@ internal fun frostedCandidateStripOpacity(
 @Composable
 private fun Modifier.glassStripBoost(alpha: Float): Modifier {
     val shared = com.kingzcheung.xime.ui.theme.LocalSharedKeyboardBackdrop.current
-    val root = LocalView.current.rootView
+    val view = LocalView.current
+    val root = view.rootView
     val backdrop = shared?.takeIf { it.windowRoot === root }
+    val useRoot = backdrop?.composeRoot === view
     val feather = com.kingzcheung.xime.ui.theme.LocalGlassTopFeather.current?.takeIf { it.windowRoot === root }
     val fallback = backdrop?.fallback ?: com.kingzcheung.xime.ui.theme.LocalMaterialPalette.current?.surface
     var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    val windowLoc = remember { IntArray(2) }
     val surfaceKey = remember { Any() }
     if (backdrop != null) DisposableEffect(backdrop.reportSurfaceTop, surfaceKey) {
         onDispose { backdrop.reportSurfaceTop(surfaceKey, null) }
     }
     if (fallback == null) return this
     return onGloballyPositioned {
-        origin = it.positionInWindow()
+        origin = if (useRoot) it.positionInRoot() else it.positionInWindow()
         backdrop?.reportSurfaceTop?.invoke(surfaceKey, origin.y)
     }.then(com.kingzcheung.xime.ui.theme.motionRedrawIsolation(backdrop?.motion)).drawBehind {
-        drawUnderTopFeather(feather?.top?.value?.minus(origin.y), feather?.heightPx ?: 0f) {
-            val image = backdrop?.image?.takeIf { backdrop.frame.size.width > 0 && backdrop.frame.size.height > 0 }
-            if (image == null) drawRect(fallback.copy(alpha = 1f), alpha = alpha)
+        val featherTop = if (useRoot) feather?.localTop(view, origin.y, windowLoc)
+            else feather?.top?.value?.minus(origin.y)
+        drawUnderTopFeather(featherTop, feather?.heightPx ?: 0f) {
+            val activeFrame = backdrop?.currentFrame
+            val image = backdrop?.image?.takeIf { activeFrame != null && activeFrame.size.width > 0 && activeFrame.size.height > 0 }
+            if (image == null || activeFrame == null) drawRect(fallback.copy(alpha = 1f), alpha = alpha)
             else {
-                val offset = backdrop.frame.offsetIn(origin)
-                clipRect(offset.x, offset.y, offset.x + backdrop.frame.size.width,
-                    offset.y + backdrop.frame.size.height, androidx.compose.ui.graphics.ClipOp.Difference) {
+                val offset = activeFrame.offsetIn(origin)
+                clipRect(offset.x, offset.y, offset.x + activeFrame.size.width,
+                    offset.y + activeFrame.size.height, androidx.compose.ui.graphics.ClipOp.Difference) {
                     drawRect(fallback.copy(alpha = 1f), alpha = alpha)
                 }
                 clipRect {
                     // 动态背景：和键盘本体同一个样子动。
                     withSharedBackdropMotion(backdrop, offset) {
                         translate(offset.x, offset.y) {
-                            drawImage(image, dstSize = backdrop.frame.size, alpha = alpha,
+                            drawImage(image, dstSize = activeFrame.size, alpha = alpha,
                                 filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium)
                         }
                     }
@@ -2040,7 +2418,13 @@ private fun PreeditPreview(text: String, visuals: CandidateBarVisuals, onEdit: (
     }
     // 气泡在键盘外面（上方），键盘的玻璃模糊盖不到它：开玻璃时给气泡单独垫一块同样的实时模糊（用户反馈 10-31
     // 「字母显示栏的模糊会消失」：气泡底色和按键一样半透明，后面却是没模糊的应用）。区域按气泡在输入法窗口里的位置算。
-    val bubbleBounds = remember { mutableStateOf<IntRect?>(null) }
+    // 弹窗在输入法窗口里的位置，和气泡在弹窗里的位置：弹窗按档留宽（见 [PreeditStableWindow]），比气泡宽，模糊和编辑条要按气泡本身算。
+    val popupOffset = remember { mutableStateOf<IntOffset?>(null) }
+    val labelRect = remember { mutableStateOf<IntRect?>(null) }
+    val bubbleBounds = remember { androidx.compose.runtime.derivedStateOf {
+        val offset = popupOffset.value ?: return@derivedStateOf null
+        labelRect.value?.let { IntRect(offset + it.topLeft, it.size) }
+    } }
     // 气泡最宽不超过输入法窗口实际的像素宽（两边各留 margin），整块留在屏幕里。原来按 screenWidthDp 换的 dp 限宽、按弹窗量到的
     // 窗口宽摆位置：平板横屏长句时气泡比屏幕宽，又从键盘左边开始，第一行右边被屏幕切掉（11-30 平板 r9 截图）。
     val root = LocalView.current.rootView
@@ -2064,10 +2448,7 @@ private fun PreeditPreview(text: String, visuals: CandidateBarVisuals, onEdit: (
                         (width - popupContentSize.width - margin).coerceAtLeast(margin)),
                     (anchorBounds.top - lift - popupContentSize.height - gap).coerceIn(0,
                         (windowSize.height - popupContentSize.height).coerceAtLeast(0)),
-                ).also { offset ->
-                    val bounds = IntRect(offset, popupContentSize)
-                    if (bubbleBounds.value != bounds) bubbleBounds.value = bounds
-                }
+                ).also { offset -> if (popupOffset.value != offset) popupOffset.value = offset }
             }
         }
     }
@@ -2075,7 +2456,8 @@ private fun PreeditPreview(text: String, visuals: CandidateBarVisuals, onEdit: (
     if (floatingPreeditBlurBehind(glass)) {
         // 气泡内容最少 44dp 高、上下各留 6dp，真正的底色块在中间，圆角 4dp（见下面 PreeditLabel）。
         val inset = with(density) { 6.dp.roundToPx() }
-        PreeditBubbleBlur(bubbleBounds.value?.let { IntRect(it.left, it.top + inset, it.right, it.bottom - inset) },
+        // 气泡位置只在模糊那里读（见 [PreeditBubbleBlurAt]）：这里读的话，气泡每键变宽都会让这一层连同弹窗再重组、再画一帧。
+        PreeditBubbleBlurAt({ bubbleBounds.value?.let { IntRect(it.left, it.top + inset, it.right, it.bottom - inset) } },
             glass.blurRadiusDp, with(density) { 4.dp.toPx() }, hidden)
     }
     val origin = LocalPreeditOrigin.current
@@ -2088,14 +2470,70 @@ private fun PreeditPreview(text: String, visuals: CandidateBarVisuals, onEdit: (
         }
         open(letters)
     } }
-    Popup(popupPositionProvider = positionProvider, properties = preeditPopupProperties(hidden)) {
+    ImeChildWindow(positionProvider, preeditWindowFlags(hidden), hidden) {
         // 弹窗里的 dp 按弹窗自己的 density：像素宽在这里换，不用外面候选栏（可能放大过）的 dp。
         val popupDensity = LocalDensity.current
         val maxWidth = rootWidthPx()?.let { px -> with(popupDensity) { (px - 2 * margin).coerceAtLeast(0).toDp() } }
             ?: (screenWidth - 16.dp)
-        PreeditLabel(text, visuals, edit.takeUnless { hidden }, Modifier.widthIn(max = maxWidth)
-            .heightIn(min = 44.dp).padding(vertical = 6.dp).then(if (hidden) HiddenPreeditBubble else Modifier),
-            solidBackground = bubbleColor, maxLines = PREEDIT_BUBBLE_MAX_LINES, hidden = hidden)
+        PreeditStableWindow(align, with(popupDensity) { maxWidth.roundToPx() },
+            with(popupDensity) { PREEDIT_WINDOW_STEP.roundToPx() }, labelRect) {
+            PreeditLabel(text, visuals, edit.takeUnless { hidden }, Modifier.widthIn(max = maxWidth)
+                .heightIn(min = 44.dp).padding(vertical = 6.dp).then(if (hidden) HiddenPreeditBubble else Modifier),
+                solidBackground = bubbleColor, maxLines = PREEDIT_BUBBLE_MAX_LINES, hidden = hidden)
+        }
+    }
+}
+
+/** 拼音气泡弹窗按这么宽一档一档放宽（见 [PreeditStableWindow]）。 */
+private val PREEDIT_WINDOW_STEP = 64.dp
+
+/**
+ * 拼音气泡的弹窗不跟着每个字母改大小（12-13 平板 1.16.11 实测）：Compose 的 Popup 内容一变大小、甚至只是重新排版，
+ * 就调一次 WindowManager.updateViewLayout，打 1000 键弹窗重排 2990 次、模糊底窗 1155 次；改成「编码显示在输入框」后
+ * 每键 CyIME 少 18 ms CPU、system_server 少 32 ms、surfaceflinger 少 11 ms，日志少 87%。
+ *
+ * 这里把弹窗定成一个固定大小（宽按 [stepPx] 一档档只放不收，最多 [maxWidthPx]；高按内容只放不收），气泡在里面按 [align] 靠左、居中或靠右摆，
+ * 外面的 Box 用 propagateMinConstraints 把固定大小传进来：字母变了只在这一层里重排，不再往上叫整个弹窗重新布局，
+ * 也就不再每键动窗口。超过这一档时才放宽一次（那一帧气泡右边可能被切一下，下一帧放宽）。
+ * 编码清空（[PreeditLabel] hidden）时窗口照旧留着、透明且不接触摸，下一个词接着用。
+ * [labelRect] 写气泡在弹窗里的位置和大小，模糊底窗、编辑条按它算。
+ */
+@Composable
+private fun PreeditStableWindow(align: String, maxWidthPx: Int, stepPx: Int,
+    labelRect: androidx.compose.runtime.MutableState<IntRect?>, content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    var windowWidth by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var windowHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val fixed = windowWidth > 0 && windowHeight > 0
+    Box(if (fixed) with(density) { Modifier.size(windowWidth.toDp(), windowHeight.toDp()) } else Modifier,
+        propagateMinConstraints = true) {
+        androidx.compose.ui.layout.Layout(content) { measurables, constraints ->
+            val child = measurables.firstOrNull()?.measure(androidx.compose.ui.unit.Constraints(
+                maxWidth = maxOf(maxWidthPx, 1),
+                maxHeight = if (constraints.hasBoundedHeight) maxOf(constraints.maxHeight, windowHeight, 1)
+                    else androidx.compose.ui.unit.Constraints.Infinity))
+            val childWidth = child?.width ?: 0
+            val childHeight = child?.height ?: 0
+            val width = if (constraints.hasFixedWidth) constraints.maxWidth else childWidth
+            val height = if (constraints.hasFixedHeight) constraints.maxHeight else childHeight
+            layout(width, height) {
+                val x = when (align) {
+                    SettingsPreferences.PREEDIT_ALIGN_CENTER -> (width - childWidth) / 2
+                    SettingsPreferences.PREEDIT_ALIGN_RIGHT -> width - childWidth
+                    else -> 0
+                }.coerceAtLeast(0)
+                val y = (height - childHeight).coerceAtLeast(0)
+                child?.place(x, y)
+                val placed = IntRect(IntOffset(x, y), IntSize(childWidth, childHeight))
+                if (labelRect.value != placed) labelRect.value = placed
+                // 只放不收：比现在这档宽、高才放宽，下一帧窗口换成新的大小。
+                if (childWidth > 1 && childHeight > 1) {
+                    val wanted = ((childWidth + stepPx - 1) / stepPx * stepPx).coerceAtMost(maxOf(maxWidthPx, childWidth))
+                    if (wanted > windowWidth) windowWidth = wanted
+                    if (childHeight > windowHeight) windowHeight = childHeight
+                }
+            }
+        }
     }
 }
 
@@ -2163,8 +2601,8 @@ private fun PreeditTab(text: androidx.compose.ui.text.AnnotatedString, textColor
         val topLeftPx = if (isRtl) endPx else startPx
         val topRightPx = if (isRtl) startPx else endPx
         // 底边紧贴候选栏，下两角必须为 0f 直角，与候选栏顶边无缝拼接不留未模糊圆角缺口。
-        PreeditBubbleBlur(
-            tabBounds.value, glass.blurRadiusDp, baseCornerPx, hidden,
+        PreeditBubbleBlurAt(
+            { tabBounds.value }, glass.blurRadiusDp, baseCornerPx, hidden,
             cornerRadiiPx = floatArrayOf(topLeftPx, topLeftPx, topRightPx, topRightPx, 0f, 0f, 0f, 0f),
         )
     }
@@ -2180,8 +2618,7 @@ private fun PreeditTab(text: androidx.compose.ui.text.AnnotatedString, textColor
         // 点在哪个字母后面，打开后光标就在哪（纠错读音对不上打的字母，光标照旧）。
         open(if (corrected) null else tap.lettersBefore(slop))
     } }
-    Popup(popupPositionProvider = positionProvider, properties = preeditPopupProperties(hidden)) {
-        val placed = tabBounds.value
+    ImeChildWindow(positionProvider, preeditWindowFlags(hidden), hidden) {
         val popupDensity = LocalDensity.current
         val stripWidth = with(popupDensity) { stripWidthPx.toDp() }
         val notchDp = with(popupDensity) { notch.toDp() }
@@ -2204,7 +2641,7 @@ private fun PreeditTab(text: androidx.compose.ui.text.AnnotatedString, textColor
             .then(if (edit != null && !hidden) tap.record().clickable(role = Role.Button, onClickLabel = "编辑拼音", onClick = edit) else Modifier)
             // 藏起来（窗口留着等下一个词）时不挂标签：清空语义只管合并树，不合并的树里子节点照样在，测试和无障碍要当小签已经没了。
             .padding(horizontal = if (strip) 12.dp else 8.dp).then(if (hidden) Modifier else Modifier.testTag("preedit-tab"))
-            .then(if (placed != null && !hidden) Modifier.semantics { this[PreeditPopupBoundsKey] = placed } else Modifier),
+            .semantics { if (!hidden) tabBounds.value?.let { this[PreeditPopupBoundsKey] = it } },
             contentAlignment = when {
                 !strip || left -> Alignment.CenterStart
                 right -> Alignment.CenterEnd
@@ -2303,12 +2740,23 @@ internal fun preeditTabColor(fallbackSurface: Color): Color {
 
 /**
  * 拼音气泡是单独的 Popup 小窗口。窗口一拆，系统会拿它最后一帧放退出动画：先往下沉一小段，约半秒才没
- * （用户 11-06 转来的反馈）；开窗口又要等系统加窗口、建画面。所以编码清空时只把气泡画成全透明、不接触摸，
+ * （用户 11-06 转来的反馈）；开窗口又要等系统加窗口、建画面。所以编码清空时只把气泡画成全透明、不接触摸
+ * （整窗透明度也设 0，不然系统会吃掉点在它底下应用上的触摸，见 [ImeChildWindow]），
  * 连打时复用，停顿后拆掉透明窗口。退出动画播的是空白。位置、底色、不透明度都不变。
  */
 @Composable
 internal fun PreeditBubbleHost(visible: Boolean, bubble: @Composable (hidden: Boolean) -> Unit) {
-    // 透明的 Compose Popup 仍逐帧检查位置，不能一直留着；但 500 ms 太短，词和词之间稍一停顿窗口就拆了，
+    // 编辑剪贴板、常用语的窗口开在候选栏正上方。同一层的窗口后开的在上面：留着复用的气泡窗口比它早开，
+    // 接着打的拼音就一直压在它底下看不见（#1182，1.16.12 起）。它一开就换新的气泡窗口。
+    androidx.compose.runtime.key(LocalPreeditBelowWindow.current) { ReusedPreeditBubble(visible, bubble) }
+}
+
+/** 候选栏上方正开着的编辑窗口（哪一条）；没开时为 null。见 [PreeditBubbleHost]。 */
+internal val LocalPreeditBelowWindow = androidx.compose.runtime.compositionLocalOf<Any?> { null }
+
+@Composable
+private fun ReusedPreeditBubble(visible: Boolean, bubble: @Composable (hidden: Boolean) -> Unit) {
+    // 透明窗口不能一直留着（占着一个系统窗口）；但 500 ms 太短，词和词之间稍一停顿窗口就拆了，
     // 下个词的第一个字母又要等系统新开窗口（撤回了 12-02 fb7141e95 的效果）。留 [PREEDIT_WINDOW_KEEP_MS]：
     // 连着打字时一直复用，真停下来才拆。再次输入时离开这个分支，自动取消上一个词的延迟释放。
     var windowOpen by remember { mutableStateOf(false) }
@@ -2323,32 +2771,19 @@ internal fun PreeditBubbleHost(visible: Boolean, bubble: @Composable (hidden: Bo
     if (visible || windowOpen) bubble(!visible)
 }
 
-/** 编码清空后透明气泡窗口留多久等下一个词（打字间的停顿一般在这之内）。 */
+/** 编码清空后透明气泡窗口留多久等下一个词（兼顾连打复用与两秒内停顿不断窗）。 */
 internal const val PREEDIT_WINDOW_KEEP_MS = 5_000L
 
 /**
- * 拼音气泡、小签的浮窗属性：不抢焦点；藏起来（透明、留着窗口等下一个词）时也不接触摸，点到那块的手指照常落到应用上。
- * 改 flags 不换窗口，Compose 只更新窗口参数。
+ * 拼音气泡、小签的浮窗 flags（窗口见 [ImeChildWindow]）：不抢焦点；藏起来（透明、留着窗口等下一个词）时也不接触摸，
+ * 点到那块的手指照常落到应用上（整窗透明度同时设 0，见 [ImeChildWindow]）。改 flags 不换窗口，只更新窗口参数。
+ * [clipped] = false 时可以超出屏幕可见区（悬浮键盘转过时的气泡）。
  */
-private val PreeditPopupShown = PopupProperties(
-    flags = android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_IGNORE_CHEEK_PRESSES,
-    dismissOnBackPress = false, dismissOnClickOutside = false)
-private val PreeditPopupHidden = PopupProperties(
-    flags = android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_IGNORE_CHEEK_PRESSES or
-        android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-    dismissOnBackPress = false, dismissOnClickOutside = false)
-private val PreeditPopupShownUnclipped = PopupProperties(
-    flags = android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_IGNORE_CHEEK_PRESSES or
-        android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-    dismissOnBackPress = false, dismissOnClickOutside = false)
-private val PreeditPopupHiddenUnclipped = PopupProperties(
-    flags = android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_IGNORE_CHEEK_PRESSES or
-        android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-    dismissOnBackPress = false, dismissOnClickOutside = false)
-
-internal fun preeditPopupProperties(hidden: Boolean, clipped: Boolean = true): PopupProperties = when {
-    clipped -> if (hidden) PreeditPopupHidden else PreeditPopupShown
-    else -> if (hidden) PreeditPopupHiddenUnclipped else PreeditPopupShownUnclipped
+internal fun preeditWindowFlags(hidden: Boolean, clipped: Boolean = true): Int {
+    var flags = android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_IGNORE_CHEEK_PRESSES
+    if (!clipped) flags = flags or android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+    if (hidden) flags = flags or android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+    return flags
 }
 
 /** 透明且没有语义节点：测试和无障碍都当气泡已经没了。 */
@@ -2414,6 +2849,23 @@ internal fun PreeditBubbleBlur(
     hidden: Boolean = false,
     cornerRadiiPx: FloatArray? = null,
 ) {
+    val current = androidx.compose.runtime.rememberUpdatedState(region)
+    PreeditBubbleBlurAt({ current.value }, blurRadiusDp, cornerRadiusPx, hidden, cornerRadiiPx)
+}
+
+/**
+ * 同 [PreeditBubbleBlur]，位置给成一个读状态的函数，只在这里读：位置变了直接挪模糊窗，不让调用的那一层重组。
+ * 12-14 平板 1.16.12 实测：气泡位置（labelRect/tabBounds）在弹窗排版时写，原来在气泡外层组合里读，
+ * 每按一键外层（键盘窗口里的候选栏那一块）和气泡弹窗都要再重组、再画一帧。
+ */
+@Composable
+internal fun PreeditBubbleBlurAt(
+    region: () -> IntRect?,
+    blurRadiusDp: Float,
+    cornerRadiusPx: Float,
+    hidden: Boolean = false,
+    cornerRadiiPx: FloatArray? = null,
+) {
     val view = LocalView.current
     val rootView = view.rootView
     val context = LocalContext.current
@@ -2436,16 +2888,24 @@ internal fun PreeditBubbleBlur(
         blur.setVisible(true)
         onDispose { blur.dispose() }
     }
-    SideEffect {
+    fun place(area: IntRect?) {
         val loc = IntArray(2)
         val attached = view.isAttachedToWindow
         if (attached) view.getLocationInWindow(loc)
-        val windowBounds = region?.let(::popupWindowBounds)
+        val windowBounds = area?.let(::popupWindowBounds)
         val windowRect = windowBounds?.let { android.graphics.Rect(it.left, it.top, it.right, it.bottom) }
         val measuredAt = if (attached && windowRect != null) IntOffset(loc[0], loc[1]) else null
+        blur.setRegion(windowRect, measuredAt)
+    }
+    SideEffect {
         blur.setOpacity(preeditBubbleBlurAlpha(hidden))
         blur.configure(true, radiusPx, cornerRadiusPx, cornerRadiiPx)
-        blur.setRegion(windowRect, measuredAt)
+        // 第一次和透明度、半径变了时照原样按当前位置摆一次；之后位置变了由下面的收集接着挪。
+        place(region())
+    }
+    val currentRegion = androidx.compose.runtime.rememberUpdatedState(region)
+    LaunchedEffect(blur) {
+        androidx.compose.runtime.snapshotFlow { currentRegion.value() }.collect { place(it) }
     }
 }
 
@@ -2468,7 +2928,7 @@ private fun RotatedPreeditPreview(text: String, visuals: CandidateBarVisuals, on
             }
         }
     }
-    Popup(popupPositionProvider = positionProvider, properties = preeditPopupProperties(hidden, clipped = false)) {
+    ImeChildWindow(positionProvider, preeditWindowFlags(hidden, clipped = false), hidden) {
         Box(Modifier.layout { measurable, _ ->
             val placeable = measurable.measure(androidx.compose.ui.unit.Constraints())
             labelSize[0] = placeable.width
@@ -2523,6 +2983,11 @@ internal fun PreeditLabel(text: String, visuals: CandidateBarVisuals,
     solidBackground: Color? = null,
     /** 大于 1 时放不下就折行，最多这么多行，再多在里面上下滚。 */
     maxLines: Int = 1, hidden: Boolean = false) {
+    // 窗口等待复用期间已不可见：跳过滚动状态、文本排版与字符测量，只绘制最小透明占位以减少 RenderThread 开销。
+    if (hidden) {
+        Spacer(modifier.size(1.dp))
+        return
+    }
     val scrollState = rememberScrollState()
     // The input preview must expose newly typed syllables once it reaches the available width.
     // A manual scroll remains untouched until the text or viewport changes.
@@ -2531,14 +2996,19 @@ internal fun PreeditLabel(text: String, visuals: CandidateBarVisuals,
             scrollState.scrollTo(scrollState.maxValue)
         }
     }
+    val themeLook = com.kingzcheung.xime.ui.theme.currentThemeLook()
+    val pillPreedit = themeLook?.candidatePillShape == true
     val background = if (visuals.preeditBackgroundColor != Color.Unspecified) visuals.preeditBackgroundColor
         else if (visuals.textColor.luminance() > 0.5f) Color(0xFF2D2F31) else Color(0xFFFAFAFA)
     val surface = solidBackground?.let {
-        Modifier.heightIn(min = PreeditStyle.SurfaceHeight).clip(RoundedCornerShape(4.dp)).background(it)
-            .padding(horizontal = 8.dp)
+        Modifier.heightIn(min = PreeditStyle.SurfaceHeight)
+            .clip(RoundedCornerShape(if (pillPreedit) 12.dp else 4.dp))
+            .background(it)
+            .padding(horizontal = if (pillPreedit) 12.dp else 8.dp)
     } ?: Modifier.preeditSurface(background)
-    val textColor = solidBackground?.let { readableThemeText(visuals.textColor, it.copy(alpha = 1f)) }
-        ?: visuals.textColor.copy(alpha = if (visuals.opaqueComments) 1f else 0.9f)
+    val basePreeditText = if (pillPreedit && visuals.selectedTextColor != Color.Unspecified) visuals.selectedTextColor else visuals.textColor
+    val textColor = solidBackground?.let { readableThemeText(basePreeditText, it.copy(alpha = 1f)) }
+        ?: basePreeditText.copy(alpha = if (visuals.opaqueComments) 1f else 0.9f)
     // 半透明的气泡：后面是白是黑都按最坏情况算，拼音不够 4.5:1 时垫和候选栏玻璃同一种柔光托底。
     val halo = remember(textColor, solidBackground) { floatingPreeditHalo(textColor, solidBackground) }
     val tap = remember { PreeditTapPoint() }
@@ -2551,13 +3021,21 @@ internal fun PreeditLabel(text: String, visuals: CandidateBarVisuals,
         // 编码已区分自动分割（空格）和手动分词号（'），九键见 t9MarkedPreedit、字母键盘见 editablePreeditText；
         // 气泡里不要再合并成同一种符号（用户 12-06）。
         val shownText = text
-        val caretAlpha = preeditCaretAlpha(!hidden && com.kingzcheung.xime.service.PREEDIT_CARET in shownText)
+        val caret = com.kingzcheung.xime.service.PREEDIT_CARET in shownText
+        val caretAlpha = preeditCaretAlpha(caret)
         // 折行时在隔音符后面垫零宽空格：tou'ming'du 整串没有空格，不垫就只能从音节中间断开。
-        val displayText = if (maxLines > 1) shownText.replace("'", "'\u200B") else shownText
-        val plainAnnotated = sentenceSelectionText(displayText, LocalSentenceSelection.current.value, visuals.accentColor,
-            preeditWithCaret(displayText, visuals.accentColor, textColor, visuals.selectedTextColor, caretAlpha))
-        val annotated = (LocalPreeditToneText.current?.let { plainAnnotated.withSameLengthText(it) } ?: plainAnnotated)
-            .withDrawnStrokes(LocalStrokeGlyphDrawing.current)
+        val displayText = if (maxLines > 1 && '\'' in shownText) shownText.replace("'", "'\u200B") else shownText
+        val selection = LocalSentenceSelection.current.value
+        val toneText = LocalPreeditToneText.current
+        val drawStrokes = LocalStrokeGlyphDrawing.current
+        val annotated = if (!caret && selection == null && toneText == null && !drawStrokes) {
+            androidx.compose.ui.text.AnnotatedString(displayText)
+        } else {
+            val plainAnnotated = sentenceSelectionText(displayText, selection, visuals.accentColor,
+                preeditWithCaret(displayText, visuals.accentColor, textColor, visuals.selectedTextColor, caretAlpha))
+            (toneText?.let { plainAnnotated.withSameLengthText(it) } ?: plainAnnotated)
+                .withDrawnStrokes(drawStrokes)
+        }
         val strokeContent = strokeInlineContent(textColor)
         val textStyle = LocalTextStyle.current.copy(shadow = visuals.textShadow)
         if (maxLines <= 1) {
@@ -2571,21 +3049,22 @@ internal fun PreeditLabel(text: String, visuals: CandidateBarVisuals,
             val viewportPx = with(density) { (lineHeight * maxLines).roundToPx() }
             val lines = rememberScrollState()
             var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
-            LaunchedEffect(displayText, layout, lines.maxValue) {
-                val result = layout ?: return@LaunchedEffect
-                if (lines.maxValue == 0 || lines.maxValue == Int.MAX_VALUE) return@LaunchedEffect
-                val caret = displayText.indexOf(com.kingzcheung.xime.service.PREEDIT_CARET)
-                val target = if (caret < 0 || caret >= result.layoutInput.text.length) lines.maxValue else {
-                    val line = result.getLineForOffset(caret)
-                    val top = result.getLineTop(line).roundToInt()
-                    val bottom = result.getLineBottom(line).roundToInt()
-                    when {
-                        top < lines.value -> top
-                        bottom > lines.value + viewportPx -> bottom - viewportPx
-                        else -> lines.value
+            if (lines.maxValue > 0 && lines.maxValue != Int.MAX_VALUE) {
+                LaunchedEffect(displayText, layout, lines.maxValue) {
+                    val result = layout ?: return@LaunchedEffect
+                    val caretPos = displayText.indexOf(com.kingzcheung.xime.service.PREEDIT_CARET)
+                    val target = if (caretPos < 0 || caretPos >= result.layoutInput.text.length) lines.maxValue else {
+                        val line = result.getLineForOffset(caretPos)
+                        val top = result.getLineTop(line).roundToInt()
+                        val bottom = result.getLineBottom(line).roundToInt()
+                        when {
+                            top < lines.value -> top
+                            bottom > lines.value + viewportPx -> bottom - viewportPx
+                            else -> lines.value
+                        }
                     }
+                    lines.scrollTo(target.coerceIn(0, lines.maxValue))
                 }
-                lines.scrollTo(target.coerceIn(0, lines.maxValue))
             }
             Text(annotated, color = textColor, fontSize = PreeditStyle.FontSize, lineHeight = lineHeight,
                 softWrap = true, style = textStyle, inlineContent = strokeContent, onTextLayout = { layout = it; tap.layout(it) },
@@ -2632,7 +3111,10 @@ private fun rememberFirstScreenCount(texts: List<String>, enabled: Boolean, avai
             val padding = with(density) { 2 * itemPadding.roundToPx() }
             val style = candidatePrimaryTextStyle(fontSize, fontFamily, FontWeight.Normal)
             val fitting = candidatePrefixCount(texts.size, availablePx, with(density) { spacing.roundToPx() }) { index ->
-                textWidths.of(candidateNumberedText(texts[index], index, numbered), style) + padding
+                val raw = candidateNumberedText(texts[index], index, numbered)
+                val measuredWidth = if (ExtHanGlyphs.mayNeed(raw)) textWidths.of(ExtHanGlyphs.styled(raw), style)
+                    else textWidths.of(raw, style)
+                measuredWidth + padding
             }
             fitting.coerceAtMost(texts.size)
         }
@@ -2732,7 +3214,9 @@ internal fun FixedCandidateStrip(
             } else { highlightBox.snapTo(target); highlightShown = true }
         }
     }
-    val highlightAccent = visuals.accentColor
+    val stripLook = com.kingzcheung.xime.ui.theme.currentThemeLook()
+    val stripPillHighlight = stripLook?.candidatePillShape == true
+    val highlightFill = stripLook?.candidateSelectedFill(visuals.isDarkTheme) ?: visuals.accentColor.copy(alpha = 0.2f)
     val associationFocus = associationHighlight?.takeIf { candidates.isEmpty() }
     val highlightVisible = candidates.isNotEmpty() || associationFocus in associations.indices
     // 候选栏里这条铺满栏高（见 candidateGapTaps），候选照旧上下居中。
@@ -2740,9 +3224,11 @@ internal fun FixedCandidateStrip(
         .onGloballyPositioned { stripOriginX = it.positionInWindow().x; stripRootOrigin = it.boundsInRoot().topLeft }
         .drawBehind {
             val rect = highlightBox.value
-            if (highlightShown && highlightVisible && focusedOnScreen && CandidateDropTargets.shared.hoveredBounds == null && rect.width > 0f)
-                drawRoundRect(highlightAccent.copy(alpha = 0.2f), rect.topLeft - stripRootOrigin, rect.size,
-                    androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()))
+            if (highlightShown && highlightVisible && focusedOnScreen && CandidateDropTargets.shared.hoveredBounds == null && rect.width > 0f) {
+                val cr = if (stripPillHighlight) rect.height / 2f else 5.dp.toPx()
+                drawRoundRect(highlightFill, rect.topLeft - stripRootOrigin, rect.size,
+                    androidx.compose.ui.geometry.CornerRadius(cr))
+            }
         }, contentAlignment = Alignment.CenterStart) {
         // 中缝在本条内的位置（像素）；未测到位置前按整条排。
         val localGap = gapWindowX?.takeUnless { stripOriginX.isNaN() }?.let { (l, r) ->
@@ -2771,8 +3257,9 @@ internal fun FixedCandidateStrip(
             fun bodyWidth(index: Int): Int = bodyWidths.getOrPut(index) {
                 val numbered = index < candidates.size
                 val text = candidateNumberedText(all[index], index, showNumberLabels && numbered)
-                val primary = textWidths.of(text,
-                    candidatePrimaryTextStyle(fontSize, AppFonts.candidateFontFamily, weightAt(index)))
+                val style = candidatePrimaryTextStyle(fontSize, AppFonts.candidateFontFamily, weightAt(index))
+                val primary = if (ExtHanGlyphs.mayNeed(text)) textWidths.of(ExtHanGlyphs.styled(text), style)
+                    else textWidths.of(text, style)
                 primary + with(density) { 2 * itemPadding.roundToPx() }
             }
             // 学习标记画在字后面，不往字里挪，量宽度时一样算上（[learnedMarkReservedPx]）。
@@ -2814,7 +3301,9 @@ internal fun FixedCandidateStrip(
                 while (twoSize >= fontSize.value * CANDIDATE_TWO_LINE_FLOOR) {
                     val wrapped = measurer.measure(text, candidateTwoLineTextStyle(candidatePrimaryTextStyle(twoSize.sp,
                         AppFonts.candidateFontFamily, weightAt(index)), twoSize.sp)
-                            .let { st -> inheritedTextStyle.localeList?.let { st.copy(localeList = it) } ?: st }, maxLines = 2,
+                            .let { st -> inheritedTextStyle.localeList?.let { st.copy(localeList = it) } ?: st },
+                        placeholders = ExtHanGlyphs.placeholdersFor(text),
+                        maxLines = 2,
                         constraints = androidx.compose.ui.unit.Constraints(maxWidth = room))
                     if (!wrapped.hasVisualOverflow && wrapped.size.height <= twoLineRoom)
                         return CandidateFit(twoSize.sp, twoLines = true, room, others + room, hideSecondary)
@@ -2825,7 +3314,8 @@ internal fun FixedCandidateStrip(
             fun measureFit(index: Int): CandidateFit? {
                 val full = widthAt(index)
                 if (full <= constraints.maxWidth) return null
-                val text = AnnotatedString(candidateNumberedText(all[index], index, showNumberLabels && index < candidates.size))
+                val raw = candidateNumberedText(all[index], index, showNumberLabels && index < candidates.size)
+                val text = if (ExtHanGlyphs.mayNeed(raw)) ExtHanGlyphs.styled(raw) else AnnotatedString(raw)
                 val primary = textWidths.of(text, candidatePrimaryTextStyle(fontSize, AppFonts.candidateFontFamily,
                     weightAt(index)))
                 if (primary <= 0) return null
@@ -2902,7 +3392,7 @@ internal fun FixedCandidateStrip(
         val segments = if (localGap == null) listOf(visibleIndices.toList() to 0)
             else listOf(visibleIndices.take(leftCount) to 0, visibleIndices.drop(leftCount) to localGap.second)
         // Shift 拖动指着候选时，选中底色改由候选栏画在手指指着的那个上，原来的先不画。
-        val shiftDragFree = CandidateDropTargets.shared.hoveredBounds == null
+        val itemDrawsFill = remember { { CandidateDropTargets.shared.hoveredBounds == null && !highlightShown } }
         if (scrollable && localGap == null) {
             // 只排一屏而这一屏没排满（候选都放得下、后面还有）：接上展开列表填满这一屏。
             if (firstScreenOnly && all.isNotEmpty() && visibleIndices.last >= all.size - 1) {
@@ -2913,7 +3403,7 @@ internal fun FixedCandidateStrip(
             ScrollableCandidateRow(candidates, rowItems, shownComments, visuals, callbacks, fontSize, focused, showNumberLabels,
                 itemSpacing, itemPadding, visibleIndices, window.tailPadding, window.glossBodyWidthAt, window.fits, scrollKey, onUserScroll, onNearEnd,
                 corrections = correctedCandidates,
-                selectionFill = shiftDragFree && !highlightShown,
+                selectionFill = itemDrawsFill,
                 onFocusedBounds = { focusedBounds = it; focusedOnScreen = true },
                 onFocusedGone = { focusedOnScreen = false },
                 firstScreenOnly = firstScreenOnly)
@@ -2945,14 +3435,15 @@ internal fun FixedCandidateStrip(
                         .then(if (showDividers && position > 0) Modifier.candidateLeadingDivider(itemDividerColor,
                             itemSpacing, fontSize) else Modifier)
                         .then(if (index == focused) Modifier.onGloballyPositioned { focusedBounds = it.boundsInRoot(); focusedOnScreen = true } else Modifier),
-                    onLongClick = if (index < candidates.size) callbacks.onCandidateLongPress?.let { action -> { action(index) } } else null,
+                    onLongClick = if (index < candidates.size) callbacks.onCandidateLongPress?.let { action -> { action(index) } }
+                        else callbacks.onAssociationLongPress?.let { action -> { action(index - candidates.size) } },
                     allowSingleCharacterEdit = callbacks.allowSingleCharacterEdit,
                     onSentenceSelection = callbacks.onSentenceSelection.takeIf { index == 0 && !showNumberLabels },
                     onSentenceSelectionChange = callbacks.onSentenceSelectionChange.takeIf { index == 0 && !showNumberLabels },
                     onSentenceSelectionEnd = callbacks.onSentenceSelectionEnd.takeIf { index == 0 && !showNumberLabels },
                     learned = index < candidates.size && all[index] in learnedCandidates,
                     correction = if (index < candidates.size) correctedCandidates[all[index]].orEmpty() else "",
-                    selectionFill = shiftDragFree && !highlightShown, horizontalPadding = itemPadding, fit = window.fits[index])
+                    selectionFill = itemDrawsFill, horizontalPadding = itemPadding, fit = window.fits[index])
                 }
             }
         }
@@ -2977,7 +3468,7 @@ private fun ScrollableCandidateRow(
     onUserScroll: (() -> Unit)?, onNearEnd: (() -> Unit)?,
     /** 已按注释显示与否过滤过的纠错标记（注释不显示时为空）。 */
     corrections: Map<String, String>,
-    selectionFill: Boolean,
+    selectionFill: () -> Boolean,
     onFocusedBounds: (androidx.compose.ui.geometry.Rect) -> Unit,
     onFocusedGone: () -> Unit,
     firstScreenOnly: Boolean = false,
@@ -2988,6 +3479,21 @@ private fun ScrollableCandidateRow(
     // 新编码或键盘焦点换了一屏：直接从那一屏开始，不带上一次滑到的位置。
     val listState = remember(scrollKey, start) { androidx.compose.foundation.lazy.LazyListState(start) }
     var revealed by remember(listState) { mutableStateOf(false) }
+    var lastKeyboardFocus by remember(listState) { mutableStateOf(focused) }
+    LaunchedEffect(listState, focused) {
+        if (focused != lastKeyboardFocus) {
+            lastKeyboardFocus = focused
+            if (focused in all.indices) {
+                val info = listState.layoutInfo
+                val item = info.visibleItemsInfo.firstOrNull { it.index == focused }
+                val viewportSpan = info.viewportEndOffset - info.viewportStartOffset
+                if (item == null || item.offset < info.viewportStartOffset ||
+                    (item.size <= viewportSpan && item.offset + item.size > info.viewportEndOffset)) {
+                    listState.animateScrollToItem(focused)
+                }
+            }
+        }
+    }
     val currentUserScroll by rememberUpdatedState(onUserScroll)
     val currentNearEnd by rememberUpdatedState(onNearEnd)
     val candidateCount by rememberUpdatedState(candidates.size)
@@ -3019,6 +3525,8 @@ private fun ScrollableCandidateRow(
         }
     }
     // The expanded page skips only the actual readable prefix. Resting estimates include touch padding.
+    // 这个数跟着量出来的排版变，只在上报时读、不在组合里读：每键都是新的 listState，组合时还没量过（是 0），
+    // 量完变成几个，组合里读就要把这一行再重组、重量一遍，每键多一帧（12-15 平板采样）。量完的变化由下面的 snapshotFlow 报。
     val readablePrefix = remember(listState, labelPadding) {
         androidx.compose.runtime.derivedStateOf {
             val info = listState.layoutInfo
@@ -3029,22 +3537,31 @@ private fun ScrollableCandidateRow(
                 if (clipped < 0) items.size else clipped
             }
         }
-    }.value
+    }
     // 只排一屏时，展开页跳过的固定是这一屏：停在开头时量出来记住，拖动中、拖到栏尾都照这个数，
     // 不然露出最后一个、把第一个拖出去时展开页的起点和格数跟着跳（11-22 他：「拖回左边又多一个 一直在跳变」）。
     val restingPrefix = remember(listState, all) { intArrayOf(-1) }
-    SideEffect {
+    val reportVisible = rememberUpdatedState {
         val layout = listState.layoutInfo
         if (all.isEmpty() || (layout.viewportEndOffset > layout.viewportStartOffset && layout.visibleItemsInfo.isNotEmpty())) {
-            val prefix = if (!firstScreenOnly) readablePrefix else {
+            val readable = readablePrefix.value
+            val prefix = if (!firstScreenOnly) readable else {
                 if (!listState.isScrollInProgress && listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0)
-                    restingPrefix[0] = readablePrefix
-                restingPrefix[0].takeIf { it >= 0 } ?: readablePrefix
+                    restingPrefix[0] = readable
+                restingPrefix[0].takeIf { it >= 0 } ?: readable
             }
             callbacks.onVisibleCandidatesChanged?.invoke(candidates.take(prefix))
             callbacks.onVisibleAssociationsChanged?.invoke(if (prefix > candidates.size)
                 all.subList(candidates.size, prefix.coerceAtMost(all.size)) else emptyList())
         }
+    }
+    // 每次组合照旧报一次（候选换了、引擎版本换了）；量完、滑动中露全的个数变了，再报一次，不用重组这一行。
+    SideEffect { reportVisible.value() }
+    LaunchedEffect(readablePrefix) {
+        androidx.compose.runtime.snapshotFlow {
+            val layout = listState.layoutInfo
+            readablePrefix.value to (layout.viewportEndOffset > layout.viewportStartOffset && layout.visibleItemsInfo.isNotEmpty())
+        }.collect { reportVisible.value() }
     }
     // 露出长候选时不对齐，停在手指松开的地方，才能看到长候选中间的字。
     val longVisible by remember(listState) {
@@ -3089,7 +3606,8 @@ private fun ScrollableCandidateRow(
                 modifier = if (hidden) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier.testTag("bar-candidate:$index")
                     .then(if (divided) Modifier.candidateLeadingDivider(itemDividerColor, itemSpacing, fontSize) else Modifier)
                     .then(if (index == focused) Modifier.onGloballyPositioned { onFocusedBounds(it.boundsInRoot()) } else Modifier),
-                onLongClick = if (numbered) callbacks.onCandidateLongPress?.let { action -> { action(index) } } else null,
+                onLongClick = if (numbered) callbacks.onCandidateLongPress?.let { action -> { action(index) } }
+                    else callbacks.onAssociationLongPress?.let { action -> { action(index - candidates.size) } },
                 allowSingleCharacterEdit = callbacks.allowSingleCharacterEdit,
                 onSentenceSelection = callbacks.onSentenceSelection.takeIf { index == 0 && !showNumberLabels },
                     onSentenceSelectionChange = callbacks.onSentenceSelectionChange.takeIf { index == 0 && !showNumberLabels },

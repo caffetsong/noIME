@@ -23,7 +23,11 @@ import androidx.compose.ui.unit.sp
 internal val PanelCategoryHeight = 32.dp
 internal val PanelCategoryVerticalPadding = 4.dp
 
-/** 两种表情共用底部分类，右侧功能键不参与分类滚动。 */
+/**
+ * 表情、颜文字共用的分类栏，放在面板上面，右侧功能键不参与分类滚动。
+ * 规矩（他 12-13）：从上面工具栏打开的面板（剪贴板、表情/颜文字）分类和操作栏在上面；
+ * 从下面键打开的面板（符号、数字）栏在下面。
+ */
 @Composable
 internal fun ExpressionPanelBar(
     textColor: Color,

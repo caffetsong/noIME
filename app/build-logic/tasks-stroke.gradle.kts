@@ -17,6 +17,21 @@ fun strokeSha(file: File): String {
     }
     return md.digest().joinToString("") { "%02x".format(it) }
 }
+// GitHub 的下载时不时回 503、429（12-25 一天里几次云端测试没跑成都是它）：等一等再要，最多五次，约一分钟。
+fun strokeConnect(url: String): HttpURLConnection {
+    for (attempt in 1..5) {
+        val connection = URI(url).toURL().openConnection() as HttpURLConnection
+        connection.connectTimeout = 30000
+        connection.readTimeout = 600000
+        val code = runCatching { connection.responseCode }.getOrElse { if (attempt == 5) throw it else -1 }
+        if (code == 200) return connection
+        connection.disconnect()
+        check(attempt < 5 && (code == -1 || code == 429 || code >= 500)) { "HTTP $code: $url" }
+        logger.lifecycle("HTTP $code, trying again: $url")
+        Thread.sleep(4000L shl (attempt - 1))
+    }
+    error("unreachable")
+}
 val prepareStrokeDictionary by tasks.registering {
     group = "build setup"
     description = "Fetch the pinned rime-stroke table and rank it by simplified Chinese character frequency"
@@ -34,12 +49,8 @@ val prepareStrokeDictionary by tasks.registering {
             check(!gradle.startParameter.isOffline) { "Run prepareStrokeDictionary once online." }
             source.parentFile.mkdirs()
             val pending = File(source.parentFile, "${source.name}.download")
-            val connection = URI("https://raw.githubusercontent.com/rime/rime-stroke/$strokeRevision/stroke.dict.yaml")
-                .toURL().openConnection() as HttpURLConnection
-            connection.connectTimeout = 30000
-            connection.readTimeout = 600000
+            val connection = strokeConnect("https://raw.githubusercontent.com/rime/rime-stroke/$strokeRevision/stroke.dict.yaml")
             try {
-                check(connection.responseCode == 200) { "Stroke dictionary HTTP ${connection.responseCode}" }
                 connection.inputStream.use { i -> pending.outputStream().use { i.copyTo(it) } }
                 check(strokeSha(pending) == strokeDictSha) { "Stroke dictionary checksum mismatch" }
                 pending.copyTo(source, overwrite = true)

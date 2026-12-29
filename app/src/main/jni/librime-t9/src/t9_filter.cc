@@ -5,7 +5,6 @@
 #include <sstream>
 #include <vector>
 
-#include "t9_digit_userdict.h"
 #include "t9_log.h"
 #include "t9_pinyin_map.h"  // NormalizePinyinComment（声调归一化，统一入口）
 
@@ -16,7 +15,6 @@
 #include <rime/config.h>
 #include <rime/common.h>
 #include <rime/gear/translator_commons.h>  // Phrase（Phrase 码缓存）
-#include "t9_digit_userdict.h"  // 去重集合（T9 用户词文本）
 #include "t9_processor.h"  // T9ProcessorRequire / CachePhraseCode（Phrase 码缓存）
 #endif
 

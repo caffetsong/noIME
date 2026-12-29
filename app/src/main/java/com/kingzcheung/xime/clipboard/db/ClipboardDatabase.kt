@@ -148,8 +148,9 @@ abstract class ClipboardDatabase : RoomDatabase() {
 
         /** The database's own version (PRAGMA user_version); null when it cannot be read. */
         private fun storedVersion(file: File): Int? = runCatching {
+            // 不给 KEEP_FILE 的话，系统一看文件坏了就当场删掉，后面想留副本也没有了。
             android.database.sqlite.SQLiteDatabase.openDatabase(file.path, null,
-                android.database.sqlite.SQLiteDatabase.OPEN_READONLY).use { it.version }
+                android.database.sqlite.SQLiteDatabase.OPEN_READONLY, ClipboardSalvage.KEEP_FILE).use { it.version }
         }.getOrNull() ?: runCatching {
             // Header field "user version": 4 bytes, big-endian, at offset 60 (may lag behind an unmerged log).
             java.io.RandomAccessFile(file, "r").use { raf ->
@@ -169,7 +170,7 @@ abstract class ClipboardDatabase : RoomDatabase() {
                 runCatching { setAsideNewerDatabase(app.getDatabasePath(name), VERSION) }
                     .onFailure { android.util.Log.e("ClipboardDatabase", "Could not set aside a newer clipboard database", it) }
                 instance ?: Room.databaseBuilder<ClipboardDatabase>(app, name)
-                    .setDriver(AndroidSQLiteDriver())
+                    .setDriver(CheckedSQLiteDriver(AndroidSQLiteDriver(), ::repairDamaged))
                     .setQueryCoroutineContext(Dispatchers.IO)
                     // 只在上面没能挪开时才会走到：不崩。挪开（或复制）过的库就不会走到这里清空。
                     .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
@@ -179,8 +180,15 @@ abstract class ClipboardDatabase : RoomDatabase() {
             }
         }
 
+        /** 救库自己出了错也照常往下打开。 */
+        private fun repairDamaged(file: File) {
+            runCatching { ClipboardSalvage.repair(file) }
+                .onSuccess { if (it != null) android.util.Log.w("ClipboardDatabase", "Clipboard database was damaged; ${it.records} records kept, original ${if (it.aside == null) "replaced" else "set aside"}") }
+                .onFailure { android.util.Log.e("ClipboardDatabase", "Could not repair the clipboard database", it) }
+        }
+
         fun scope(): CoroutineScope {
-            return CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            return CoroutineScope(SupervisorJob() + Dispatchers.IO + com.kingzcheung.xime.clipboard.clipboardFailures)
         }
     }
 }

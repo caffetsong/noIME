@@ -2,6 +2,10 @@ package com.kingzcheung.xime.settings
 
 import android.content.Context
 import android.content.res.AssetManager
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -153,6 +157,27 @@ class SchemaPackageSafetyTest {
         assertNull(SchemaManifestManager.loadManifest(context, "A"))
     }
 
+    /** 文件都写好了，还在下载依赖时离开页面：协程已经取消，照样整个退回（2026-12-26）。 */
+    @Test fun leavingWhileDependenciesDownloadPutsEverythingBack() = runBlocking {
+        write("shared.yaml", "old"); own("builtin", "shared.yaml")
+        val registryBefore = SchemaManifestManager.loadRegistry(context).toString()
+        val staged = temporary.newFolder()
+        File(staged, "shared.yaml").writeText("new")
+        File(staged, "new.schema.yaml").writeText("new")
+        val written = CompletableDeferred<List<String>>()
+        val job = launch {
+            SchemaManifestManager.installStagedFiles(context, "A", "A", "1", true, staged,
+                listOf("shared.yaml", "new.schema.yaml")) { files -> written.complete(files); awaitCancellation() }
+        }
+        assertEquals(listOf("shared.yaml", "new.schema.yaml"), written.await())
+        assertEquals("new", File(rime, "shared.yaml").readText())
+        job.cancelAndJoin()
+        assertEquals("old", File(rime, "shared.yaml").readText())
+        assertFalse(File(rime, "new.schema.yaml").exists())
+        assertEquals(registryBefore, SchemaManifestManager.loadRegistry(context).toString())
+        assertNull(SchemaManifestManager.loadManifest(context, "A"))
+    }
+
     @Test fun missingRecoveryVersionAbortsUninstallBeforeAnyDeletion() = runBlocking {
         write("shared.yaml", "old"); own("builtin", "shared.yaml")
         install("A", "new.schema.yaml" to "new", "shared.yaml" to "market")
@@ -265,7 +290,7 @@ class SchemaPackageSafetyTest {
         }
     }
 
-    @Test fun reimportedZipReplacesKeyboardConfigLikeSingleFileImport() = runBlocking {
+    @Test fun reimportedZipDetectsUserConfigConflictAndSupportsKeepOrReplace() = runBlocking {
         val schema = "double_pinyin_luan17.schema.yaml" to "schema:\n  schema_id: double_pinyin_luan17\n  name: Luan17"
         write("default.custom.yaml", "patch:\n  schema_list: [{schema: rime_ice}]")
         zipPackage("import_1", schema, "xime.custom.yaml" to "skin: v1")
@@ -274,22 +299,117 @@ class SchemaPackageSafetyTest {
         zipPackage("import_2", schema, "xime.custom.yaml" to "skin: v2", "themes/bg.png" to "new image",
             "default.custom.yaml" to "patch:\n  schema_list: []")
         write("themes/bg.png", "old image")
-        val second = SchemaManager.installPackageFromMarketDir(context, "import_2", "second", switchEnabled = false)
-        assertTrue(second.failureReason, second.success)
+
+        // 本地导入含不同个人配置时必须先报冲突，不得静默整份替换（#1122）。
+        val blocked = SchemaManager.installPackageFromMarketDir(context, "import_2", "second", switchEnabled = false)
+        assertFalse(blocked.success)
+        assertEquals(setOf("xime.custom.yaml", "themes/bg.png"), blocked.conflicts.map { it.fileName }.toSet())
+        assertTrue(blocked.canInstallWithoutUserConfig)
+        assertEquals("skin: v1", File(rime, "xime.custom.yaml").readText())
+        assertEquals("old image", File(rime, "themes/bg.png").readText())
+
+        // 用户选择保留个人配置时，仅安装其余文件并明确告知保留列表。
+        val kept = SchemaManager.installPackageFromMarketDir(
+            context, "import_2", "second", switchEnabled = false,
+            replaceConflictingFiles = true, overwriteUserConfig = false,
+        )
+        assertTrue(kept.failureReason, kept.success)
+        assertEquals("skin: v1", File(rime, "xime.custom.yaml").readText())
+        assertEquals("old image", File(rime, "themes/bg.png").readText())
+        assertTrue(kept.keptExistingFiles.containsAll(listOf("xime.custom.yaml", "themes/bg.png", "default.custom.yaml")))
+
+        // 用户确认备份并覆盖时，才替换个人配置；default.custom.yaml 仍保留不覆盖。
+        val replaced = SchemaManager.installPackageFromMarketDir(
+            context, "import_2", "second", switchEnabled = false,
+            replaceConflictingFiles = true, overwriteUserConfig = true,
+        )
+        assertTrue(replaced.failureReason, replaced.success)
         assertEquals("skin: v2", File(rime, "xime.custom.yaml").readText())
         assertEquals("new image", File(rime, "themes/bg.png").readText())
         // 启用方案列表不随压缩包覆盖，但要告诉用户没覆盖。
         assertTrue(File(rime, "default.custom.yaml").readText().contains("rime_ice"))
-        assertEquals(listOf("default.custom.yaml"), second.keptExistingFiles)
+        assertEquals(listOf("default.custom.yaml"), replaced.keptExistingFiles)
         // 卸载任一导入包都不删个人配置。
         assertTrue(uninstall("import_2").success)
         assertEquals("skin: v2", File(rime, "xime.custom.yaml").readText())
     }
 
-    @Test fun marketUpdateKeepsUserKeyboardConfig() {
+    @Test fun singleUserConfigZipReportsConflictWithoutKeepOption() = runBlocking {
+        write("xime.custom.yaml", "keyboard:\n  qwerty_14:\n    keys:\n      qw: { tap: { label: USER, value: q } }")
+        zipPackage("import_only_custom", "xime.custom.yaml" to "keyboard:\n  t9:\n    schemas: [lince_t9]")
+        val blocked = SchemaManager.installPackageFromMarketDir(context, "import_only_custom", "only custom", switchEnabled = false)
+        assertFalse(blocked.success)
+        assertEquals(listOf("xime.custom.yaml"), blocked.conflicts.map { it.fileName })
+        assertEquals(listOf("个人配置"), blocked.conflicts.single().claimedBy)
+        assertFalse(blocked.canInstallWithoutUserConfig)
+        assertTrue(File(rime, "xime.custom.yaml").readText().contains("USER"))
+    }
+
+    @Test fun marketUpdateKeepsUserKeyboardConfigAndDoesNotReportConflict() = runBlocking {
         write("xime.custom.yaml", "my skin")
+        val conflicts = SchemaManifestManager.detectConflicts(
+            context, "marketA", listOf("xime.custom.yaml"),
+            mapOf("xime.custom.yaml" to SchemaManager.sha256Hex("market skin".toByteArray())),
+            overwriteUserConfig = false,
+        )
+        assertTrue(conflicts.isEmpty())
         val installed = install("marketA", "xime.custom.yaml" to "market skin", "a.dict.yaml" to "dict")
         assertEquals("my skin", File(rime, "xime.custom.yaml").readText())
         assertEquals(listOf("a.dict.yaml"), installed)
+    }
+
+    // #1139：包里的 default.yaml 不覆盖 CyIME 的，只抽出标点表另存成包自己的文件，包里方案从它读；随包卸载。
+    @Test fun packagePunctuationIsKeptBesideAndRemovedWithThePackage() = runBlocking {
+        val defaults = "schema_list:\n  - schema: lince\nswitcher:\n  hotkeys: [F4]\npunctuator:\n  half_shape:\n    '/' : '/'\n"
+        val schema = "schema:\n  schema_id: lince\n  name: L\npunctuator:\n  half_shape:\n    __include: default:/punctuator/half_shape\n"
+        write("default.yaml", "ours")
+        zipPackage("import_full", "lince.schema.yaml" to schema, "default.yaml" to defaults,
+            // 包自己带的同名文件不收：这个名字只给 CyIME 抽出来的标点表用。
+            PackageDefaults.fileName("import_other") to "punctuator:\n  half_shape:\n    '/' : 'X'\n")
+        val result = SchemaManager.installPackageFromMarketDir(context, "import_full", "lince", switchEnabled = false)
+        assertTrue(result.failureReason, result.success)
+        assertEquals("ours", File(rime, "default.yaml").readText())
+        assertFalse(File(rime, PackageDefaults.fileName("import_other")).exists())
+        val kept = File(rime, PackageDefaults.fileName("import_full"))
+        assertEquals(PackageDefaults.extract(defaults), kept.readText())
+        assertFalse(kept.readText().contains("switcher"))
+        assertTrue(SchemaManifestManager.loadManifest(context, "import_full")!!.getJSONObject("files").has(kept.name))
+        val custom = File(rime, "lince.custom.yaml")
+        assertTrue(custom.readText().contains("${kept.name.removeSuffix(".yaml")}:/punctuator/half_shape"))
+        assertTrue(uninstall("import_full").success)
+        assertFalse(kept.exists())
+        PackageDefaults.sync(context)
+        assertFalse("卸载后不留指向已删文件的补丁", custom.exists() && custom.readText().contains(PackageDefaults.START))
+        // 只有方案列表、没有标点的 default.yaml（CyIME 专用包就是这样）不另存。
+        zipPackage("import_list", "other.schema.yaml" to "schema:\n  schema_id: other\n  name: O\n",
+            "default.yaml" to "schema_list:\n  - schema: other\n")
+        assertTrue(SchemaManager.installPackageFromMarketDir(context, "import_list", "other", switchEnabled = false).success)
+        assertFalse(File(rime, PackageDefaults.fileName("import_list")).exists())
+    }
+
+    // 同一个方案已经由别的包给了不同的标点表：导入时当冲突列出来，确认后才换；包自带的表用不上时导入结果写明原因。
+    @Test fun differentPackagePunctuationForTheSameSchemaIsAskedAndUnusableTablesAreExplained() = runBlocking {
+        val schema = "schema:\n  schema_id: lince\n  name: L\npunctuator:\n  half_shape:\n    __include: default:/punctuator/half_shape\n"
+        zipPackage("import_a", "lince.schema.yaml" to schema, "default.yaml" to "punctuator:\n  half_shape:\n    '/' : '/'\n")
+        assertTrue(SchemaManager.installPackageFromMarketDir(context, "import_a", "a", switchEnabled = false).success)
+        zipPackage("import_b", "lince.schema.yaml" to schema, "default.yaml" to "punctuator:\n  half_shape:\n    '/' : '÷'\n")
+        val asked = SchemaManager.installPackageFromMarketDir(context, "import_b", "b", switchEnabled = false)
+        assertFalse(asked.success)
+        assertEquals(listOf("lince 的标点表"), asked.conflicts.map { it.fileName })
+        assertTrue(File(rime, "lince.custom.yaml").readText().contains("cyime_pkgdefault_import_a:"))
+        val replaced = SchemaManager.installPackageFromMarketDir(context, "import_b", "b", switchEnabled = false,
+            replaceConflictingFiles = true)
+        assertTrue(replaced.failureReason, replaced.success)
+        assertTrue(File(rime, "lince.custom.yaml").readText().contains("cyime_pkgdefault_import_b:"))
+        // 卸载后改回原来那个包的。
+        assertTrue(uninstall("import_b").success)
+        PackageDefaults.sync(context)
+        assertTrue(File(rime, "lince.custom.yaml").readText().contains("cyime_pkgdefault_import_a:"))
+
+        zipPackage("import_ref", "other.schema.yaml" to schema.replace("lince", "other"),
+            "default.yaml" to "punctuator:\n  half_shape:\n    __include: elsewhere:/x\n")
+        val explained = SchemaManager.installPackageFromMarketDir(context, "import_ref", "ref", switchEnabled = false)
+        assertTrue(explained.failureReason, explained.success)
+        assertEquals(listOf(PackageDefaults.rejectNote("标点表引用了别的配置")), explained.notes)
     }
 }

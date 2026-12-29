@@ -264,6 +264,18 @@ object ContributePromptDeck {
 
     private val PINYIN_LETTERS = Regex("[a-z]{2,16}")
 
+    /** 中文 26 键的整句题（2026-11-28）：日常聊天短句，按全拼一笔滑完整句。 */
+    const val SENTENCE_ASSET = "glide/contribute_sentences.tsv"
+    private val SENTENCE_LETTERS = Regex("[a-z]{4,64}")
+
+    /** 整句题：[SENTENCE_ASSET] 的行「句子<TAB>拼音」，滑去掉空格的全拼，按 [seed] 打乱。# 开头的是说明。 */
+    fun sentenceGlide(lines: Sequence<String>, seed: Long): List<GlidePrompt> =
+        shuffled(lines.filter { it.isNotBlank() && !it.startsWith("#") }.mapNotNull { line ->
+            val cols = line.split('\t')
+            val letters = cols.getOrNull(1)?.replace(" ", "")?.trim()?.takeIf { SENTENCE_LETTERS.matches(it) }
+            letters?.let { GlidePrompt(it, cols[0].trim()) }
+        }.distinctBy { it.letters }.toList(), seed)
+
     /** 中文、九键题：[POOL_ASSET] 里的两字词，滑全拼（拼音去掉空格），按 [seed] 打乱。 */
     fun pinyinGlide(pool: Sequence<String>, seed: Long): List<GlidePrompt> =
         shuffled(rows(pool).filter { it[0] == "word" }.mapNotNull { cols ->

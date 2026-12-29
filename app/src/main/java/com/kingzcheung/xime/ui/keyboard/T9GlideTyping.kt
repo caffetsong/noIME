@@ -17,6 +17,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import kotlin.math.ceil
 
 internal val LocalT9GlideKeys = staticCompositionLocalOf<MutableMap<Char, Rect>?> { null }
+/** 九键邻键表（「九键打字时纠错」开着时才有），见 [com.kingzcheung.xime.keyboard.NineKeyNeighbors]。 */
+internal val LocalT9KeyNeighbors = staticCompositionLocalOf<com.kingzcheung.xime.keyboard.NineKeyNeighbors?> { null }
 
 /**
  * Decides when a touch becomes a glide (it reached another digit key).
@@ -101,10 +103,12 @@ internal fun Modifier.t9GlideTyping(
     admission: () -> Long?, onStroke: (xs: FloatArray, ys: FloatArray) -> Unit,
     onProgress: ((points: () -> GlideTrace) -> Unit)? = null,
     onEnd: (() -> Unit)? = null,
+    onTimedStroke: ((GlideTrace) -> Unit)? = null,
 ): Modifier {
     val origin = rememberUpdatedState(rootOrigin)
     val ticket = rememberUpdatedState(admission)
     val submit = rememberUpdatedState(onStroke)
+    val timedSubmit = rememberUpdatedState(onTimedStroke)
     val progress = rememberUpdatedState(onProgress)
     val finish = rememberUpdatedState(onEnd)
     // 「长按输入」时数字按满设定时长就已上屏，之后再拖动不能又滑出一串键。
@@ -185,11 +189,13 @@ internal fun Modifier.t9GlideTyping(
                                 val inside = path.map { stroke.clamp(it + offset) }
                                 val xs = FloatArray(inside.size) { inside[it].x }
                                 val ys = FloatArray(inside.size) { inside[it].y }
+                                val ts = times.toLongArray()
                                 // 「贡献滑行轨迹」页开着时才有人收，平时直接返回。
                                 if (com.kingzcheung.xime.glide.GlideSampleRecorder.listener != null)
                                     com.kingzcheung.xime.glide.GlideSampleRecorder.record("t9", keys.mapValues { (_, r) ->
-                                        com.kingzcheung.xime.keyboard.LetterKeyRect(r.left, r.top, r.width, r.height) }, xs, ys, times.toLongArray())
-                                submit.value(xs, ys)
+                                        com.kingzcheung.xime.keyboard.LetterKeyRect(r.left, r.top, r.width, r.height) }, xs, ys, ts)
+                                val timed = timedSubmit.value
+                                if (timed != null) timed(GlideTrace(xs, ys, ts)) else submit.value(xs, ys)
                             } else next = awaitNextDown(event)
                             break
                         }
@@ -198,7 +204,7 @@ internal fun Modifier.t9GlideTyping(
                             trail.points = path.toList()
                             progress.value?.invoke {
                                 val inside = path.map { stroke.clamp(it + offset) }
-                                GlideTrace(FloatArray(inside.size) { inside[it].x }, FloatArray(inside.size) { inside[it].y }, LongArray(0))
+                                GlideTrace(FloatArray(inside.size) { inside[it].x }, FloatArray(inside.size) { inside[it].y }, times.toLongArray())
                             }
                         }
                     }

@@ -161,3 +161,104 @@ internal fun fixedHardwareCandidatePosition(
             HardwareCandidatePosition(clampX(toolbar.left - cardWidth - marginPx), clampY(toolbar.top))
     }
 }
+
+internal val DEFAULT_HARDWARE_CANDIDATE_POSITION = HardwareToolbarPosition(0.5f, 0.72f)
+
+/**
+ * 按独立解耦后的候选窗口模式（[com.kingzcheung.xime.settings.HardwareCandidateMode]）定位候选卡，
+ * 工具栏放在任何位置都不会改变候选窗口的模式策略，仅在发生矩形重叠时就近避让 [avoidBounds]：
+ * - [FOLLOW_CURSOR]：光标在宿主窗口内时紧跟光标行；光标信息缺失或跨屏越界（三星笔记、WebView、DeX）时回退至独立记忆位置 [floatingPosition]；
+ * - [FREE_FLOAT]：按用户自由拖动并记忆的 [floatingPosition] 放置；
+ * - [FIXED_TOP]：始终固定在宿主窗口顶部；
+ * - [FIXED_BOTTOM]：始终固定在宿主窗口底部（[fullWidthBar] 时左右贴边通栏）。
+ */
+internal fun hardwareCandidateModePosition(
+    mode: com.kingzcheung.xime.settings.HardwareCandidateMode,
+    viewWidth: Int,
+    viewHeight: Int,
+    cardWidth: Int,
+    cardHeight: Int,
+    anchor: HardwareCursorAnchor?,
+    hostScreenX: Int,
+    hostScreenY: Int,
+    marginPx: Int,
+    gapPx: Int,
+    floatingPosition: HardwareToolbarPosition = DEFAULT_HARDWARE_CANDIDATE_POSITION,
+    avoidBounds: HardwareCandidateExclusion? = null,
+    fullWidthBar: Boolean = false,
+): HardwareCandidatePosition {
+    val width = viewWidth.coerceAtLeast(0)
+    val height = viewHeight.coerceAtLeast(0)
+    val measuredWidth = cardWidth.coerceAtLeast(0)
+    val measuredHeight = cardHeight.coerceAtLeast(0)
+    val horizontalMargin = if (fullWidthBar) 0 else marginPx.coerceAtLeast(0)
+    fun availableRange(extent: Int, cardExtent: Int, rawMargin: Int): IntRange {
+        val end = (extent - cardExtent).coerceAtLeast(0)
+        val m = rawMargin.coerceAtMost(end / 2)
+        return m..(end - m)
+    }
+    val xRange = availableRange(width, measuredWidth, horizontalMargin)
+    val yRange = availableRange(height, measuredHeight, if (fullWidthBar && mode == com.kingzcheung.xime.settings.HardwareCandidateMode.FIXED_BOTTOM) 0 else marginPx.coerceAtLeast(0))
+
+    fun avoidToolbar(preferred: HardwareCandidatePosition): HardwareCandidatePosition {
+        val excluded = avoidBounds ?: return preferred
+        if (excluded.left >= excluded.right || excluded.top >= excluded.bottom ||
+            measuredWidth == 0 || measuredHeight == 0
+        ) return preferred
+        val gap = gapPx.coerceAtLeast(0).toLong()
+        val left = excluded.left.toLong() - gap
+        val top = excluded.top.toLong() - gap
+        val right = excluded.right.toLong() + gap
+        val bottom = excluded.bottom.toLong() + gap
+        fun overlap(position: HardwareCandidatePosition): Long {
+            val overlapWidth = (minOf(position.x.toLong() + measuredWidth, right) -
+                maxOf(position.x.toLong(), left)).coerceAtLeast(0)
+            val overlapHeight = (minOf(position.y.toLong() + measuredHeight, bottom) -
+                maxOf(position.y.toLong(), top)).coerceAtLeast(0)
+            return overlapWidth * overlapHeight
+        }
+        if (overlap(preferred) == 0L) return preferred
+        fun clamped(x: Long, y: Long) = HardwareCandidatePosition(
+            x.coerceIn(xRange.first.toLong(), xRange.last.toLong()).toInt(),
+            y.coerceIn(yRange.first.toLong(), yRange.last.toLong()).toInt(),
+        )
+        return listOf(
+            preferred,
+            clamped(preferred.x.toLong(), top - measuredHeight),
+            clamped(preferred.x.toLong(), bottom),
+            clamped(left - measuredWidth, preferred.y.toLong()),
+            clamped(right, preferred.y.toLong()),
+        ).minWith(compareBy<HardwareCandidatePosition> { overlap(it) }.thenBy {
+            val dx = it.x.toDouble() - preferred.x
+            val dy = it.y.toDouble() - preferred.y
+            dx * dx + dy * dy
+        })
+    }
+
+    fun floatingFallback(): HardwareCandidatePosition {
+        val fx = if (floatingPosition.xFraction.isFinite()) floatingPosition.xFraction.coerceIn(0f, 1f) else 0.5f
+        val fy = if (floatingPosition.yFraction.isFinite()) floatingPosition.yFraction.coerceIn(0f, 1f) else 0.72f
+        val x = (xRange.first + (xRange.last - xRange.first) * fx).roundToInt().coerceIn(xRange.first, xRange.last)
+        val y = (yRange.first + (yRange.last - yRange.first) * fy).roundToInt().coerceIn(yRange.first, yRange.last)
+        return avoidToolbar(HardwareCandidatePosition(x, y))
+    }
+
+    return when (mode) {
+        com.kingzcheung.xime.settings.HardwareCandidateMode.FIXED_TOP -> {
+            val centeredX = if (fullWidthBar) 0 else ((width - measuredWidth).coerceAtLeast(0) / 2).coerceIn(xRange.first, xRange.last)
+            avoidToolbar(HardwareCandidatePosition(centeredX, yRange.first))
+        }
+        com.kingzcheung.xime.settings.HardwareCandidateMode.FIXED_BOTTOM -> {
+            val centeredX = if (fullWidthBar) 0 else ((width - measuredWidth).coerceAtLeast(0) / 2).coerceIn(xRange.first, xRange.last)
+            avoidToolbar(HardwareCandidatePosition(centeredX, yRange.last))
+        }
+        com.kingzcheung.xime.settings.HardwareCandidateMode.FREE_FLOAT -> floatingFallback()
+        com.kingzcheung.xime.settings.HardwareCandidateMode.FOLLOW_CURSOR -> {
+            if (hardwareAnchorInHost(anchor, hostScreenX, hostScreenY, width, height)) {
+                hardwareCandidatePosition(width, height, measuredWidth, measuredHeight, anchor, hostScreenX, hostScreenY, marginPx, gapPx, avoidBounds)
+            } else {
+                floatingFallback()
+            }
+        }
+    }
+}

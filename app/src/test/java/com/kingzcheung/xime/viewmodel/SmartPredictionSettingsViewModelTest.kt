@@ -75,4 +75,24 @@ class SmartPredictionSettingsViewModelTest {
         assertEquals(expected, engine.learningData().continuations.toSet())
         assertEquals("开会", engine.fuseCandidates("明天", afterWholeWord = true).first().text)
     }
+
+    @Test fun phrasePairsCountMatchesLearnedPhrases() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        SettingsPreferences.setSmartPredictionEnabled(app, false)
+        AssociationManager.release()
+        val data = PersonalLearningData(
+            phrases = listOf(
+                PersonalContinuation("明天", "开会", 2),
+                PersonalContinuation("晚上", "吃火锅", 1),
+            ),
+        )
+        runBlocking { AssociationManager.importLearningData(app, data, merge = false) }
+        val page = SmartPredictionSettingsViewModel(app)
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (page.uiState.value.phrasePairs != 2 && System.nanoTime() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        assertEquals(2, page.uiState.value.phrasePairs)
+    }
 }

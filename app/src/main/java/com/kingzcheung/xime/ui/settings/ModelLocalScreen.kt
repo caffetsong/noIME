@@ -356,6 +356,7 @@ private fun ModelLocalRow(
     val updateNote = remember(item.model.id, item.installedVersion, autoUpdate) {
         com.kingzcheung.xime.model.ModelAutoUpdater.updateNote(context, item.model, item.installedVersion)
     }
+    val keeps = com.kingzcheung.xime.model.SentenceModelGuarantee.keepsTier(item.model.id)
     val detail = buildString {
         item.installedVersion?.let { append("版本 $it") }
         if (item.diskSize > 0) {
@@ -363,13 +364,15 @@ private fun ModelLocalRow(
             append(modelFormatSize(item.diskSize))
         }
         updateNote?.let { append(" · $it") }
+        if (keeps) append(" · 必须留一档，可下载别的档替换")
     }
     ModelRow(
         name = item.model.name,
         tag = modelCategoryLabel(item.model.category),
         detail = detail,
     ) {
-        IconButton(onClick = onDelete) {
+        // 轻量版的整句模型不给删（12-14 他）：没有删除键，换档到模型市场下别的档。
+        if (!keeps) IconButton(onClick = onDelete) {
             Icon(Icons.Default.Delete, contentDescription = "删除${item.model.name}",
                 tint = MaterialTheme.colorScheme.error)
         }

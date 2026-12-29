@@ -39,6 +39,7 @@ class NgramFusionEngine(private val context: Context, private val userNgramCache
     // A word boundary and the middle of a word have different next-token
     // distributions. This table counts only adjacent, complete corpus tokens.
     private var nextWordTable: WordContinuationTable? = null
+    private val blockList = AssociationBlockList(java.io.File(context.filesDir, AssociationBlockList.FILE_NAME))
     internal var learningLexicon = LearningLexicon()
         private set
 
@@ -94,9 +95,21 @@ class NgramFusionEngine(private val context: Context, private val userNgramCache
     private val lexicalPair = { word: String -> learningLexicon.inDictionary(word) }
 
     fun recordUserInput(text: String, preceding: String = "", previousCommit: String = "", wordContext: String = "") {
+        blockList.unblockForCommit(preceding, text)
         userNgramCache.recordInput(text, preceding, previousCommit,
             TypedPhraseTable.withinCommit(text, typedWordLookup, lexicalPair), wordContext)
     }
+
+    /** 忘掉某条联想候选：清个人学习，同时写入屏蔽表压制内置静态表同名搭配（以后手打自动解除）。 */
+    fun forgetAssociation(context: String, word: String): Boolean {
+        val removed = userNgramCache.forgetAssociation(context, word)
+        val blocked = blockList.block(context, word)
+        return removed || blocked
+    }
+
+    fun undoForgetAssociation(context: String, word: String): Boolean = blockList.unblock(context, word)
+
+    fun forgetWord(word: String): Boolean = userNgramCache.forgetWord(word)
 
     private fun knownWord(word: String): Boolean = learningLexicon.knows(word)
     
@@ -175,9 +188,11 @@ class NgramFusionEngine(private val context: Context, private val userNgramCache
             if (score > 0f) allCandidates[word] = (allCandidates[word] ?: 0f) + score
         }
 
-        return allCandidates.map { (word, score) ->
-            AssociationCandidate(word, score)
-        }.sortedByDescending { it.score }
+        return allCandidates.entries.asSequence()
+            .filterNot { (word, _) -> blockList.isBlocked(context, word) }
+            .map { (word, score) -> AssociationCandidate(word, score) }
+            .sortedByDescending { it.score }
+            .toList()
     }
     
     suspend fun saveCache() {
@@ -185,6 +200,7 @@ class NgramFusionEngine(private val context: Context, private val userNgramCache
     }
     
     fun clearCache() {
+        blockList.clear()
         userNgramCache.clear()
     }
     

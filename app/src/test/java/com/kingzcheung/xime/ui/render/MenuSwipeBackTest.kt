@@ -47,6 +47,8 @@ class MenuSwipeBackTest {
     @Before fun setup() {
         KeyboardThemes.initFromConfig(app)
         AppFonts.initialize(app)
+        // 已有整句模型：首页顶上不多出「整句模型还没装好」一行（它会挪动下面各行，横滑落点就变了）。
+        java.io.File(app.filesDir, "rime/t9_ngram.lm").apply { parentFile!!.mkdirs(); writeBytes(ByteArray(1)) }
     }
 
     private fun TouchInjectionScope.edgeSwipe() = swipe(

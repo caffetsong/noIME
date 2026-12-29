@@ -53,9 +53,11 @@ import com.kingzcheung.xime.data.SymbolData
 import com.kingzcheung.xime.keyboard.KeyboardInputPage
 import com.kingzcheung.xime.keyboard.commonSymbolsFor
 import com.kingzcheung.xime.keyboard.modeSlotTarget
+import com.kingzcheung.xime.settings.LetterSwipeBindings
 import com.kingzcheung.xime.settings.QwertySwipeSymbols
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.ui.keyboard.HandwritingFrame
+import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.LocalTextModeLabel
 import com.kingzcheung.xime.ui.keyboard.NineGridFrame
 import com.kingzcheung.xime.ui.keyboard.QwertyBottomRowWeights
@@ -100,6 +102,8 @@ internal fun SideSymbolEditor(target: SideSymbolTarget, onResetReady: ((() -> Un
     var editingIndex by rememberSaveable(page) { mutableStateOf(0) }
     // 小框里还没点「完成」的字；前后移动这一格时不丢。
     var draft by rememberSaveable(page) { mutableStateOf("") }
+    // 九键页签同时支持点击 1–9 键直接设置九键滑动动作，无需再切到另一页。
+    var editingT9Digit by rememberSaveable(page) { mutableStateOf<String?>(null) }
     val editingTarget = targets.firstOrNull { it.key == editingKey }
 
     fun items(of: SideSymbolTarget): List<String> = lists[of].orEmpty()
@@ -123,8 +127,12 @@ internal fun SideSymbolEditor(target: SideSymbolTarget, onResetReady: ((() -> Un
         }
         targets.forEach { edit.remove(it.prefKey) }
         edit.apply()
+        if (page == SideSymbolTarget.T9) {
+            LetterSwipeBindings.saveT9(context, emptyMap())
+        }
         lists = targets.associateWith { it.resolve(null) }
         editingKey = null
+        editingT9Digit = null
     }
     DisposableEffect(page, prefs) {
         onResetReady(::reset)
@@ -139,11 +147,25 @@ internal fun SideSymbolEditor(target: SideSymbolTarget, onResetReady: ((() -> Un
             modifier = modifier) { draft = list.getOrNull(index).orEmpty(); editingKey = of.key; editingIndex = index }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("点有颜色的格子修改", style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(
+        modifier = if (page == SideSymbolTarget.T9) Modifier.settingsSearchAnchor("九键滑动动作") else Modifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (page == SideSymbolTarget.T9) {
+            Text("左栏四格点格子改符号（未自定义时跟随全角半角，改过后按所填上屏）；1–9 键：" + prefs.t9SwipeEditorHint(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            Text("点有颜色的格子修改", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         when (page) {
-            SideSymbolTarget.T9, SideSymbolTarget.STROKE -> {
+            SideSymbolTarget.T9 -> {
+                SketchCaption("左栏符号与九键滑动动作")
+                NineGridSketch(page, items(page).size, page.slots == null, prefs = prefs,
+                    onEditT9Digit = { editingT9Digit = it }) { index, modifier -> cell(page, index, modifier) }
+            }
+            SideSymbolTarget.STROKE -> {
                 SketchCaption(page.where)
                 NineGridSketch(page, items(page).size, page.slots == null) { index, modifier -> cell(page, index, modifier) }
             }
@@ -214,6 +236,18 @@ internal fun SideSymbolEditor(target: SideSymbolTarget, onResetReady: ((() -> Un
         if (leaving) UnsavedChangesDialog(onSave = { leaving = false; finish() },
             onDiscard = { leaving = false; editingKey = null }, onKeepEditing = { leaving = false })
     }
+
+    if (page == SideSymbolTarget.T9) {
+        editingT9Digit?.let { digit ->
+            val slot = "$digit.lower"
+            T9SwipeActionPicker(digit, prefs.t9ActionDirection(digit), prefs.t9Swipes[slot],
+                onDismiss = { editingT9Digit = null }) { action ->
+                val current = LetterSwipeBindings.loadT9(context)
+                LetterSwipeBindings.saveT9(context, if (action == null) current - slot else current + (slot to action))
+                editingT9Digit = null
+            }
+        }
+    }
 }
 
 @Composable
@@ -281,13 +315,22 @@ private fun SlotRail(count: Int, canGrow: Boolean, fillWhenFew: Boolean, modifie
     }
 }
 
-/** 九键、笔画键盘：左栏 | 主键区 | 右栏，比例同 [NineGridFrame]。 */
+/** 九键、笔画键盘：左栏 | 主键区 | 右栏，比例同 [NineGridFrame]；九键页签中 1–9 键可直接点击绑定滑动动作。 */
 @Composable
-private fun NineGridSketch(target: SideSymbolTarget, count: Int, canGrow: Boolean, cell: @Composable (Int, Modifier) -> Unit) {
+private fun NineGridSketch(
+    target: SideSymbolTarget,
+    count: Int,
+    canGrow: Boolean,
+    prefs: KeyboardInputPreferences? = null,
+    onEditT9Digit: ((String) -> Unit)? = null,
+    cell: @Composable (Int, Modifier) -> Unit,
+) {
     val stroke = target == SideSymbolTarget.STROKE
+    val editableT9 = !stroke && prefs != null && onEditT9Digit != null
+    val rowHeight = if (editableT9) 60.dp else SketchRow
     val mainRows = if (stroke) strokeMainLabels().chunked(3)
         else listOf(listOf("分词", "ABC", "DEF"), listOf("GHI", "JKL", "MNO"), listOf("PQRS", "TUV", "WXYZ"))
-    Row(Modifier.fillMaxWidth().height(SketchRow * 4).testTag("side-symbol-sketch:${target.key}")) {
+    Row(Modifier.fillMaxWidth().height(rowHeight * 4).testTag("side-symbol-sketch:${target.key}")) {
         Column(Modifier.weight(NineGridFrame.SIDE).fillMaxHeight()) {
             SlotRail(count, canGrow, fillWhenFew = stroke,
                 modifier = Modifier.fillMaxWidth().weight(NineGridFrame.SIDE_PANEL_ROWS), cell = cell)
@@ -295,8 +338,24 @@ private fun NineGridSketch(target: SideSymbolTarget, count: Int, canGrow: Boolea
                 Modifier.fillMaxWidth().weight(1f))
         }
         Column(Modifier.weight(NineGridFrame.MAIN).fillMaxHeight()) {
-            mainRows.forEach { row ->
-                Row(Modifier.fillMaxWidth().weight(1f)) { row.forEach { FixedKey(it, Modifier.weight(1f).fillMaxHeight()) } }
+            if (editableT9) {
+                LetterSwipeBindings.t9Digits.chunked(3).forEach { digits ->
+                    Row(Modifier.fillMaxWidth().weight(1f)) {
+                        digits.forEach { digit ->
+                            T9SwipeKey(
+                                digit = digit,
+                                direction = prefs!!.t9ActionDirection(digit),
+                                actionId = prefs.t9Swipes["$digit.lower"],
+                                modifier = Modifier.weight(1f).fillMaxHeight().padding(2.dp),
+                                onClick = { onEditT9Digit!!(digit) },
+                            )
+                        }
+                    }
+                }
+            } else {
+                mainRows.forEach { row ->
+                    Row(Modifier.fillMaxWidth().weight(1f)) { row.forEach { FixedKey(it, Modifier.weight(1f).fillMaxHeight()) } }
+                }
             }
             Row(Modifier.fillMaxWidth().weight(1f)) {
                 FixedKey(modeSlotTarget(KeyboardInputPage.TEXT, 2, LocalTextModeLabel.current).label,

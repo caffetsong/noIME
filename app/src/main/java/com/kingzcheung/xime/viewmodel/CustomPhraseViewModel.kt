@@ -11,9 +11,13 @@ import com.kingzcheung.xime.settings.PhraseLineBreaks
 import com.kingzcheung.xime.settings.PinGroups
 import com.kingzcheung.xime.settings.SchemaManager
 import com.kingzcheung.xime.settings.SettingsPreferences
+import com.kingzcheung.xime.settings.WordLookup
+import com.kingzcheung.xime.settings.WordLookupCore
 import com.kingzcheung.xime.rime.RimeConfigHelper
 import com.kingzcheung.xime.rime.RimeEngine
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,6 +39,12 @@ data class CustomPhraseUiState(
     val editWeight: String = "",
     /** 编辑框里的「固定在第几位」，空＝不固定。 */
     val editPlace: String = "",
+    /** 纯汉字短语（如人名）保存时是否同时加入拼音词库，让全拼、简拼与整句都能打出。 */
+    val editAddToPinyin: Boolean = true,
+    /** 自动注上或用户修改后的拼音读音（空格隔开，如 zhang xiao ming）。 */
+    val editPinyin: String = "",
+    /** 正在按内置词库自动注音。 */
+    val editPinyinLoading: Boolean = false,
     /** 固定的词（长按候选固定的、短语填了第几位的），按编码排。 */
     val pins: List<PinnedWord> = emptyList(),
     /** 设置页列的固定：按输入方式分组，我的短语带出的几条合成一行。 */
@@ -57,6 +67,8 @@ internal fun phrasePlace(text: String): Int? = text.trim().toIntOrNull()?.takeIf
 class CustomPhraseViewModel(application: Application) : AndroidViewModel(application) {
     private val context = application.applicationContext
     private var schemaId: String? = null
+    private var pinyinLookupJob: Job? = null
+    private var editPinyinManuallyEdited: Boolean = false
 
     private val _uiState = MutableStateFlow(CustomPhraseUiState())
     val uiState: StateFlow<CustomPhraseUiState> = _uiState.asStateFlow()
@@ -73,9 +85,34 @@ class CustomPhraseViewModel(application: Application) : AndroidViewModel(applica
         loadEntries()
     }
 
+    /** 改短语表并把改完的内容显示出来；表读不出、写不进时什么都不改，返回 false。 */
+    private suspend fun edit(change: (List<DictEntry>) -> List<DictEntry>): Boolean {
+        val updated = try {
+            withContext(Dispatchers.IO) { PersonalDictManager.editCustomPhrases(context, schemaId, change) }
+        } catch (_: java.io.IOException) {
+            _uiState.update { it.copy(importMessage = SAVE_FAILED) }
+            return false
+        }
+        _uiState.update {
+            it.copy(entries = updated, filteredEntries = filterEntries(updated, it.searchQuery),
+                importMessage = it.importMessage.takeIf { shown -> shown != SAVE_FAILED })
+        }
+        return true
+    }
+
+    /** 让键盘用上刚存的短语；这一步写不进（存储满）时短语已经存好，提示一句，不崩溃。 */
+    private suspend fun applyPhrases() {
+        try {
+            withContext(Dispatchers.IO) { PersonalDictManager.applyCustomPhrases(context, schemaId) }
+        } catch (_: java.io.IOException) {
+            _uiState.update { it.copy(importMessage = "短语已存上，但还没生效，请检查存储空间后重试") }
+        }
+    }
+
     private fun loadEntries() {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
+            // 从别的标签切回来重读时，原来的列表先留着，不闪一下转圈。
+            _uiState.update { it.copy(isLoading = it.entries.isEmpty()) }
             val entries = withContext(Dispatchers.IO) {
                 PersonalDictManager.loadCustomPhrases(context, schemaId)
             }
@@ -163,21 +200,29 @@ class CustomPhraseViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
-    fun addEntry(word: String, code: String, weight: Int? = null, place: Int? = null) {
+    fun addEntry(
+        word: String,
+        code: String,
+        weight: Int? = null,
+        place: Int? = null,
+        addToPinyin: Boolean = false,
+        pinyinReading: String = "",
+    ) {
         val trimmedWord = word.trim()
         val trimmedCode = code.trim()
         if (trimmedWord.isEmpty() || trimmedCode.isEmpty()) return
         viewModelScope.launch {
-            val current = _uiState.value.entries
             val entry = DictEntry(PhraseLineBreaks.stored(trimmedWord), trimmedCode, weight)
-            val updated = current + entry
-            withContext(Dispatchers.IO) { PersonalDictManager.saveCustomPhrases(context, schemaId, updated) }
-            _uiState.update {
-                val query = it.searchQuery
-                it.copy(entries = updated, filteredEntries = filterEntries(updated, query))
-            }
-            withContext(Dispatchers.IO) { PersonalDictManager.applyCustomPhrases(context, schemaId) }
+            if (!edit { it + entry }) return@launch
+            applyPhrases()
             applyPlace(null, entry, place)
+            if (addToPinyin && WordLookupCore.isPinyinLearnablePhrase(trimmedWord)) {
+                val learned = learnPhrase(trimmedWord, pinyinReading)
+                _uiState.update {
+                    it.copy(importMessage = if (learned) "已保存「$trimmedWord」，全拼、简拼、整句与语音热词均可用"
+                        else "已保存短语「$trimmedWord」，但未能写入拼音词库，请检查读音或在「查词」页补充")
+                }
+            }
         }
     }
 
@@ -196,14 +241,14 @@ class CustomPhraseViewModel(application: Application) : AndroidViewModel(applica
                 _uiState.update { it.copy(importMessage = "无法打开文件") }
                 return@launch
             }
-            val current = _uiState.value.entries
-            val plan = com.kingzcheung.xime.settings.PhraseImport.plan(current, result.lines)
-            if (plan.added.isNotEmpty() || plan.updated.isNotEmpty()) {
-                val updated = current.mapIndexed { i, entry -> plan.updated[i] ?: entry } + plan.added
-                withContext(Dispatchers.IO) { PersonalDictManager.saveCustomPhrases(context, schemaId, updated) }
-                _uiState.update { it.copy(entries = updated, filteredEntries = filterEntries(updated, it.searchQuery)) }
-                withContext(Dispatchers.IO) { PersonalDictManager.applyCustomPhrases(context, schemaId) }
+            var plan = com.kingzcheung.xime.settings.PhraseImport.plan(emptyList(), emptyList())
+            val saved = edit { current ->
+                plan = com.kingzcheung.xime.settings.PhraseImport.plan(current, result.lines)
+                current.mapIndexed { i, entry -> plan.updated[i] ?: entry } + plan.added
             }
+            if (!saved) return@launch
+            if (plan.added.isNotEmpty() || plan.updated.isNotEmpty())
+                applyPhrases()
             val pinned = pinAll(plan.pins)
             _uiState.update {
                 it.copy(importMessage = com.kingzcheung.xime.settings.PhraseImport.message(
@@ -253,37 +298,47 @@ class CustomPhraseViewModel(application: Application) : AndroidViewModel(applica
         return count
     }
 
-    fun updateEntry(index: Int, word: String, code: String, weight: Int? = null, place: Int? = null) {
+    fun updateEntry(
+        index: Int,
+        word: String,
+        code: String,
+        weight: Int? = null,
+        place: Int? = null,
+        addToPinyin: Boolean = false,
+        pinyinReading: String = "",
+    ) {
         val trimmedWord = word.trim()
         val trimmedCode = code.trim()
         if (trimmedWord.isEmpty() || trimmedCode.isEmpty()) return
         viewModelScope.launch {
-            val current = _uiState.value.entries.toMutableList()
-            if (index < 0 || index >= current.size) return@launch
-            val old = current[index]
+            val old = _uiState.value.entries.getOrNull(index) ?: return@launch
             val entry = DictEntry(PhraseLineBreaks.stored(trimmedWord), trimmedCode, weight)
-            current[index] = entry
-            withContext(Dispatchers.IO) { PersonalDictManager.saveCustomPhrases(context, schemaId, current) }
-            _uiState.update {
-                val query = it.searchQuery
-                it.copy(entries = current, filteredEntries = filterEntries(current, query))
+            val saved = edit { current ->
+                val at = PersonalDictManager.phrasePosition(current, index, old)
+                if (at < 0) current + entry else current.toMutableList().also { it[at] = entry }
             }
-            withContext(Dispatchers.IO) { PersonalDictManager.applyCustomPhrases(context, schemaId) }
+            if (!saved) return@launch
+            applyPhrases()
             applyPlace(old, entry, place)
+            if (addToPinyin && WordLookupCore.isPinyinLearnablePhrase(trimmedWord)) {
+                val learned = learnPhrase(trimmedWord, pinyinReading)
+                _uiState.update {
+                    it.copy(importMessage = if (learned) "已更新「$trimmedWord」并加入拼音词库，全拼、简拼与语音热词均可用"
+                        else "已更新短语「$trimmedWord」，但未能写入拼音词库，请检查读音或在「查词」页补充")
+                }
+            }
         }
     }
 
     fun deleteEntry(index: Int) {
         viewModelScope.launch {
-            val current = _uiState.value.entries.toMutableList()
-            if (index < 0 || index >= current.size) return@launch
-            val old = current.removeAt(index)
-            withContext(Dispatchers.IO) { PersonalDictManager.saveCustomPhrases(context, schemaId, current) }
-            _uiState.update {
-                val query = it.searchQuery
-                it.copy(entries = current, filteredEntries = filterEntries(current, query))
+            val old = _uiState.value.entries.getOrNull(index) ?: return@launch
+            val saved = edit { current ->
+                val at = PersonalDictManager.phrasePosition(current, index, old)
+                current.filterIndexed { i, _ -> i != at }
             }
-            withContext(Dispatchers.IO) { PersonalDictManager.applyCustomPhrases(context, schemaId) }
+            if (!saved) return@launch
+            applyPhrases()
             applyPlace(old, null, null)
         }
     }
@@ -302,11 +357,19 @@ class CustomPhraseViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun showAddDialog() {
-        _uiState.update { it.copy(showAddDialog = true, editWord = "", editCode = "", editWeight = "", editPlace = "", editIndex = -1) }
+        pinyinLookupJob?.cancel()
+        editPinyinManuallyEdited = false
+        _uiState.update {
+            it.copy(
+                showAddDialog = true, editWord = "", editCode = "", editWeight = "", editPlace = "",
+                editAddToPinyin = true, editPinyin = "", editPinyinLoading = false, editIndex = -1,
+            )
+        }
     }
 
     fun hideAddDialog() {
-        _uiState.update { it.copy(showAddDialog = false) }
+        pinyinLookupJob?.cancel()
+        _uiState.update { it.copy(showAddDialog = false, editPinyinLoading = false) }
     }
 
     fun showEditDialog() {
@@ -314,22 +377,83 @@ class CustomPhraseViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun hideEditDialog() {
-        _uiState.update { it.copy(showEditDialog = false) }
+        pinyinLookupJob?.cancel()
+        _uiState.update { it.copy(showEditDialog = false, editPinyinLoading = false) }
     }
 
     fun setEditing(index: Int, entry: DictEntry) {
+        pinyinLookupJob?.cancel()
+        editPinyinManuallyEdited = false
         _uiState.update { it.copy(
             editIndex = index,
             // 编辑框里是真的换行，存的时候再换成 U+2028。
             editWord = PhraseLineBreaks.typed(entry.word),
             editCode = entry.code,
             editWeight = entry.weight?.toString() ?: "",
-            editPlace = placeOf(entry)?.toString() ?: ""
+            editPlace = placeOf(entry)?.toString() ?: "",
+            editAddToPinyin = false,
+            editPinyin = "",
+            editPinyinLoading = false,
         ) }
     }
 
+    /** 读音空着（还没注好就点了保存）时在这里补注一次；注不出来只存成短语。 */
+    private suspend fun learnPhrase(word: String, reading: String): Boolean = withContext(Dispatchers.IO) {
+        val known = reading.ifBlank {
+            runCatching { WordLookupCore.readingFromRimeDir(SchemaManager.getRimeDir(context), word) }.getOrDefault("")
+        }
+        known.isNotBlank() && WordLookup.learnPhrase(context, word, known)
+    }
+
     fun setEditWord(word: String) {
+        // 换了词，手改过的读音是上一个词的：重新注音，不然「张三」改成「李四」会存成 zhang san。
+        if (word.trim() != _uiState.value.editWord.trim()) editPinyinManuallyEdited = false
         _uiState.update { it.copy(editWord = word) }
+        if (!editPinyinManuallyEdited && _uiState.value.editAddToPinyin) {
+            schedulePinyinAnnotation(word)
+        } else if (!WordLookupCore.isPinyinLearnablePhrase(word)) {
+            pinyinLookupJob?.cancel()
+            _uiState.update { it.copy(editPinyinLoading = false) }
+        }
+    }
+
+    fun setEditAddToPinyin(enabled: Boolean) {
+        _uiState.update { it.copy(editAddToPinyin = enabled) }
+        if (!enabled) {
+            pinyinLookupJob?.cancel()
+            _uiState.update { it.copy(editPinyinLoading = false) }
+        } else if (_uiState.value.editPinyin.isBlank()) {
+            schedulePinyinAnnotation(_uiState.value.editWord, immediate = true)
+        }
+    }
+
+    fun setEditPinyin(pinyin: String) {
+        pinyinLookupJob?.cancel()
+        editPinyinManuallyEdited = true
+        _uiState.update { it.copy(editPinyin = pinyin, editPinyinLoading = false) }
+    }
+
+    private fun schedulePinyinAnnotation(word: String, immediate: Boolean = false) {
+        pinyinLookupJob?.cancel()
+        val trimmed = word.trim()
+        if (!WordLookupCore.isPinyinLearnablePhrase(trimmed)) {
+            _uiState.update { it.copy(editPinyin = "", editPinyinLoading = false) }
+            return
+        }
+        _uiState.update { it.copy(editPinyinLoading = true) }
+        pinyinLookupJob = viewModelScope.launch {
+            if (!immediate) delay(150)
+            val reading = withContext(Dispatchers.IO) {
+                runCatching { WordLookupCore.readingFromRimeDir(SchemaManager.getRimeDir(context), trimmed) }.getOrDefault("")
+            }
+            _uiState.update {
+                if (it.editWord.trim() == trimmed && !editPinyinManuallyEdited) {
+                    it.copy(editPinyin = reading, editPinyinLoading = false)
+                } else {
+                    it.copy(editPinyinLoading = false)
+                }
+            }
+        }
     }
 
     fun setEditCode(code: String) {
@@ -342,6 +466,10 @@ class CustomPhraseViewModel(application: Application) : AndroidViewModel(applica
 
     fun setEditPlace(place: String) {
         _uiState.update { it.copy(editPlace = place.filter(Char::isDigit).take(2)) }
+    }
+
+    private companion object {
+        const val SAVE_FAILED = "短语没有存上，请重试"
     }
 
     private fun filterEntries(entries: List<DictEntry>, query: String): List<DictEntry> {

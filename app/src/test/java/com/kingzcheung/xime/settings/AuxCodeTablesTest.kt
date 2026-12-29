@@ -38,8 +38,11 @@ class AuxCodeTablesTest {
             val rows = entries(code.schemaId)
             assertTrue(code.id, rows.size > 8000)
             assertTrue(code.id, rows.all { (text, aux) -> text.isNotEmpty() && aux.matches(Regex("[a-z]{2}")) })
-            assertTrue(code.id, "好" to "nz" in rows)
+            val hao = if (code == SpellingPatches.AuxCode.SHOUYOU) "nv" else "nz"
+            assertTrue(code.id, "好" to hao in rows)
         }
+        assertTrue("你" to "rp" in entries("cyime_aux_shouyou"))
+        assertTrue("你" to "rg" in entries("cyime_aux_shouyou_plus"))
         assertTrue("我" to "pd" in entries("cyime_aux_flypy"))
     }
 }

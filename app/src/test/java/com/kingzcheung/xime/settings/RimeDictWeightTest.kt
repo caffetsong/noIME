@@ -66,4 +66,13 @@ class RimeDictWeightTest {
         val noCode = "---\nname: t\ncolumns:\n  - text\n  - weight\n...\n测试\t5000\n低权\t3\n"
         assertEquals(listOf("测试|ce shi|5000", "低权|di quan|3"), read(noCode, annotator))
     }
+
+    @Test fun explicitlyWeightedSingleCharactersInRimeYamlAreKeptWhileUnweightedKnownSinglesAreSkipped() {
+        val annotator = TxtCellDictionary.Annotator { wanted ->
+            mapOf("宾" to "bin", "彬" to "bin").filterKeys { it in wanted }
+        }
+        val yaml = "---\nname: t\ncolumns: [text, code, weight]\n...\n宾\tbin\t200000\n彬\tbin\n沢\tze\n"
+        assertEquals(listOf("宾|bin|200000", "沢|ze|100"), read(yaml, annotator))
+        assertEquals(listOf("宾|bin|200000"), read(yaml))
+    }
 }

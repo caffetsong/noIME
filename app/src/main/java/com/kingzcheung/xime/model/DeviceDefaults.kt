@@ -22,6 +22,7 @@ object DeviceDefaults {
         val prefs = SettingsPreferences.getPrefsPublic(context)
         if (prefs.contains(VERSION)) {
             com.kingzcheung.xime.settings.PerformanceProfile.fitPressBubbleOnUpgrade(prefs)
+            com.kingzcheung.xime.settings.PerformanceProfile.fitVoiceIdleOnUpgrade(prefs)
             return
         }
         val fresh = prefs.all.isEmpty() && listOf("asr_model", "default_models", "bundled_models").all {

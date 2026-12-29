@@ -76,7 +76,7 @@ class RareCharacterDictionaryTest {
         val japanese = rows("cyime_japanese.txt")
         val korean = rows("cyime_korean.txt")
         val cantonese = rows("cyime_cantonese.txt")
-        listOf("沢" to "ze", "槻" to "gui", "榎" to "jia", "塁" to "lei", "県" to "xian")
+        listOf("沢" to "ze", "槻" to "gui", "榎" to "jia", "塁" to "lei", "県" to "xian", "栞" to "kan")
             .forEach { (ch, code) -> assertTrue(ch, listOf(ch, code) in japanese) }
         assertTrue(listOf("榎本武扬", "jia ben wu yang") in japanese)
         assertTrue(listOf("𠮟", "chi") in japanese)
@@ -134,7 +134,7 @@ class RareCharacterDictionaryTest {
         assertTrue(File("src/main/assets/rime_chinese/lua/cyime_char_lists.lua").isFile)
         // 手写中文用同一份表（CharacterSwitchLists 读 assets 里的 rime_ice/）。
         val japanese = com.kingzcheung.xime.settings.CharacterSwitchLists.parse(File(root, "cyime_japanese.txt").readText())
-        assertTrue("沢" in japanese && "槻" in japanese)
+        assertTrue("沢" in japanese && "槻" in japanese && "栞" in japanese)
         assertFalse("榎本武扬" in japanese)
     }
 

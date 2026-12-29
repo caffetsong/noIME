@@ -76,4 +76,10 @@ class NoisySecondPassTest {
         s.acceptPcm(pcm(16000, loud)); s.acceptPcm(pcm(32000, 0))
         assertEquals("", s.finish())
     }
+
+    @Test fun `noticeably truncated second pass is kept at 65 percent threshold without blocking ITN`() {
+        assertTrue(secondPassLostText("今天下午三点在公园门口开会", "今天下午三点"))
+        assertFalse(secondPassLostText("百分之九十九", "99%"))
+        assertFalse(secondPassLostText("二百零九克", "209克"))
+    }
 }

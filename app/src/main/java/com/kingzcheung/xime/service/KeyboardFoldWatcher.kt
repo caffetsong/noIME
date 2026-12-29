@@ -1,5 +1,6 @@
 package com.kingzcheung.xime.service
 
+import android.content.pm.PackageManager
 import android.inputmethodservice.InputMethodService
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
@@ -21,6 +22,11 @@ import kotlinx.coroutines.launch
 internal object KeyboardFoldWatcher {
     fun start(service: InputMethodService, scope: CoroutineScope): Job? {
         if (!AndroidPlatform.foldPosture) return null
+        // Android 11+ CDD 7.3.13：真实折叠屏必声明物理铰链角传感器特性；直板平板无此硬件特性，屏蔽部分厂商扩展误报的虚拟折痕。
+        if (!service.packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)) {
+            KeyboardFoldState.fold = null
+            return null
+        }
         return scope.launch {
             try {
                 WindowInfoTracker.getOrCreate(service).windowLayoutInfo(service).collect { info ->

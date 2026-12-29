@@ -73,11 +73,17 @@ internal object OptimizedEncoder {
                     options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT)
                     options.setOptimizedModelFilePath(tmp.absolutePath)
                     options.setIntraOpNumThreads(1)
+                    options.setInterOpNumThreads(1)
+                    options.addConfigEntry("session.intra_op.allow_spinning", "0")
+                    options.addConfigEntry("session.inter_op.allow_spinning", "0")
                     env.createSession(source.absolutePath, options).close()
                 }
                 // The copy must load in this same runtime (sherpa-onnx shares libonnxruntime.so) before it is ever used.
                 OrtSession.SessionOptions().use { options ->
                     options.setIntraOpNumThreads(1)
+                    options.setInterOpNumThreads(1)
+                    options.addConfigEntry("session.intra_op.allow_spinning", "0")
+                    options.addConfigEntry("session.inter_op.allow_spinning", "0")
                     env.createSession(tmp.absolutePath, options).close()
                 }
                 check(tmp.length() > 0 && tmp.renameTo(File(cache, NAME))) { "副本写入失败" }

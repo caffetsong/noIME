@@ -53,4 +53,14 @@ class PhysicalKeyboardConnectionTest {
             KeyEvent.KEYCODE_CALL, KeyEvent.KEYCODE_VOICE_ASSIST, KeyEvent.KEYCODE_SHIFT_LEFT))
             assertFalse("keycode $key", isTypingKey(key))
     }
+
+    /** 熄屏手势由触摸屏报成 F4（#1238 打语音电话弹出键盘）：触摸屏不是键盘，不开方案选单；键盘、投屏和手势工具照旧。 */
+    @Test fun `screen off gestures reported as F4 do not open the scheme menu`() {
+        fun f4(source: InputDevice?, id: Int = 5) = mock<KeyEvent> { on { deviceId } doReturn id; on { device } doReturn source }
+        assertFalse(mayOpenSchemaMenu(f4(device(type = InputDevice.KEYBOARD_TYPE_NON_ALPHABETIC))))
+        assertTrue(mayOpenSchemaMenu(f4(device())))
+        assertTrue(mayOpenSchemaMenu(f4(null)))
+        assertTrue(mayOpenSchemaMenu(f4(device(virtual = true))))
+        assertTrue(mayOpenSchemaMenu(f4(device(type = InputDevice.KEYBOARD_TYPE_NON_ALPHABETIC), android.view.KeyCharacterMap.VIRTUAL_KEYBOARD)))
+    }
 }

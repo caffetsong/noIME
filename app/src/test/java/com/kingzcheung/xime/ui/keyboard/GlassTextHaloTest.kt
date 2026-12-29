@@ -25,18 +25,26 @@ class GlassTextHaloTest {
             texts.minOf { textContrast(it.copy(alpha = 1f), behind) }
         }
 
-    /** 用户 10-31 截图：黑白浅色、玻璃默认（底 0.2），黑色宿主上候选字几乎看不见。 */
-    @Test fun lightGlassDefaultOverBlackHostGetsAWhiteHaloThatReachesLabelContrast() {
+    /** 用户调低浅色玻璃底到 0.2 时，黑色宿主上自动垫浓白光晕达标；默认预设 0.7 底色对深字无需光晕、次要灰字仅极淡托底。 */
+    @Test fun lightGlassThinOverBlackHostGetsAWhiteHaloWhilePresetNeedsMinimalOrNone() {
         val theme = PureBlackTheme.create()
         val texts = listOf(theme.candidateTextColorLight, theme.candidateSelectedTextColorLight)
-        val opacity = FrostedGlassConfig.defaults(isDark = false, enabled = true).backgroundOpacity
-        assertTrue(worstWith(null, texts, theme.surfaceLight, opacity) < 2f)
-        val halo = glassTextHalo(texts, theme.surfaceLight, opacity)
+        val thinOpacity = 0.2f
+        assertTrue(worstWith(null, texts, theme.surfaceLight, thinOpacity) < 2f)
+        val halo = glassTextHalo(texts, theme.surfaceLight, thinOpacity)
         assertNotNull(halo)
         halo!!
         assertEquals(Color.White, halo.color)
         assertTrue(halo.alpha < 1f)
-        assertTrue(worstWith(halo, texts, theme.surfaceLight, opacity) >= GLASS_LABEL_CONTRAST)
+        assertTrue(worstWith(halo, texts, theme.surfaceLight, thinOpacity) >= GLASS_LABEL_CONTRAST)
+
+        val presetOpacity = FrostedGlassConfig.defaults(isDark = false, enabled = true).backgroundOpacity
+        assertEquals(0.7f, presetOpacity, 1e-4f)
+        assertNull(glassTextHalo(listOf(theme.keyTextColorLight), theme.surfaceLight, presetOpacity))
+        val presetHalo = glassTextHalo(texts, theme.surfaceLight, presetOpacity)
+        if (presetHalo != null) {
+            assertTrue(presetHalo.alpha <= 0.25f && presetHalo.alpha < halo.alpha)
+        }
     }
 
     @Test fun alreadyReadableGlassGetsNoHaloSoTheNormalLookIsUnchanged() {
@@ -100,8 +108,11 @@ class GlassTextHaloTest {
 
     @Test fun textSurfaceCarriesTheHaloOnlyWhenTheRailGlassIsTooThin() {
         val thin = resolveFrostedTextSurface(Color(0xFFE8E8EA), Color(0xFF454545), Color.Black, Color(0xFF454545),
-            FrostedGlassConfig.defaults(isDark = false, enabled = true), Color.White)
+            FrostedGlassConfig(enabled = true, backgroundOpacity = 0.2f, keyOpacity = 0.8f), Color.White)
         assertEquals(Color.White, thin.halo?.color)
+        val presetPrimary = resolveFrostedTextSurface(Color(0xFFE8E8EA), Color(0xFF202020), Color.Black, Color(0xFF202020),
+            FrostedGlassConfig.defaults(isDark = false, enabled = true), Color.White)
+        assertNull(presetPrimary.halo)
         val opaque = resolveFrostedTextSurface(Color(0xFFE8E8EA), Color(0xFF454545), Color.Black, Color(0xFF454545),
             FrostedGlassConfig(enabled = true, backgroundOpacity = 1f), Color.White)
         assertNull(opaque.halo)
@@ -122,7 +133,7 @@ class GlassTextHaloTest {
 
     /** 玻璃太薄时用软边托底代替描边；画不了托底的老系统才退回细阴影，且与字反色。 */
     @Test fun thinGlassUsesTheSoftBackingInsteadOfAGlyphOutline() {
-        val config = FrostedGlassConfig.defaults(isDark = false, enabled = true)
+        val config = FrostedGlassConfig(enabled = true, backgroundOpacity = 0.2f, keyOpacity = 0.8f)
         val modern = resolveFrostedTextSurface(Color(0xFFE8E8EA), Color(0xFF454545), Color.Black, Color(0xFF454545),
             config, Color.White, softBackingAvailable = true)
         assertNotNull(modern.halo)

@@ -109,6 +109,7 @@ object ModelImporter {
                             }
                         }
                     }
+                    ModelAutoUpdater.onUserInstalled(context, match.model, match.version)
                     installed += match.model.name
                 } catch (e: Exception) {
                     FileLogger.e(TAG, "Import failed: ${match.model.id}: ${e.message}", e)

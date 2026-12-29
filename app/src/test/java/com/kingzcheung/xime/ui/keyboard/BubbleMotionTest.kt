@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Typeface
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.kingzcheung.xime.settings.KeysConfigHelper
 import com.kingzcheung.xime.ui.theme.CyMotion
+import com.kingzcheung.xime.ui.theme.cySwapFadeIn
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -230,6 +232,39 @@ class BubbleMotionTest {
         assertEquals(1, popupWindows())
         repeat(3) { rule.onNodeWithTag("motion-key:b").performTouchInput { down(center); up() } }
         assertEquals("bbb", typed.toString())
+        rule.mainClock.autoAdvance = true
+    }
+
+    @Test fun swapFadeInDoesNotSlideVerticallyByDefaultForCandidateBar() {
+        val step = androidx.compose.runtime.mutableStateOf(0)
+        rule.setContent {
+            Row(Modifier.requiredSize(80.dp, 40.dp).background(Color.Black)) {
+                Box(Modifier.size(20.dp).cySwapFadeIn(step.value).testTag("swap-default").background(Color.White))
+                Box(Modifier.size(20.dp).background(Color.Black))
+                Box(Modifier.size(20.dp).cySwapFadeIn(step.value, slideDp = 8.dp).testTag("swap-slide").background(Color.White))
+            }
+        }
+        rule.waitForIdle()
+        val baselineDefaultTop = rule.onNodeWithTag("swap-default").fetchSemanticsNode().boundsInRoot.top
+        val baselineSlideTop = rule.onNodeWithTag("swap-slide").fetchSemanticsNode().boundsInRoot.top
+        assertEquals(baselineDefaultTop, baselineSlideTop, 0.01f)
+
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread {
+            step.value = 1
+            Snapshot.sendApplyNotifications()
+        }
+        rule.mainClock.advanceTimeByFrame()
+
+        val midDefaultTop = rule.onNodeWithTag("swap-default").fetchSemanticsNode().boundsInRoot.top
+        val midSlideTop = rule.onNodeWithTag("swap-slide").fetchSemanticsNode().boundsInRoot.top
+        assertEquals(baselineDefaultTop, midDefaultTop, 0.01f)
+        assertTrue("显式 slideDp 应存在下移过渡 ($midSlideTop <= $baselineSlideTop)", midSlideTop > baselineSlideTop + 0.5f)
+
+        rule.mainClock.advanceTimeBy(250L)
+        assertEquals(baselineDefaultTop, rule.onNodeWithTag("swap-default").fetchSemanticsNode().boundsInRoot.top, 0.01f)
+        assertEquals(baselineSlideTop, rule.onNodeWithTag("swap-slide").fetchSemanticsNode().boundsInRoot.top, 0.01f)
+
         rule.mainClock.autoAdvance = true
     }
 }

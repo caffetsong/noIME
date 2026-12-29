@@ -29,6 +29,10 @@
         {
           "type": "text",
           "file": "CyimeMixedForms.txt"
+        },
+        {
+          "type": "text",
+          "file": "CyimeTWForms.txt"
         }
       ]
     }
@@ -58,6 +62,10 @@
               {
                 "type": "text",
                 "file": "CyimeMixedForms.txt"
+              },
+              {
+                "type": "text",
+                "file": "CyimeTWForms.txt"
               }
             ]
           },

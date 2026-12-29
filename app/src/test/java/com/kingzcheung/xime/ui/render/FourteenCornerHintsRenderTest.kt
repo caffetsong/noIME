@@ -136,6 +136,10 @@ class FourteenCornerHintsRenderTest {
         val out = System.getenv("CYIME_RENDER_OUT")
         assumeTrue(!out.isNullOrEmpty())
         val app = ApplicationProvider.getApplicationContext<Application>()
+        com.kingzcheung.xime.settings.LetterSwipeBindings.saveMerged(app,
+            com.kingzcheung.xime.settings.InputLayout.MERGED14.id,
+            mapOf("as.down" to "select_all", "df.down" to "expand_candidates", "zx.down" to "copy", "bn.down" to "paste"),
+            FourteenKeySymbols.keys)
         KeysConfigHelper.loadConfig(app)
         rule.setContent {
             MaterialTheme {
@@ -149,8 +153,12 @@ class FourteenCornerHintsRenderTest {
         rule.onNodeWithTag("symbol-target:k14", true).performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("symbol-editor-key:qw", true).assertExists()
-        assertTrue(rule.onAllNodesWithText("QW", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodesWithText("qw", substring = false, ignoreCase = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodesWithText("全选", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodesWithText("展开候选", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
         rule.onNodeWithText("中文14键").assertExists()
         shot(out, "editor-14", "editor-body")
+        com.kingzcheung.xime.settings.LetterSwipeBindings.saveMerged(app,
+            com.kingzcheung.xime.settings.InputLayout.MERGED14.id, emptyMap())
     }
 }

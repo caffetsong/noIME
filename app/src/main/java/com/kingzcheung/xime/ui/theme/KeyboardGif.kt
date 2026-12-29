@@ -50,7 +50,10 @@ internal fun rememberKeyboardGif(background: BackgroundConfig?, dark: Boolean, r
         }
     }
     val player = gif ?: return null
-    val playing = running && rememberScreenInteractive() && rememberSystemAllowsBackgroundMotion(true)
+    // 记忆型调用先无条件取值，再参与 &&：放在短路后面，条件一变 remember 槽位就错位（1.16.11 手写闪退同类）。
+    val screenInteractive = rememberScreenInteractive()
+    val motionAllowed = rememberSystemAllowsBackgroundMotion(true)
+    val playing = running && screenInteractive && motionAllowed
     DisposableEffect(player, playing) {
         if (playing) player.start()
         onDispose { if (playing) player.stop() }

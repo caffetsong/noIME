@@ -4,9 +4,11 @@ package com.kingzcheung.xime.service
  * 英文选词后自动加空格（默认关，别人请求，10-31）：在候选栏点一个英文补全词，词后自动补一个空格，
  * 接着打下一个词不用再按空格。补的这个空格只管紧接着的一个键：
  * - 空格：不再多打一个（已经有了）；
- * - 句末标点 , . ? ! : ;：标点放到空格前面（word, ）；右括号 ) ] }：去掉空格（word)）；
+ * - 句末标点 , . ? ! : ;：删掉词后多余的空格；仅当「标点后自动加空格」开启时才在标点后补空格（word, ），
+ *   关闭时只上屏标点本身（word,），严格遵守「标点后自动加空格」开关；
+ * - 右括号 ) ] }：去掉空格（word)）；
  * - 退格：照常删掉这个空格；其他键照常，空格保留。
- * Shift、切换数字/符号页这些不打字的键不算，选完词切到符号页打 ? ! 照样换位置。
+ * Shift、切换数字/符号页这些不打字的键不算，选完词切到符号页打 ? ! 照样处理。
  * 光标前已经不是刚上屏的“词+空格”（挪了光标、宿主改了文字）就当没补过，这个键照常处理。
  *
  * 英文标点后自动加空格（另一个开关，默认关，别人请求，10-31）：英文键盘在字母后面打 , . ? ! : ; 时上屏“标点+空格”，
@@ -65,9 +67,17 @@ internal class EnglishAutoSpace {
             return after?.firstOrNull()?.isWhitespace() != true
         }
 
-        fun replacementFor(key: String): String? = when {
+        /**
+         * 紧跟选词/标点自动空格的下一个键如何处理：
+         * - 空格：吞掉（不再多打一个空格）；
+         * - 句末标点 , . ? ! : ;：先删掉词后的空格；仅当 [punctuationSpace]（即「标点后自动加空格」开关）开启时
+         *   才在标点后补空格（"$key "），关闭时只上屏标点本身（key），严格遵守「标点后自动加空格」；
+         * - 右括号 ) ] }：去掉空格（key）；
+         * - 其他键：返回 null，照常处理、空格保留。
+         */
+        fun replacementFor(key: String, punctuationSpace: Boolean = false): String? = when {
             key == "space" || key == " " -> ""
-            key.length == 1 && key[0] in MOVE_BEFORE -> "$key "
+            key.length == 1 && key[0] in MOVE_BEFORE -> if (punctuationSpace) "$key " else key
             key.length == 1 && key[0] in DROP_BEFORE -> key
             else -> null
         }

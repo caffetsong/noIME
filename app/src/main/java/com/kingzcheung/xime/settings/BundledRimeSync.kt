@@ -38,8 +38,10 @@ internal object BundledRimeSync {
             return result
         }
         // No large dictionary hashing on ordinary starts. A new bundle revision always checks content.
+        // 同一版本里大小对不上的文件是用户改过、留着的（见 [keepsUserEdit]），不算要修。
         if (stamp.isFile && stamp.readText() == revision && entries.all {
-                val file = destination(it[3]); file.isFile && file.length() == it[1].toLong()
+                val file = destination(it[3])
+                file.isFile && (file.length() == it[1].toLong() || previous[it[3]]?.first == it[0])
             }) return false
         var changed = false
         for (entry in entries) {
@@ -47,6 +49,7 @@ internal object BundledRimeSync {
             val (expected, size, asset, relative) = entry
             val file = destination(relative)
             if (file.isFile && file.length() == size.toLong() && hash(file.inputStream()) == expected) continue
+            if (keepsUserEdit(file, expected, previous[relative])) continue
             file.parentFile?.mkdirs()
             val pending = File(file.parentFile, "${file.name}.cyime-installing")
             try {
@@ -86,6 +89,29 @@ internal object BundledRimeSync {
         Files.move(pendingStamp.toPath(), stamp.toPath(), StandardCopyOption.REPLACE_EXISTING)
         pruneBackups(backups)
         return changed
+    }
+
+    /**
+     * 用户在「Rime 配置文件」里改过的内置文件，只要安装包里这份文件自上次装好后没变，就留着用户的：
+     * 重新部署、不碰这份文件的版本更新都不还原（A82，群友：改完点重新部署，修改没了）。
+     * 新安装包改了这份文件时才换成新版，用户那份先备份到 rime-upgrade-backups。想要回原版：删掉这份文件再部署。
+     */
+    private fun keepsUserEdit(file: File, expected: String, installed: Pair<String, Long?>?): Boolean =
+        file.isFile && installed != null && installed.first == expected
+
+    /** [relative]（rime/ 下的相对路径）是不是安装包自带、由这里管的文件。 */
+    fun isBundled(manifest: String, relative: String): Boolean =
+        parse(manifest).any { it.size == 4 && it[3] == relative }
+
+    /**
+     * 长期改动该写的补丁文件：foo.schema.yaml、foo.yaml → foo.custom.yaml。词典（.dict.yaml）和子目录里的文件
+     * 没有 custom 补丁，返回 null。
+     */
+    fun customFileFor(relative: String): String? = when {
+        '/' in relative || relative.endsWith(".dict.yaml") || relative.endsWith(".custom.yaml") -> null
+        relative.endsWith(".schema.yaml") -> relative.removeSuffix(".schema.yaml") + ".custom.yaml"
+        relative.endsWith(".yaml") -> relative.removeSuffix(".yaml") + ".custom.yaml"
+        else -> null
     }
 
     private fun userModified(file: File, installed: Pair<String, Long?>?): Boolean {

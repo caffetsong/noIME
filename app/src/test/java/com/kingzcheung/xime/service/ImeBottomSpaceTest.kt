@@ -26,48 +26,45 @@ class ImeBottomSpaceTest {
     private fun decide(r: BottomNavReading) = classifyBottomNav(r).let { it.kind to it.step }
 
     @Test fun decisionTableStepsInOrder() {
-        // 1 大屏任务栏：平板 SM-X800 三键导航实测 nav = tappable = mandatory = 90px（10-31）。
+        // 1 大屏可见任务栏（严格 > gestureBarMax）：平板 SM-X800 三键导航实测 nav = tappable = mandatory = 90px。
         assertEquals(BottomNavKind.TASKBAR to 1, decide(reading(nav = 90, tappable = 90, mandatory = 90, mode = 0, large = true)))
-        // 2 三星三键（11-19 他的手机、平板实测 navigation_mode=0、navigation_bar_gesture_while_hidden=0），inset 什么都没报也是三键。
+        // 展开折叠屏只有 48px (16dp <= 24dp) 手势横条，不得误判为任务栏。
+        assertEquals(BottomNavKind.GESTURE to 5, decide(reading(nav = 48, tappable = 0, mandatory = 48, mode = 2, large = true)))
+        assertEquals(0, computeFixedSafeBottomPx(reading(nav = 48, tappable = 0, mandatory = 48, mode = 2, large = true)))
+        // 2 真实三键导航（navigation_mode=0 且厂商手势未开启）：即使未报 tappable 也整条保留。
         assertEquals(BottomNavKind.BUTTONS to 2, decide(reading(mode = 0, vendor = false, verified = true)))
         assertEquals(BottomNavKind.BUTTONS to 2, decide(reading(mode = 0, verified = true)))
         assertEquals(BottomNavKind.BUTTONS to 2, decide(reading(mode = 0, vendor = false)))
-        // 开关明说三键时，就算本窗口里看到了系统按钮条也按三键整条留：只留按钮条会挡住三键。
+        // 真实三键时就算本窗口里看到了更矮的系统按钮条，仍按整条三键保留。
         assertEquals(BottomNavKind.BUTTONS to 2, decide(reading(mode = 0, verified = true, ime = 66)))
-        // 3 本窗口里系统画了按钮条（系统只在手势导航时画）：开关说手势或读不到时按按钮条。
+        assertEquals(144, computeFixedSafeBottomPx(reading(mode = 0, verified = true, ime = 66)))
+        // 3 本窗口里系统画了按钮条（NavigationBarFrame）：且合并更高的 tappablePx 绝不丢失。
         assertEquals(BottomNavKind.IME_BUTTONS to 3, decide(reading(mode = 2, ime = 144)))
         assertEquals(BottomNavKind.IME_BUTTONS to 3, decide(reading(ime = 144)))
-        // 4 系统盖在键盘上的按钮（11-21）：三星 One UI 8.5 手势 +「显示隐藏键盘按钮」实测导航栏 39px、可点区域和手势区 126px
-        //   （密度 2.625：15dp / 48dp），可点区域比导航栏高出一截。
+        assertEquals(96, computeFixedSafeBottomPx(reading(mode = 2, ime = 66, tappable = 96)))
+        // 4 系统在窗口外报告了可点区域或 captionBar（如 One UI 8.5 / ColorOS 键盘按钮条）：保护全部可点高度。
         assertEquals(BottomNavKind.SYSTEM_BUTTONS to 4, decide(reading(nav = 45, tappable = 144, mandatory = 144, mode = 2, verified = true)))
         assertEquals(BottomNavKind.SYSTEM_BUTTONS to 4, decide(reading(nav = 45, tappable = 144, mandatory = 144)))
-        //   老 One UI：手势提示开着又开了「显示隐藏键盘按钮」，可点区域没报也留位；横屏不显示这个按钮，照旧手势。
+        assertEquals(144, computeFixedSafeBottomPx(reading(nav = 45, tappable = 144, mandatory = 144, mode = 2)))
         assertEquals(BottomNavKind.SYSTEM_BUTTONS to 4, decide(reading(mode = 2, vendor = true, verified = true, hide = true)))
         assertEquals(BottomNavKind.GESTURE to 5, decide(reading(mode = 2, vendor = true, verified = true, hide = true, landscape = true)))
-        //   三键时三星这两项也开着（他手机 11-21 三键实测 gesture_hint=1、button_to_hide_keyboard=1）：第 2 步先判三键。
         assertEquals(BottomNavKind.BUTTONS to 2, decide(reading(tappable = 144, mandatory = 144, mode = 0, vendor = false, verified = true, hide = true)))
-        // 5 明确的手势：navigation_mode=2，或厂商开关开着（navigation_mode 还写 0 也算）。可点区域等于整条导航框不算第 4 步（11-03）。
-        assertEquals(BottomNavKind.GESTURE to 5, decide(reading(mode = 2, tappable = 144)))
-        assertEquals(BottomNavKind.GESTURE to 5, decide(reading(mode = 0, vendor = true, tappable = 144)))
-        assertEquals(BottomNavKind.GESTURE to 5, decide(reading(mode = 0, vendor = true, verified = true)))
-        // 开关矛盾（mode=2 但厂商开关关）、或没核对过的厂商只写 0：看 inset。6 可点区域占满 → 三键。
-        assertEquals(BottomNavKind.BUTTONS to 6, decide(reading(mode = 2, vendor = false, tappable = 144)))
-        assertEquals(BottomNavKind.BUTTONS to 6, decide(reading(mode = 0, tappable = 144, mandatory = 144)))
-        // 7 可点区域没占满，且强制手势区比导航栏矮或整条只有手势条高 → 手势。
-        assertEquals(BottomNavKind.GESTURE to 7, decide(reading(mode = 2, vendor = false)))
-        assertEquals(BottomNavKind.GESTURE to 7, decide(reading(mode = 0, mandatory = 54)))
-        assertEquals(BottomNavKind.GESTURE to 7, decide(reading(mode = 0, tappable = 60, mandatory = 54)))
-        assertEquals(BottomNavKind.GESTURE to 7, decide(reading(nav = 48, mandatory = 48)))
-        // 8 整条都是强制手势区、又没报可点区域：说不清，整条留。
-        assertEquals(BottomNavKind.UNKNOWN to 8, decide(reading(mode = 0, mandatory = 144)))
+        // 5 手势导航且无可见可点区域：贴底（0）。
+        assertEquals(BottomNavKind.GESTURE to 5, decide(reading(mode = 2, tappable = 0)))
+        assertEquals(BottomNavKind.GESTURE to 5, decide(reading(mode = 0, vendor = true, tappable = 0)))
+        assertEquals(BottomNavKind.GESTURE to 5, decide(reading(mode = 0, mandatory = 54)))
+        assertEquals(0, computeFixedSafeBottomPx(reading(mode = 0, mandatory = 54)))
+        // 手势导航但系统明确报告了可点按钮区（tappable > 0）：保护可点区而非忽略。
+        assertEquals(BottomNavKind.SYSTEM_BUTTONS to 4, decide(reading(mode = 2, tappable = 144)))
+        assertEquals(144, computeFixedSafeBottomPx(reading(mode = 2, tappable = 144)))
     }
 
     @Test fun suggestionShrinksToTheGestureBarOnlyOnVerifiedGesturePhones() {
         assertEquals(72, visibleBottomPx(reading(mode = 2, verified = true), 144))
-        assertEquals(72, visibleBottomPx(reading(mode = 2, tappable = 144, verified = true), 144))
         assertEquals(40, visibleBottomPx(reading(nav = 40, mode = 2, verified = true), 40))
-        // 三键、系统按钮条、三星隐藏键盘按钮、没核对过的厂商（vivo 手势时也画切换输入法按钮）：整条。
+        // 三键、系统按钮条、显式可点按钮区、三星隐藏键盘按钮、未核对厂商：整条。
         assertEquals(144, visibleBottomPx(reading(mode = 0, verified = true), 144))
+        assertEquals(144, visibleBottomPx(reading(mode = 2, tappable = 144, verified = true), 144))
         assertEquals(144, visibleBottomPx(reading(mode = 2, verified = true, ime = 144), 144))
         assertEquals(144, visibleBottomPx(reading(mode = 2, verified = true, hide = true), 144))
         assertEquals(144, visibleBottomPx(reading(mode = 2), 144))

@@ -208,4 +208,35 @@ class PairedSymbolsTest {
         type("）")
         assertEquals("（好）|", shown())
     }
+
+    /** 符号面板上双括号键两边一起加、单括号键只加单边（即使开启了「输入成对符号」）。 */
+    @Test fun symbolPanelSingleBracketsDoNotAutoPairWhileDoubleBracketsDo() {
+        listOf("（）", "()", "“”", "【】", "《》").forEach { pair ->
+            field.setText("")
+            val (text, caret) = PairedSymbols.resolveLiteralCommit(
+                literal = pair,
+                hardware = false,
+                hostSwallowsText = false,
+                pairedSymbolsEnabled = true,
+                fromSymbolPanel = true,
+            )
+            assertTrue(connection.commitTextWithCaret(text, caret))
+            settle(); settle()
+            assertEquals(pair.take(1) + "|" + pair.drop(1), shown())
+        }
+        listOf("（", "）", "(", ")", "“", "”", "【", "】", "《", "》").forEach { single ->
+            field.setText("")
+            val (text, caret) = PairedSymbols.resolveLiteralCommit(
+                literal = single,
+                hardware = false,
+                hostSwallowsText = false,
+                pairedSymbolsEnabled = true,
+                fromSymbolPanel = true,
+            )
+            assertEquals(single to CommitCaret.NONE, text to caret)
+            assertTrue(connection.commitTextWithCaret(text, caret))
+            settle(); settle()
+            assertEquals("$single|", shown())
+        }
+    }
 }

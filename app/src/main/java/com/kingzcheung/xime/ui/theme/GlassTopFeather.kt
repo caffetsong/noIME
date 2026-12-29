@@ -27,8 +27,24 @@ import kotlin.math.roundToInt
 internal val GLASS_TOP_FEATHER_HEIGHT = 16.dp
 internal const val GLASS_TOP_FEATHER_STEPS = 6
 
-/** [top] 是固定键盘卡片上沿在窗口里的 y（像素），null = 没开或当前不适用（悬浮、手写全屏、实体键盘条）。 */
-internal class GlassTopFeatherSource(val windowRoot: View, val top: State<Float?>, val heightPx: Float)
+/**
+ * [top] 是固定键盘卡片上沿的 y（像素），null = 没开或当前不适用（悬浮、手写全屏、实体键盘条）。
+ * [composeRoot] 非空时 [top] 已经在该 ComposeView 的 root 坐标里，避免与窗口坐标来回换算时因状态栏或
+ * positionInWindow 缓存偏差把柔化区整体下移；为 null 时按窗口坐标使用。
+ */
+internal class GlassTopFeatherSource(
+    val windowRoot: View,
+    val top: State<Float?>,
+    val heightPx: Float,
+    val composeRoot: View? = null,
+) {
+    /** 将 [top] 换算到当前绘制层的本地 y（像素）；[rootY] 为该层在 Compose 根内的 y。 */
+    fun localTop(view: View, rootY: Float, windowLoc: IntArray): Float? {
+        val featherY = top.value ?: return null
+        val surfaceY = if (composeRoot === view) rootY else view.liveWindowPosition(Offset(0f, rootY), windowLoc).y
+        return featherY - surfaceY
+    }
+}
 
 internal val LocalGlassTopFeather = staticCompositionLocalOf<GlassTopFeatherSource?> { null }
 
@@ -44,6 +60,7 @@ internal fun DrawScope.drawUnderTopFeather(featherTop: Float?, featherHeight: Fl
     if (bandBottom < size.height) clipRect(top = bandBottom) { draw() }
     val bandTop = featherTop.coerceAtLeast(0f)
     val bandEnd = bandBottom.coerceAtMost(size.height)
+    if (bandEnd <= bandTop || size.width <= 0f) return
     drawIntoCanvas { canvas ->
         // 只给这一条开离屏层：先画底色，再按竖向渐变留下它的一部分。
         canvas.saveLayer(Rect(0f, bandTop, size.width, bandEnd), Paint())
@@ -53,6 +70,35 @@ internal fun DrawScope.drawUnderTopFeather(featherTop: Float?, featherHeight: Fl
             topLeft = Offset(0f, bandTop), size = Size(size.width, bandEnd - bandTop), blendMode = BlendMode.DstIn,
         )
         canvas.restore()
+    }
+}
+
+/**
+ * 在已经是离屏合成层（CompositingStrategy.Offscreen）里给已经画好的内容做顶部柔化遮罩：
+ * [featherTop] 以上清掉，[featherTop, featherTop + featherHeight] 线性渐入，以下原样保留。
+ * 供包含子 graphicsLayer 的动态背景层单次 drawContent() 后直接遮罩，不再二次调用 drawContent()。
+ */
+internal fun DrawScope.maskTopFeather(featherTop: Float?, featherHeight: Float) {
+    if (featherTop == null || featherHeight <= 0f || size.width <= 0f || size.height <= 0f) return
+    val bandBottom = featherTop + featherHeight
+    if (bandBottom <= 0f || featherTop >= size.height) return
+    if (featherTop > 0f) {
+        drawRect(
+            Color.Transparent,
+            topLeft = Offset.Zero,
+            size = Size(size.width, featherTop.coerceAtMost(size.height)),
+            blendMode = BlendMode.Clear,
+        )
+    }
+    val bandTop = featherTop.coerceAtLeast(0f)
+    val bandEnd = bandBottom.coerceAtMost(size.height)
+    if (bandEnd > bandTop) {
+        drawRect(
+            Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = featherTop, endY = bandBottom),
+            topLeft = Offset(0f, bandTop),
+            size = Size(size.width, bandEnd - bandTop),
+            blendMode = BlendMode.DstIn,
+        )
     }
 }
 

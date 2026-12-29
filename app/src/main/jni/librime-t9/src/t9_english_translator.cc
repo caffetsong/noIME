@@ -22,12 +22,12 @@ bool T9EnglishSlotted(const Phrase& phrase) {
 // 2026-12-06 GitHub #871 (九键按 65 首屏没有 ok): English words of three letters or fewer and how common they are in
 // Chinese text (cyime_english_weights.txt: lowercase word, count on the Chinese dictionary's scale), only those at
 // least as common as its common line (the median count of base.dict's two-character words: ok, app, bug, you).
-// Loaded once from the user data directory, where prepareChineseDictionaries ships the file. Empty when the file is
-// missing: short words then stay as before.
+// Loaded once from the deployed set in use (the shared data directory); prepareChineseDictionaries ships the file.
+// Empty when the file is missing: short words then stay as before.
 const std::map<string, double>& CommonShortWords() {
   static const std::map<string, double> words = [] {
     std::map<string, double> result;
-    std::ifstream in((Service::instance().deployer().user_data_dir / "cyime_english_weights.txt").string());
+    std::ifstream in((Service::instance().deployer().shared_data_dir / "cyime_english_weights.txt").string());
     double common = 0;
     std::vector<std::pair<string, double>> rows;
     for (string line; std::getline(in, line);) {

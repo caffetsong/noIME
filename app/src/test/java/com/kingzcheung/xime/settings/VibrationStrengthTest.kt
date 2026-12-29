@@ -32,4 +32,18 @@ class VibrationStrengthTest {
         assertEquals(4, VibrationStrength.levelOf(0, 190, primitives = false))
         assertEquals(1, VibrationStrength.levelOf(5, 0, primitives = false))
     }
+
+    /** #1035：备份里写进来的怪值读出来就钳住，送给系统振动接口的永远在合法范围。 */
+    @Test fun storedValuesFromBackupsAreClamped() {
+        assertEquals(0, VibrationStrength.safeDuration(-5))
+        assertEquals(100, VibrationStrength.safeDuration(Int.MAX_VALUE))
+        assertEquals(22, VibrationStrength.safeDuration(22))
+        assertEquals(0, VibrationStrength.safeAmplitude(-1))
+        assertEquals(255, VibrationStrength.safeAmplitude(256))
+        for (v in listOf(Int.MIN_VALUE, -1, 0, 1, 255, 256, 1000, Int.MAX_VALUE)) {
+            val a = VibrationStrength.safeAmplitude(v)
+            val d = VibrationStrength.safeDuration(v)
+            assert(a in 0..255 && d in 0..100)
+        }
+    }
 }

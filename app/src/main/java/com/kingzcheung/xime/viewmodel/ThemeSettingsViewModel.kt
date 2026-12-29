@@ -21,6 +21,8 @@ internal val OFFERED_THEMES = setOf(
     "lavender_purple",
     com.kingzcheung.xime.ui.theme.SoftBlueTheme.ID,
 ) + com.kingzcheung.xime.ui.theme.TonalThemes.create().map { it.id } +
+    // 12-15 扁平主题试做：排在色系主题后面，现有主题不动。
+    com.kingzcheung.xime.ui.theme.FlatThemes.create().map { it.id } +
     // 「我的图片」只在用户选过图片后才在主题列表里（[com.kingzcheung.xime.ui.theme.CustomImageTheme]）。
     com.kingzcheung.xime.ui.theme.CustomImageTheme.ID
 

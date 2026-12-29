@@ -49,3 +49,81 @@ class LetterNeighborsTest {
         assertEquals("", encodeLetterNeighbors(keyboard() + ('a' to LetterKeyRect(0f, 0f, 0f, 60f))))
     }
 }
+
+/** 14 键（12-14）：按量出来的键位交邻键表，键码和引擎一致，左右相邻、上下相邻都算；分体中间的空隙隔开的不算。 */
+class FourteenKeyNeighborsTest {
+    private val rows = listOf(listOf("qw", "er", "ty", "ui", "op"), listOf("as", "df", "gh", "jk", "l"), listOf("zx", "cv", "bn", "m"))
+
+    private fun measure(gapAfter: Int? = null): Map<Char, LetterKeyRect> = buildMap {
+        rows.forEachIndexed { r, row ->
+            row.forEachIndexed { c, group ->
+                val x = c * 100f + (if (r == 2) 50f else 0f) + (if (gapAfter != null && c > gapAfter) 300f else 0f)
+                put(fourteenKeyCode(group)!!, LetterKeyRect(x, r * 120f, 100f, 120f))
+            }
+        }
+    }
+
+    private fun neighbors(encoded: String): Map<Char, String> =
+        encoded.split(';').associate { it[0] to it.substringAfter(':') }
+
+    @Test fun codesMatchTheEngine() {
+        assertEquals('Q', fourteenKeyCode("qw"))
+        assertEquals('l', fourteenKeyCode("l"))
+        assertEquals('m', fourteenKeyCode("M"))
+        assertEquals(null, fourteenKeyCode("abc"))
+        assertEquals(14, FOURTEEN_KEY_CODES.size)
+    }
+
+    @Test fun measuredKeysGiveNeighbours() {
+        val near = neighbors(FOURTEEN_KEY_NEIGHBORS.encode(measure()))
+        assertTrue(near.toString(), 'E' in near.getValue('Q') && 'A' in near.getValue('Q'))
+        assertTrue(near.toString(), 'Q' !in near.getValue('O'))
+    }
+
+    @Test fun aSplitGapSeparatesKeys() {
+        val near = neighbors(FOURTEEN_KEY_NEIGHBORS.encode(measure(gapAfter = 1)))
+        assertTrue("分体空隙两边的键不算邻键：$near", 'T' !in near.getValue('E'))
+    }
+
+    @Test fun missingKeysGiveNothing() {
+        assertEquals("", FOURTEEN_KEY_NEIGHBORS.encode(measure() - 'm'))
+    }
+}
+
+class NineKeyNeighborsTest {
+    private fun grid(gapAfterColumn: Int? = null): Map<Char, LetterKeyRect> = ('2'..'9').associateWith { d ->
+        val i = d - '1' // 1..8; key 1 (punctuation) sits at index 0
+        val c = i % 3; val r = i / 3
+        LetterKeyRect(c * 100f + (if (gapAfterColumn != null && c > gapAfterColumn) 300f else 0f), r * 80f, 100f, 80f)
+    }
+
+    private fun publishOf(keys: Map<Char, LetterKeyRect>): List<String> {
+        val out = mutableListOf<String>()
+        val n = NineKeyNeighbors { out += it }
+        keys.forEach { (d, r) -> n.place(d, r) }
+        return out
+    }
+
+    /** A plain 3×3 grid gives the schema's fixed table (t9_pinyin translator/cyime_merged_key_neighbors). */
+    @Test fun plainGridIsTheFixedTable() {
+        val fixed = "2:35;3:26;4:57;5:2468;6:359;7:48;8:579;9:68".split(';').associate { it[0] to it.substringAfter(':').toSet() }
+        val sent = publishOf(grid())
+        assertEquals(1, sent.size)
+        val measured = sent.single().split(';').associate { it[0] to it.substringAfter(':').toSet() }
+        assertEquals(fixed, measured)
+    }
+
+    @Test fun nothingUntilAllEightKeysAreMeasured() {
+        val out = mutableListOf<String>()
+        val n = NineKeyNeighbors { out += it }
+        grid().entries.take(7).forEach { (d, r) -> n.place(d, r) }
+        n.place('1', LetterKeyRect(0f, 0f, 100f, 80f))
+        assertTrue(out.isEmpty())
+    }
+
+    @Test fun aSplitGapSeparatesColumns() {
+        val near = publishOf(grid(gapAfterColumn = 1)).single().split(';').associate { it[0] to it.substringAfter(':') }
+        assertTrue(near.toString(), '6' !in near.getValue('5') && '5' !in near.getValue('6'))
+        assertTrue(near.toString(), '4' in near.getValue('5'))
+    }
+}

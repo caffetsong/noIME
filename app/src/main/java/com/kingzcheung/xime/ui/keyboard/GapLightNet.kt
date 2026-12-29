@@ -214,6 +214,14 @@ internal fun gapLightCut(progress: Float, hold: Float): Float =
 /** 拖尾分几级，每级是实色、边界清楚；不用渐变是为了每帧不新建渐变对象。 */
 internal const val GAP_LIGHT_TAIL_STEPS = 5
 
+/** 长按轮廓从键帽边缘向外增宽的当前外扩量（像素，0～[maxGrow]）。 */
+internal fun gapLightHoldGrow(progress: Float, maxGrow: Float): Float =
+    if (maxGrow <= 0f) 0f else progress.coerceIn(0f, 1f) * maxGrow
+
+/** 轮廓外沿圆角半径：键帽带圆角时随外扩量同步增大（保持四角等宽同心），直角键帽保持直角。 */
+internal fun gapLightHoldOuterRadius(cornerRadius: Float, grow: Float): Float =
+    if (cornerRadius > 0f) cornerRadius + if (grow > 0f) grow else 0f else 0f
+
 /** 按键、删除一次动效的时长（速度为 1 时）。 */
 internal const val GAP_LIGHT_PRESS_MS = 200
 

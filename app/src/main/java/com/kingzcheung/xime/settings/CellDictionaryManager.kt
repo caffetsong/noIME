@@ -76,21 +76,77 @@ object CellDictionaryManager {
         CellWordUpdates.parse(ScelDictionary.readBounded(it, CellWordUpdates.MAX_BYTES))
     }
 
-    /** Runs only when requested in settings. A failed check leaves the active dictionary alone. */
-    suspend fun checkWordUpdates(context: Context): Boolean {
-        if (!canDownload(context)) throw NetworkDenied()
-        val bundled = bundledUpdates(context)
+    private suspend fun downloadFromMirrors(relativePath: String, limit: Int, failure: String): ByteArray {
         var lastError: IOException? = null
         for (base in CYIME_STORE_BASE_URLS) {
-            val url = base.removeSuffix("store/") + "app/src/main/assets/" + CellWordUpdates.ASSET
+            val url = base.removeSuffix("store/") + relativePath
             try {
-                val bytes = downloadBytes(Request.Builder().url(url).build(), CellWordUpdates.MAX_BYTES, "词库更新源暂不可用")
-                return store(context).stageWordUpdates(bytes, bundled)
+                return downloadBytes(Request.Builder().url(url).build(), limit, failure)
             } catch (e: CancellationException) { throw e }
             catch (e: NetworkDenied) { throw e }
             catch (e: IOException) { lastError = e }
         }
-        throw lastError ?: IOException("词库更新源暂不可用")
+        throw lastError ?: IOException(failure)
+    }
+
+    /** Runs in background auto-update or when requested in settings. A failed check leaves active dictionaries alone. */
+    suspend fun checkWordUpdates(context: Context): Boolean {
+        if (!canDownload(context)) throw NetworkDenied()
+        val store = store(context)
+        val bundled = bundledUpdates(context)
+        var changed = false
+        var anySourceReached = false
+        var lastError: Exception? = null
+        try {
+            val bytes = downloadFromMirrors("app/src/main/assets/" + CellWordUpdates.ASSET,
+                CellWordUpdates.MAX_BYTES, "词库更新源暂不可用")
+            anySourceReached = true
+            if (store.stageWordUpdates(bytes, bundled)) changed = true
+        } catch (e: CancellationException) { throw e }
+        catch (e: NetworkDenied) { throw e }
+        catch (e: Exception) { lastError = e }
+
+        try {
+            if (checkBuiltinDictionaryUpdates(store)) changed = true
+            anySourceReached = true
+        } catch (e: CancellationException) { throw e }
+        catch (e: NetworkDenied) { throw e }
+        catch (e: Exception) { if (lastError == null) lastError = e }
+
+        if (!anySourceReached) throw lastError ?: IOException("词库更新源暂不可用")
+        return changed
+    }
+
+    /** Check per-dictionary whole-table versions for enabled built-in dictionaries and stage newer tables. */
+    internal suspend fun checkBuiltinDictionaryUpdates(
+        store: CellDictionaryStore,
+        fetch: suspend (relativePath: String, limit: Int) -> ByteArray = { rel, lim ->
+            downloadFromMirrors(rel, lim, "内置词库更新源暂不可用")
+        },
+    ): Boolean {
+        val state = store.read()
+        val enabledBuiltins = CellDictionaryCatalog.builtins.filter { it.id in state.selected }
+        if (enabledBuiltins.isEmpty()) return false
+        val manifestBytes = fetch(CellBuiltinUpdates.INDEX_PATH, CellBuiltinUpdates.MAX_INDEX_BYTES)
+        val manifest = CellBuiltinUpdates.parseManifest(manifestBytes)
+        var updated = false
+        for (builtin in enabledBuiltins) {
+            val entry = manifest.dictionaries[builtin.id] ?: continue
+            val existing = state.installed.firstOrNull { it.id == builtin.id }
+            val currentVersion = existing?.builtinVersion?.takeIf { it > 0 }
+                ?: store.dictionaryFile(builtin.id).takeIf { it.isFile }?.let { CellBuiltinUpdates.parseVersion(it.readText()) }
+                ?: 0
+            if (entry.version <= currentVersion) continue
+            val artifact = entry.android
+            val dictBytes = fetch(artifact.path, CellBuiltinUpdates.MAX_DICT_BYTES)
+            val dictText = CellBuiltinUpdates.validateDictionary(builtin.id, dictBytes, entry.version, artifact.sha256)
+            val english = if (artifact.englishPath != null && artifact.englishSha256 != null) {
+                val enBytes = fetch(artifact.englishPath, CellBuiltinUpdates.MAX_ENGLISH_BYTES)
+                CellBuiltinUpdates.validateEnglish(enBytes, artifact.englishSha256)
+            } else emptyList()
+            if (store.stageBuiltinUpdate(builtin, dictText, english, entry.version)) updated = true
+        }
+        return updated
     }
 
     /** Copy bundled dictionaries into the store before the applied set is prepared for Rime. */
@@ -123,7 +179,7 @@ object CellDictionaryManager {
         val enabled = SchemaManager.getEnabledSchemas(context).toSet()
         val engine = RimeEngine.getInstance()
         return bindings.filter { it.schemaId in enabled }.all {
-            val table = File(SchemaManager.getRimeDir(context), "build/${it.pack}.table.bin")
+            val table = File(com.kingzcheung.xime.rime.RimePaths.candidateBuild(context), "${it.pack}.table.bin")
             val source = File(SchemaManager.getRimeDir(context), "${it.pack}.dict.yaml")
             it.pack in engine.getSchemaPacks(it.schemaId) && table.isFile && table.length() > 64 &&
                 table.lastModified() >= source.lastModified() &&

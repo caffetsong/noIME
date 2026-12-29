@@ -276,4 +276,23 @@ class OnlineSpeechApiTest {
             assertTrue(server.paths.isEmpty())
         }
     }
+
+    @Test fun `本地补识别录音缓冲有 10 分钟上限且按原始字节块送检`() {
+        assertEquals(10 * 60 * 16_000 * 2, BoundedFallbackPcmBuffer.MAX_BYTES)
+        val buf = BoundedFallbackPcmBuffer(maxBytes = 10)
+        buf.append(byteArrayOf(1, 2, 3, 4))
+        buf.append(byteArrayOf(5, 6, 7, 8))
+        buf.append(byteArrayOf(9, 10, 11, 12))
+        assertEquals(10, buf.size())
+        val taken = buf.takeAndReset()
+        assertEquals(0, buf.size())
+        assertTrue(taken.contentEquals(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)))
+
+        val chunks = mutableListOf<ByteArray>()
+        feedPcmInChunks(taken, chunkBytes = 4) { chunks += it }
+        assertEquals(3, chunks.size)
+        assertTrue(chunks[0].contentEquals(byteArrayOf(1, 2, 3, 4)))
+        assertTrue(chunks[1].contentEquals(byteArrayOf(5, 6, 7, 8)))
+        assertTrue(chunks[2].contentEquals(byteArrayOf(9, 10)))
+    }
 }

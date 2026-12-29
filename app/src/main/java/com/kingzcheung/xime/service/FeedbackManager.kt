@@ -62,9 +62,13 @@ class FeedbackManager(private val context: Context) {
 
     private var hasAmplitudeControl = false
 
-    private val samsungTuned = isSamsungTuned(AndroidPlatform.vendor)
+    private val vendor = AndroidPlatform.vendor
 
-    private val bypassSystemKeyHaptic = bypassesSystemKeyHaptic(AndroidPlatform.vendor)
+    private val samsungTuned = isSamsungTuned(vendor)
+
+    private val bypassSystemKeyHaptic = bypassesSystemKeyHaptic(vendor)
+
+    private val bypassPrimitives = bypassesHapticPrimitives(vendor)
 
     private val feedbackScope = CoroutineScope(Dispatchers.Default)
 
@@ -83,13 +87,46 @@ class FeedbackManager(private val context: Context) {
     companion object {
         /** 设置页「按键音色」写入的偏好键。 */
         const val KEY_SOUND_STYLE = "key_sound_style"
+        /** 自定义音效文件更新序号，变更后通知运行中的输入法在声音线程热重载 SoundPool。 */
+        const val KEY_CUSTOM_SOUND_REVISION = "custom_key_sound_rev"
+
+        const val STYLE_DEFAULT = "default"
+        const val STYLE_MAHJONG = "mahjong"
+        const val STYLE_ARCTIC_FOX = "arctic_fox"
+        const val STYLE_CUSTOM = "custom"
+
+        private val KEY_SOUND_TYPES = setOf("standard", "space", "enter", "delete")
 
         /**
-         * 按键音色：default（原有）或 mahjong（显示名「Rain75 紫薇轴」，用户实录）；只影响普通键、空格、回车、删除。
-         * 未选音色时软键盘和实体键盘都用 Rain75；显式选用原音或旧值的软键盘保持原音。
+         * 按键音色：
+         * - mahjong（显示名「Rain75 紫薇轴」，默认）
+         * - arctic_fox（显示名「极地狐轴」，有声段落轴实录）
+         * - default（显示名「经典音色」，屏幕键盘原音；实体键盘回退 Rain75）
+         * - custom（显示名「自定义音效」，用户导入音频并自动做响度校准）
+         * 只影响普通键、空格、回车、删除；语音起止与手写橡皮提示音保持原样。
          */
-        fun resolveKeySoundStyle(stored: String?, hardware: Boolean): String =
-            if (hardware || stored == null || stored == "mahjong") "mahjong" else "default"
+        fun resolveKeySoundStyle(stored: String?, hardware: Boolean): String = when (stored) {
+            null, STYLE_MAHJONG -> STYLE_MAHJONG
+            STYLE_ARCTIC_FOX -> STYLE_ARCTIC_FOX
+            STYLE_CUSTOM -> STYLE_CUSTOM
+            else -> if (hardware) STYLE_MAHJONG else STYLE_DEFAULT
+        }
+
+        /**
+         * 解析实际播放的 SoundPool 音频 ID：
+         * - 自定义音色下，未单独设置的空格/回车/删除优先跟随自定义「普通键」，尚未导入任何文件时回退 Rain75；
+         * - 语音起止、手写橡皮等非按键提示音不套用自定义普通键，仍播放各自的提示音。
+         */
+        internal fun resolveSoundId(soundIds: Map<String, Int>, style: String, keyType: String): Int? {
+            if (style == STYLE_CUSTOM) {
+                soundIds["$STYLE_CUSTOM:$keyType"]?.let { return it }
+                if (keyType in KEY_SOUND_TYPES) {
+                    soundIds["$STYLE_CUSTOM:standard"]?.let { return it }
+                    soundIds["$STYLE_MAHJONG:$keyType"]?.let { return it }
+                }
+            }
+            return soundIds["$style:$keyType"] ?: soundIds[keyType] ?: soundIds["standard"]
+        }
 
         /** 不支持点击触感的普通马达上，按键震动时长：短于约 30 ms 时转子马达基本震不起来。 */
         fun plainMotorDurationMs(longPress: Boolean, light: Boolean): Long = when {
@@ -118,11 +155,20 @@ class FeedbackManager(private val context: Context) {
 
         /**
          * 不交给系统按键触感（KEYBOARD_TAP）的机型：三星按实测自己震；华为（鸿蒙 4.x）有用户反馈 10-30 改走系统触感后
-         * 打字不震（未真机确认），退回改动前的自己震（原语 / 预设 / 短脉冲）。荣耀（MagicOS，和华为同一套系统底子）
-         * 11-11 有用户反馈 Magic7 Pro 没有震动（未真机确认），同样自己震。
+         * 打字不震（未真机确认），退回改动前的自己震（原语 / 预设 / 短脉冲）；荣耀（MagicOS，和华为同一套系统底子）
+         * 11-11 有用户反馈 Magic7 Pro 没有震动（未真机确认），同样自己震；vivo / iQOO（OriginOS，12-10 用户反馈
+         * iQOO Neo9S Pro+ 启用及调强度无振动，未真机确认）同样不走系统触感。
          */
         fun bypassesSystemKeyHaptic(vendor: DeviceVendor): Boolean =
-            isSamsungTuned(vendor) || vendor == DeviceVendor.HUAWEI || vendor == DeviceVendor.HONOR
+            isSamsungTuned(vendor) || vendor == DeviceVendor.HUAWEI || vendor == DeviceVendor.HONOR ||
+                vendor == DeviceVendor.VIVO
+
+        /**
+         * vivo / iQOO（OriginOS）跳过 PRIMITIVE_CLICK/TICK 组合原语与 EFFECT_CLICK/TICK 预设，统一走 createOneShot 短脉冲
+         * （线性马达默认 15 ms / 轻 10 ms / 长按 30 ms；自定义档位同时带时长和振幅）。
+         * OriginOS 下原语组合没有框架自动回退，部分机型会静默无振动（12-10 iQOO Neo9S Pro+ 反馈，未真机确认）。
+         */
+        fun bypassesHapticPrimitives(vendor: DeviceVendor): Boolean = vendor == DeviceVendor.VIVO
 
         /**
          * 非三星机型在没自定义时长、振幅时直接用系统按键触感（View.performHapticFeedback）：
@@ -139,10 +185,16 @@ class FeedbackManager(private val context: Context) {
          * 「启用」模式的振动标成触摸反馈（USAGE_TOUCH）。不标时系统按「未知用途」处理，原生 Android 把它归到
          * 媒体振动的强度；媒体振动关着或很弱的机型就一下都不震（用户反馈 11-16：魅族 21，Flyme 12.6，
          * 「启用」并调振幅 80 后完全不震，「跟随系统」能震。原因未真机确认）。
-         * 系统触感关着时触摸反馈会被系统拦掉，这时照旧不标，「启用」仍能强制震。三星按实测调过，不改。
+         * vivo / iQOO 在「启用」模式不标 USAGE_TOUCH，避免 OriginOS 按系统开关或白名单拦截；「跟随系统」仍经
+         * vibrateTouch 标 USAGE_TOUCH。系统触感关着时触摸反馈会被系统拦掉，这时照旧不标，「启用」仍能强制震。
+         * 三星按实测调过，不改。
          */
-        fun enabledUsesTouchUsage(enabled: Boolean, samsungTuned: Boolean, systemHapticEnabled: Boolean): Boolean =
-            enabled && !samsungTuned && systemHapticEnabled
+        fun enabledUsesTouchUsage(
+            enabled: Boolean,
+            samsungTuned: Boolean,
+            systemHapticEnabled: Boolean,
+            vendor: DeviceVendor = DeviceVendor.OTHER,
+        ): Boolean = enabled && !samsungTuned && vendor != DeviceVendor.VIVO && systemHapticEnabled
 
         /** 声音线程卡住后才轮到的按键音不再补放：迟到一大截的一串声音比没有更乱。 */
         const val STALE_SOUND_MS = 150L
@@ -236,6 +288,14 @@ class FeedbackManager(private val context: Context) {
         soundCapturable = SettingsPreferences.getPrefsPublic(context).getBoolean(KEY_SOUND_CAPTURABLE, false)
         initSoundPool()
         loadSettings()
+        com.kingzcheung.xime.util.FileLogger.i("FeedbackManager") {
+            val click = if (AndroidPlatform.hapticQuery) vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK) else null
+            val tick = if (AndroidPlatform.hapticQuery) vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_TICK) else null
+            val effectTick = if (AndroidPlatform.hapticQuery) vibrator.areAllEffectsSupported(VibrationEffect.EFFECT_TICK) else null
+            "vendor=${vendor.name.lowercase()} hasVibrator=${vibrator.hasVibrator()} amp=$hasAmplitudeControl " +
+                "click=$click tick=$tick effectTick=$effectTick bypassSystem=$bypassSystemKeyHaptic " +
+                "bypassPrimitives=$bypassPrimitives mode=${hapticMode.value} sysHaptic=${systemHapticEnabled()}"
+        }
         registerPrefsListener()
     }
 
@@ -269,14 +329,41 @@ class FeedbackManager(private val context: Context) {
             soundIds["delete"] = pool.load(context, R.raw.kb_key_delete, 1)
             soundIds["space"] = pool.load(context, R.raw.kb_key_space, 1)
             soundIds["enter"] = pool.load(context, R.raw.kb_key_enter, 1)
-            // Rain75 音色预加载（每个仅十几 KB），切换和实体键盘首键都不用等解码。
+            // Rain75 紫薇轴与极地狐轴预加载（每个仅十几 KB），切换和实体键盘首键都不用等解码。
             soundIds["mahjong:standard"] = pool.load(context, R.raw.kb_rec_normal, 1)
             soundIds["mahjong:delete"] = pool.load(context, R.raw.kb_rec_backspace, 1)
             soundIds["mahjong:space"] = pool.load(context, R.raw.kb_rec_space, 1)
             soundIds["mahjong:enter"] = pool.load(context, R.raw.kb_rec_enter, 1)
+            soundIds["arctic_fox:standard"] = pool.load(context, R.raw.kb_fox_normal, 1)
+            soundIds["arctic_fox:delete"] = pool.load(context, R.raw.kb_fox_backspace, 1)
+            soundIds["arctic_fox:space"] = pool.load(context, R.raw.kb_fox_space, 1)
+            soundIds["arctic_fox:enter"] = pool.load(context, R.raw.kb_fox_enter, 1)
             soundIds["voice_start"] = pool.load(context, R.raw.kb_voice_start, 1)
             soundIds["voice_end"] = pool.load(context, R.raw.kb_voice_end, 1)
             soundIds["handwriting_erase"] = pool.load(context, R.raw.kb_handwriting_erase, 1)
+            // 旧的自定义音效要先重调响度，不能占着主线程；没导入过就不必为它开声音线程。
+            if (hasCustomSounds()) soundHandler().post { if (soundPool === pool) reloadCustomSounds(pool) }
+        }
+    }
+
+    private fun hasCustomSounds(): Boolean = com.kingzcheung.xime.platform.DirectBoot.isUserUnlocked(context) &&
+        runCatching { CustomKeySounds.dir(context.filesDir).isDirectory }.getOrDefault(false)
+
+    private fun reloadCustomSounds(pool: SoundPool) {
+        for (slot in KeySoundSlot.entries) {
+            soundIds.remove("$STYLE_CUSTOM:${slot.id}")?.let { oldId ->
+                runCatching { pool.unload(oldId) }
+            }
+        }
+        if (!com.kingzcheung.xime.platform.DirectBoot.isUserUnlocked(context)) return
+        val filesDir = runCatching { context.filesDir }.getOrNull() ?: return
+        CustomKeySounds.relevelStored(filesDir)
+        for (slot in KeySoundSlot.entries) {
+            val file = CustomKeySounds.slotFile(filesDir, slot)
+            if (file.isFile && file.length() > 44L) {
+                val id = runCatching { pool.load(file.absolutePath, 1) }.getOrDefault(0)
+                if (id != 0) soundIds["$STYLE_CUSTOM:${slot.id}"] = id
+            }
         }
     }
 
@@ -313,6 +400,9 @@ class FeedbackManager(private val context: Context) {
                 "sound_enabled" -> soundEnabled = SettingsPreferences.isSoundEnabled(context)
                 "sound_volume" -> soundVolume = SettingsPreferences.getSoundVolume(context)
                 KEY_SOUND_STYLE -> keySoundStyle = readKeySoundStyle()
+                KEY_CUSTOM_SOUND_REVISION -> soundHandler().post {
+                    soundPool?.let(::reloadCustomSounds)
+                }
                 KEY_SOUND_CAPTURABLE -> {
                     val capturable = SettingsPreferences.getPrefsPublic(context).getBoolean(KEY_SOUND_CAPTURABLE, false)
                     if (capturable != soundCapturable) {
@@ -351,7 +441,7 @@ class FeedbackManager(private val context: Context) {
             if (soundIsStale(postedAt, android.os.SystemClock.uptimeMillis())) return@post
             if (capturable && runCatching { mutedForCapture(context, true) }.getOrDefault(false)) return@post
             val pool = soundPool ?: return@post
-            val soundId = soundIds["$style:$keyType"] ?: soundIds[keyType] ?: soundIds["standard"] ?: return@post
+            val soundId = resolveSoundId(soundIds, style, keyType) ?: return@post
             // 长按删除每 30 ms 连发一次：新的一下切断上一下删除音，避免多层叠成刺耳的嗡声。
             if (chokesPrevious(keyType)) lastDeleteStream.takeIf { it != 0 }?.let { pool.stop(it) }
             val stream = pool.play(soundId, volume, volume, 1, 0, 1.0f)
@@ -413,7 +503,9 @@ class FeedbackManager(private val context: Context) {
         }
 
         val light = keyUp || hfc == HapticFeedbackConstants.TEXT_HANDLE_MOVE
-        if (prefersSystemHaptic(bypassSystemKeyHaptic, custom, duration, amplitude, primitivesSupported, systemEnabled)) {
+        // 部分机型（如红魔 / 努比亚、部分澎湃 / ColorOS 机型，#1151）对系统 KEYBOARD_RELEASE 返回 true 却不触发马达，
+        // 导致「按键抬起振动」开启无效；抬起反馈改由下方原语 TICK / 预设 TICK / 短脉冲直接驱动，无马达时再兜底系统触感。
+        if (!keyUp && prefersSystemHaptic(bypassSystemKeyHaptic, custom, duration, amplitude, primitivesSupported, systemEnabled)) {
             if (view.performHapticFeedback(hfc, systemHapticFlags())) return
             // 系统没接（返回 false：厂商没映射这种触感、视图已脱离窗口等）时往下自己震，不让这一下没反馈。
         }
@@ -428,7 +520,7 @@ class FeedbackManager(private val context: Context) {
         // 普通转子马达（如 Tab S8）：系统 KEYBOARD_TAP 只给 20 ms，马达还没转起来就停了，几乎感觉不到；
         // 改用与三星系统界面相同量级的短震（按键 45 ms、光标/抬起 30 ms、长按 70 ms）。
         // 其他厂商能调振幅的马达（自定义了振幅，或系统触感关着时的「启用」）只给十几毫秒，避免线性马达嗡嗡响。
-        if (duration == 0L && AndroidPlatform.hapticQuery && vibrator.hasVibrator()) {
+        if (duration == 0L && (AndroidPlatform.hapticQuery || bypassPrimitives) && vibrator.hasVibrator()) {
             val amp = if (hasAmplitudeControl && amplitude != 0) amplitude else VibrationEffect.DEFAULT_AMPLITUDE
             vibrateTouch(VibrationEffect.createOneShot(fallbackPulseMs(samsungTuned, hasAmplitudeControl, longPress, light), amp))
             return
@@ -458,7 +550,7 @@ class FeedbackManager(private val context: Context) {
     }
 
     private val primitivesSupported: Boolean by lazy {
-        AndroidPlatform.hapticQuery &&
+        !bypassPrimitives && AndroidPlatform.hapticQuery &&
             vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK, VibrationEffect.Composition.PRIMITIVE_TICK)
     }
 
@@ -495,18 +587,18 @@ class FeedbackManager(private val context: Context) {
     }
 
 
-    /** 设备支持组合原语（线性马达）时按原语震动；振幅 0 用 [defaultScale]。不支持时返回 false 交给原路径。 */
+    /** 设备支持组合原语（线性马达）时按原语震动；振幅 0 用 [defaultScale]。不支持或厂商跳过时返回 false 交给脉冲路径。 */
     private fun vibratePrimitive(primitive: Int, amplitude: Int, defaultScale: Float = 1f): Boolean {
-        if (!AndroidPlatform.hapticQuery) return false
+        if (bypassPrimitives || !AndroidPlatform.hapticQuery) return false
         if (!vibrator.areAllPrimitivesSupported(primitive)) return false
         val scale = if (amplitude != 0) (amplitude / 255f).coerceIn(0.05f, 1f) else defaultScale
         vibrateTouch(VibrationEffect.startComposition().addPrimitive(primitive, scale).compose())
         return true
     }
 
-    /** 不支持原语但马达确认支持预设效果（tick/click）时使用；状态未知时不用，交回系统触感。 */
+    /** 不支持原语但马达确认支持预设效果（tick/click）时使用；状态未知或厂商跳过时不用。 */
     private fun vibratePredefined(effect: Int): Boolean {
-        if (!AndroidPlatform.hapticQuery) return false
+        if (bypassPrimitives || !AndroidPlatform.hapticQuery) return false
         if (vibrator.areAllEffectsSupported(effect) != Vibrator.VIBRATION_EFFECT_SUPPORT_YES) return false
         vibrateTouch(VibrationEffect.createPredefined(effect))
         return true
@@ -514,11 +606,11 @@ class FeedbackManager(private val context: Context) {
 
     /**
      * 跟随系统时标记为触摸反馈，随系统“触摸互动”强度；强制启用时不受系统开关影响。
-     * 「启用」在非三星机型上、系统触感开着时也标成触摸反馈（[enabledUsesTouchUsage]）。
+     * 「启用」在非三星且非 vivo 机型上、系统触感开着时也标成触摸反馈（[enabledUsesTouchUsage]）。
      */
     private fun vibrateTouch(effect: VibrationEffect) {
         val touchUsage = hapticMode == HapticMode.FollowingSystem ||
-            enabledUsesTouchUsage(hapticMode == HapticMode.Enabled, samsungTuned, systemHapticEnabled())
+            enabledUsesTouchUsage(hapticMode == HapticMode.Enabled, samsungTuned, systemHapticEnabled(), vendor)
         if (touchUsage && AndroidPlatform.touchVibrationUsage) {
             vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH))
         } else {

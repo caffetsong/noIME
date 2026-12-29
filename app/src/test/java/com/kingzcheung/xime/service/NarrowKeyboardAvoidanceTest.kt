@@ -50,3 +50,45 @@ class NarrowKeyboardAvoidanceTest {
         assertFalse(beside(250f, Float.POSITIVE_INFINITY))
     }
 }
+
+/** 12-14 平板分屏：键盘只在右边应用下面，左边应用不该被当成被盖住。 */
+class ImeSideInsetsTest {
+    // 平板 2800 宽，右边应用从 1008 起，卡片 1043..2786（截图里的位置）。
+    @org.junit.Test
+    fun narrowCardReportsOnlyItsOwnSpan() {
+        org.junit.Assert.assertEquals(ImeSideInsets(1043, 14), imeSideInsets(2800, 1043, 2786, sidesFilled = false))
+    }
+
+    @org.junit.Test
+    fun leftSplitWindowNoLongerIntersectsKeyboard() {
+        val s = imeSideInsets(2800, 1043, 2786, sidesFilled = false)
+        val keyboardLeft = s.left
+        val keyboardRight = 2800 - s.right
+        // 左边窗口 0..990：横向不相交，系统给它的键盘高度是 0。
+        org.junit.Assert.assertTrue(990 <= keyboardLeft)
+        // 右边窗口 1008..2800：照旧相交，照旧让键盘。
+        org.junit.Assert.assertTrue(1008 < keyboardRight && 2800 > keyboardLeft)
+    }
+
+    @org.junit.Test
+    fun fullWidthCardKeepsTodaysBehaviour() {
+        org.junit.Assert.assertEquals(ImeSideInsets.NONE, imeSideInsets(2800, 0, 2800, sidesFilled = false))
+    }
+
+    @org.junit.Test
+    fun filledSidesOrSideControlsKeepWholeWidth() {
+        org.junit.Assert.assertEquals(ImeSideInsets.NONE, imeSideInsets(2800, 1043, 2786, sidesFilled = true))
+    }
+
+    @org.junit.Test
+    fun badBoundsKeepTodaysBehaviour() {
+        org.junit.Assert.assertEquals(ImeSideInsets.NONE, imeSideInsets(0, 10, 20, sidesFilled = false))
+        org.junit.Assert.assertEquals(ImeSideInsets.NONE, imeSideInsets(2800, 900, 900, sidesFilled = false))
+        org.junit.Assert.assertEquals(ImeSideInsets.NONE, imeSideInsets(2800, 2900, 3000, sidesFilled = false))
+    }
+
+    @org.junit.Test
+    fun cardPartlyOffWindowIsClamped() {
+        org.junit.Assert.assertEquals(ImeSideInsets(0, 300), imeSideInsets(2800, -50, 2500, sidesFilled = false))
+    }
+}

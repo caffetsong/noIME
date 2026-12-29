@@ -140,14 +140,14 @@ plugins:
     downloadUrl:
     - url: https://raw.githubusercontent.com/Cyletix/CyIME/main/store/plugins/packages/caption-0.1.0.xipk
       sha256: 5dfdcd8dccf9ea8c6853fdb3f7091201015df9b341e78749a657719d883f14df
-- id: com.kingzcheung.xime.plugin.japanese
-  name: 日语
-  description: 日语罗马字、假名九键输入，azooKey 整句转换成汉字假名。装好后日语出现在语言切换里，第一次要下载日语词库和转换引擎（约 24 MB）。转换在手机上做，不联网。
+- id: com.cyletix.cyime.plugin.transcribe
+  name: 录音转文字
+  description: 会议、课堂边录边转成文字，也能导入音频、视频文件。先出初稿，再用 Qwen3-ASR 0.6B 精修；可以改字、复制、导出 TXT 和 SRT 字幕。装好后键盘菜单和「设置 › 语音转文本」里有「录音转文字」，桌面图标在本页打开。识别在手机上做，不上传录音。
   pluginType: tool
-  appVersion: '>=1.15.75'
-  currentVersion: 0.1.0
+  appVersion: '>=1.16.12'
+  currentVersion: 0.1.1
   versions:
-  - version: 0.1.0
+  - version: 0.1.1
     downloadUrl:
-    - url: https://raw.githubusercontent.com/Cyletix/CyIME/main/store/plugins/packages/japanese-0.1.0.xipk
-      sha256: 5c78571a68d2b0b7fe1c23f0fda83ab39404e50550f2fb1a28c67789219b8941
+    - url: https://raw.githubusercontent.com/Cyletix/CyIME/main/store/plugins/packages/transcribe-0.1.1.xipk
+      sha256: ee770764feb0e5146bdff3d8480d6cad0ca298c82398f3acc323c0f26f07011f

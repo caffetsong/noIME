@@ -128,6 +128,24 @@ class TxtCellDictionaryTest {
     }
 
     @Test
+    fun `a count column after english words is not part of the word`() {
+        // 12-19 群友截图：词库每行「词 权重」，英文补全出 life 0、light 0。
+        val counted = "life 0\nlight 0\nlike 0\nlinux 0\nLinux\nLinkerd\nlist 12\nlittle 0\n你好 ni hao 0\n"
+        assertEquals(listOf("life", "light", "like", "linux", "Linux", "Linkerd", "list", "little"),
+            TxtCellDictionary.parse(counted.toByteArray()).english)
+        // 数字是词的一部分的少数几行照旧（内置 Dota 2 词库的 Pos 1、RTX 4090）。
+        val names = "Ame\nTopson\nPos 1\nRTX 4090\nLlama 3\nTeam Spirit\nGitHub\nWeChat\n"
+        assertEquals(listOf("Ame", "Topson", "Pos 1", "RTX 4090", "Llama 3", "Team Spirit", "GitHub", "WeChat"),
+            TxtCellDictionary.parse(names.toByteArray()).english)
+        // tab 分列的行，tab 前的数字是词自己的。
+        val tabbed = (1..6).joinToString("") { "Pos $it\tpos$it\t100\n" }
+        assertEquals((1..6).map { "Pos $it" }, TxtCellDictionary.parse(tabbed.toByteArray()).english)
+        // 已经连词频存下的英文词，读出时去掉。
+        assertEquals(listOf("life", "light", "like", "line", "Linux"),
+            TxtCellDictionary.withoutCountColumn(listOf("life 0", "light 0", "like 0", "line 0", "Linux", "light 3")))
+    }
+
+    @Test
     fun `english words with a Sogou spelled code keep only the word`() {
         // #560：深蓝词库转出来的英文行，编码是一个个字母（'a'b'o'u't），不能和词连成一个词。
         val text = "'a'b'o'u't about\nhello 'h'e'l'l'o\n'n'e'w'y'o'r'k New York\nabout\t'a'b'o'u't\t100\n'x'y'z about\n"
@@ -162,5 +180,58 @@ class TxtCellDictionaryTest {
         for (i in 0L until 100_000L) assertTrue(set.add(i * 0x9E3779B97F4A7C15uL.toLong()))
         for (i in 0L until 100_000L) assertFalse(set.add(i * 0x9E3779B97F4A7C15uL.toLong()))
         assertEquals(100_000, set.size)
+    }
+
+    /** #1247：Unicode 易经卦符（U+4DC0–U+4DFF）与多音节拼音词条应正确识别为词库词条。 */
+    @Test
+    fun `yijing hexagram symbols with space-separated pinyin are imported`() {
+        val text = "䷀\tqian wei tian\n䷁\tkun wei di\n䷿\thuo shui wei ji\n"
+        val parsed = TxtCellDictionary.parse(text.toByteArray(Charsets.UTF_8))
+        assertEquals(listOf("䷀", "䷁", "䷿"), parsed.entries.map { it.word })
+        assertEquals(listOf("qian wei tian", "kun wei di", "huo shui wei ji"), parsed.entries.map { it.code })
+        assertEquals(0, parsed.skipped)
+        // 无效编码或纯 ASCII 不得误收为符号词条
+        assertNull(TxtCellDictionary.parseLine("䷀\tnot_a_syllable_xyz"))
+        assertNull(TxtCellDictionary.parseLine("abc\tqian wei tian"))
+        // 混着汉字的不当符号词：读音和字数对不上
+        assertNull(TxtCellDictionary.parseLine("张三★ zhang"))
+        assertNull(TxtCellDictionary.parseLine("笑😀\txiao"))
+    }
+
+    @Test
+    fun `rime userdb imports directly, skips deleted entries, keeps English word case and mixed words`() {
+        val userdb = """
+            # Rime user dictionary
+            #@/db_name	rime_ice
+            #@/db_type	userdb
+            #@/rime_version	1.14.0
+            #@/tick	571786
+            #@/user_id	lixinoffice
+            I盘	i pan 	c=0 d=0 t=571718
+            U盘	u pan 	c=0 d=0 t=571718
+            U盾	u dun 	c=0 d=0 t=571718
+            ni hao 	你好	c=3 d=0.9 t=571718
+            shan chu 	删除	c=-1 d=0.1 t=571718
+            iphone 	iPhone	c=5 d=0.9 t=571718
+            GitHub	github 	c=2 d=0.5 t=571718
+            b zhan 	B站	c=4 d=0.8 t=571718
+            U盘 100
+        """.trimIndent() + "\n"
+        val entries = mutableListOf<DictEntry>()
+        val mixed = mutableListOf<DictEntry>()
+        val summary = TxtCellDictionary.read({ userdb.byteInputStream() }, mixed = { mixed += it }) { entries += it }
+        assertEquals(listOf("你好|ni hao"), entries.map { "${it.word}|${it.code}" })
+        assertEquals(listOf("I盘|ipan", "U盘|upan", "U盾|udun", "B站|bzhan"), mixed.map { "${it.word}|${it.code}" })
+        assertEquals(listOf("iPhone", "GitHub"), summary.english)
+        assertEquals(4, summary.mixed)
+        // c=-1 被静默跳过，不计入失败行；只有没有编码的「U盘 100」计入 skipped。
+        assertEquals(1, summary.skipped)
+
+        // 仅含中英混合词的 userdb 片段也能正常解析，不再报「没有读到词条」。
+        val mixedOnly = "# Rime user dictionary\nI盘\ti pan \tc=0 d=0 t=571718\nU盘\tu pan \tc=0 d=0 t=571718\n"
+        val parsed = TxtCellDictionary.parse(mixedOnly.toByteArray())
+        assertEquals(listOf("I盘|ipan", "U盘|upan"), parsed.mixed.map { "${it.word}|${it.code}" })
+        assertNull(TxtCellDictionary.mixedEntry("你好\thello"))
+        assertNull(TxtCellDictionary.mixedEntry("U盘 100"))
     }
 }

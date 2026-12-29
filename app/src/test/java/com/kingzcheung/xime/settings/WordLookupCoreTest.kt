@@ -101,4 +101,45 @@ class WordLookupCoreTest {
         val missing = result.copy(candidates = listOf(listOf(row("测试", 1)), listOf(row("侧视", 1))))
         assertEquals("26键 1 · 九键 —", missing.ranks)
     }
+
+    @Test
+    fun phrasePinyinLearnabilityAndNormalization() {
+        assertTrue(WordLookupCore.isPinyinLearnablePhrase("张小明"))
+        assertFalse(WordLookupCore.isPinyinLearnablePhrase("张"))
+        assertFalse(WordLookupCore.isPinyinLearnablePhrase("a@b.com"))
+        assertFalse(WordLookupCore.isPinyinLearnablePhrase("第一行\n第二行"))
+        assertEquals("zhang xiao ming", WordLookupCore.normalizePinyinReading("zhang xiao ming", 3))
+        assertEquals("zhang xiao ming", WordLookupCore.normalizePinyinReading("zhāng'xiǎo'míng", 3))
+        assertEquals("zhang xiao ming", WordLookupCore.normalizePinyinReading("zhangxiaoming", 3))
+        assertEquals("lv xing", WordLookupCore.normalizePinyinReading("lǚ xíng", 2))
+        assertNull(WordLookupCore.normalizePinyinReading("zxm", 3))
+        assertNull(WordLookupCore.normalizePinyinReading("zhang xiao", 3))
+    }
+
+    @Test
+    fun readingFromRimeDirAutoAnnotatesNames() {
+        File(folder.root, "rime_ice.dict.yaml").writeText(
+            "---\nname: rime_ice\n...\n张\tzhang\t500\n小\txiao\t500\n明\tming\t500\n"
+        )
+        assertEquals("zhang xiao ming", WordLookupCore.readingFromRimeDir(folder.root, "张小明"))
+    }
+
+    @Test
+    fun phraseOnlyWordIsMarkedNotInPinyinDict() {
+        val result = WordLookupResult(
+            word = "张小明",
+            reading = "zhang xiao ming",
+            readingGuessed = true,
+            sources = listOf(LookupSource("我的短语", "zxm")),
+            builtInWeight = null,
+            inPhrases = true,
+            learned = false,
+            deleted = false,
+            keyboards = emptyList(),
+            candidates = emptyList(),
+            inPinyinDict = false,
+        )
+        assertFalse(result.unlisted)
+        assertFalse(result.inPinyinDict)
+    }
 }

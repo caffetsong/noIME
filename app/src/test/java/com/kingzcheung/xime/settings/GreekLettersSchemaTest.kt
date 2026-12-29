@@ -27,7 +27,7 @@ class GreekLettersSchemaTest {
     }
 
     @Test fun nineAndFourteenKeySchemasCarryTheFilter() {
-        assertFalse(KeyboardInputPreferences().greekLetters)
+        assertTrue(KeyboardInputPreferences().greekLetters)
         for (name in listOf("t9_pinyin", "pinyin_14jian", "double_pinyin_flypy_14jian")) {
             assertFilterPlaced(name, File(chinese, "$name.schema.yaml").readText())
         }

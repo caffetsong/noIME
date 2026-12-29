@@ -83,4 +83,14 @@ class SelectedEnglishCompletionTest {
         selection.arm("cy2", "版本Alpha2", 41L, 13, true)
         assertNull(selection.take("space", false))
     }
+
+    // 12-14 平板：点缩写 I'm、拆开的 thank you、两个字母的改正 of 以后按空格也要出下一词。
+    @Test fun contractionSplitAndShortCorrectionPicksOfferNextWord() {
+        assertTrue(selection.accepts("im", "I'm", spellingSuggestions = false))
+        assertTrue(selection.accepts("thankyou", "thank you", spellingSuggestions = false))
+        assertTrue(selection.accepts("ot", "of", spellingSuggestions = true))
+        assertFalse(selection.accepts("ot", "of", spellingSuggestions = false))
+        assertEquals("you", EnglishNextWords.key("thank you"))
+        assertEquals("im", EnglishNextWords.key("I'm"))
+    }
 }

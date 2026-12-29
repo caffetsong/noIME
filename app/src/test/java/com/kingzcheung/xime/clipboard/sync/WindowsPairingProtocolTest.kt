@@ -39,14 +39,39 @@ class WindowsPairingProtocolTest {
             }
         }
     }
-    @Test fun discoveryAcceptsLocalLiteralAddressesOnly() {
-        for (origin in listOf("https://192.168.1.10:4443", "https://10.0.0.2:8443/", "https://[fd12::2]:4443")) {
+    @Test fun discoveryAcceptsLocalLiteralAndOverlayAddressesOnly() {
+        val localOrigins = listOf(
+            "https://192.168.1.10:4443",
+            "https://10.0.0.2:8443/",
+            "https://[fd12::2]:4443",
+        )
+        val overlayOrigins = listOf(
+            "https://100.64.0.1:18740",
+            "https://100.100.42.9:18741/",
+            "https://100.127.255.254:4443",
+        )
+        for (origin in localOrigins) {
             assertEquals(origin.trimEnd('/'), WindowsPairingProtocol.localOrigin(origin))
+            assertEquals(origin.trimEnd('/'), WindowsPairingProtocol.peerOrigin(origin))
         }
-        for (origin in listOf("http://192.168.1.2:4443", "https://8.8.8.8:4443", "https://example.com:4443",
-            "https://192.168.1.2:4443/path", "https://user@192.168.1.2:4443", "https://192.168.1.2:4443?redirect=1",
-            "https://192.168.1.2", "https://192.168.1.2:0")) {
+        for (origin in overlayOrigins) {
             assertTrue(origin, runCatching { WindowsPairingProtocol.localOrigin(origin) }.isFailure)
+            assertEquals(origin.trimEnd('/'), WindowsPairingProtocol.peerOrigin(origin))
+        }
+        for (origin in listOf(
+            "http://192.168.1.2:4443",
+            "https://8.8.8.8:4443",
+            "https://100.63.255.255:4443",
+            "https://100.128.0.1:4443",
+            "https://example.com:4443",
+            "https://192.168.1.2:4443/path",
+            "https://user@192.168.1.2:4443",
+            "https://192.168.1.2:4443?redirect=1",
+            "https://192.168.1.2",
+            "https://192.168.1.2:0",
+        )) {
+            assertTrue(origin, runCatching { WindowsPairingProtocol.localOrigin(origin) }.isFailure)
+            assertTrue(origin, runCatching { WindowsPairingProtocol.peerOrigin(origin) }.isFailure)
         }
     }
 
@@ -76,5 +101,34 @@ class WindowsPairingProtocolTest {
         assertNotEquals(code, WindowsPairingProtocol.code("c".repeat(64), proof))
         assertNotEquals(code, WindowsPairingProtocol.code(pin, "d".repeat(43)))
         assertTrue(runCatching { WindowsPairingProtocol.fingerprint("invalid") }.isFailure)
+    }
+
+    @Test fun imageMetadataOfferEnforcesBoundsNamesAndSha256Format() {
+        val hash = "a1b2c3d4".repeat(8)
+        for (name in listOf("clipboard.png", "clipboard.jpg", "clipboard.webp")) {
+            val valid = JSONObject().put("type", "image").put("text", "").put("hash", hash)
+                .put("size", 12345L).put("has_data", true).put("data_name", name).put("source", "CyIME-Windows")
+            val parsed = WindowsPairingProtocol.profileOrImage(valid)
+            assertEquals("image", parsed.type)
+            assertEquals(hash, parsed.hash)
+            assertEquals(12345L, parsed.size)
+            assertEquals(name, parsed.dataName)
+            assertTrue(parsed.isValidImageOffer())
+        }
+        val base = {
+            JSONObject().put("type", "image").put("text", "").put("hash", hash)
+                .put("size", 4096L).put("has_data", true).put("data_name", "clipboard.png")
+        }
+        for (bad in listOf(
+            base().put("text", "not-empty"),
+            base().put("has_data", false),
+            base().put("data_name", "../escape.png"),
+            base().put("data_name", "clipboard.exe"),
+            base().put("size", 0L),
+            base().put("size", ClipboardProfile.MAX_IMAGE_BYTES + 1),
+            base().put("hash", "UPPERCASE".padEnd(64, '0')),
+        )) {
+            assertTrue(runCatching { WindowsPairingProtocol.profileOrImage(bad) }.isFailure)
+        }
     }
 }

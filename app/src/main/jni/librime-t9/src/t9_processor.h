@@ -65,6 +65,8 @@ public:
     bool SelectCandidate(const std::string& candidate_pinyin,
                          const std::string& candidate_text,
                          int candidate_text_length);
+    // 点的是没有注释的候选（表情、符号名），而且它只对应编码的前一段：后面的数字还没选，不能整段收掉。
+    bool LeavesDigits(const std::string& candidate_text) const { return PartialSource(candidate_text).has_value(); }
 
     // ── 用户词典调频（Kotlin 上屏路径为唯一真相源）──
     // 调频文本与拼音由 Kotlin 在 full commit（含 partial 拼接）时传入，
@@ -235,6 +237,15 @@ private:
     // 使用已解析的 Code 直接写/回滚用户词典（MemorizeEntry 的右选码捕获路径复用）。
     bool WriteDictEntry(const std::string& text, const Code& code, int commits);
 
+    // 没有注释、只对应编码前一段的候选，是由哪个词变来的（👋 ← 你好 ni hao）；对应到末尾或找不到时为空。
+    struct SourceWord { std::string reading, text; };
+    // 候选旁显示的不是读音时（导入的方案用 Lua 换成了辅助码，或者去掉了），取 t9_filter 记下的原读音；没有就原样返回。
+    std::string ReadingOf(const std::string& shown, const std::string& text) const;
+    std::optional<SourceWord> PartialSource(const std::string& candidate_text) const;
+    // SelectCandidate 的本体。learn 为 false：上屏的字不是这个词，不记它的编码。
+    bool ChooseWord(const std::string& candidate_pinyin, const std::string& candidate_text,
+                    int candidate_text_length, bool learn);
+
     // 方案 A（消费算法优化）：查询 RIME 候选的实际匹配结束位置，
     // 换算为 T9 应消费的数字位数（RIME input[0:end) 中数字字符数，跳过分隔符）。
     // 候选按 comment 归一化匹配（容忍带调/无调差异，见 NormalizePinyinComment），
@@ -330,6 +341,16 @@ private:
     the<UserDictionary> user_dict_;
     the<Dictionary> english_dict_;
     the<UserDictionary> english_user_dict_;
+    // learned_context.h on nine keys (t9/learned_context, 2026-12-21, 待办 A128): the words of a commit are counted
+    // after the characters before them, as ScriptTranslator::LearnContextOfCommit does for the letter layouts (nine
+    // keys commit through MemorizeEntry, not through the translator's memory).
+    bool context_learning_ = false;
+    // The app's text before the composition ("\x1e" + text; anything else: not known), read at each key while no
+    // candidate of the composition has been picked. The app appends each pick to the property for the keys still
+    // to decode, so it is not read again until the commit is learned or dropped.
+    std::string commit_before_;
+    void LearnContextOfCommit(const std::vector<T9CommitCapture>& capture);
+    void MarkChangedFromOffered(T9CommitCapture* captured) const;
     // 音节→SyllableId 映射（惰性构建，与 UserDictionary::Lookup 的 RecruitEntry
     // 构造方式一致：GetSyllabary 返回顺序即 id）。用于把拼音音节转为原生 Code。
     std::unordered_map<std::string, SyllableId> syllabary_map_;

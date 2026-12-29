@@ -162,8 +162,10 @@ fun XimeTheme(
         currentThemeId
     }
     val scheme = KeyboardThemes.getRenderingScheme(effectiveThemeId)
-    // 莫奈取色也走完整主题这条路：设置页颜色和键盘取自同一组壁纸色，不再另用系统 Material 动态色。
-    val colorScheme = run {
+    // 莫奈取色直接使用 Material 3 完整动态色板（与键盘同一来源，保留真实 accent2/accent3/neutral1/neutral2）。
+    val colorScheme = if (scheme.materialLight != null && scheme.materialDark != null) {
+        if (darkTheme) scheme.materialDark else scheme.materialLight
+    } else run {
         val surface = if (darkTheme) scheme.surfaceDark else scheme.surfaceLight
         // Complete palettes own their surface colors; material effects do not override them.
         // Derive Material contrast from that actual surface, not the system appearance flag.

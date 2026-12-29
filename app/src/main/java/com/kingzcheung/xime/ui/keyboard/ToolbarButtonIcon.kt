@@ -45,10 +45,15 @@ fun ToolbarButtonIcon(
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
     fontSize: TextUnit = 16.sp,
-    /** 开关按钮当前是否开启；全角/半角、简繁按状态换图标。 */
+    /** 开关按钮当前是否开启；全角/半角、简繁、深色模式按状态换图标。 */
     active: Boolean = false,
+    /** 离线语音模型已在内存就绪：麦克风由空心换成同轮廓实心。 */
+    voiceReady: Boolean = false,
 ) {
-    val ownPluginIcon = (item as? ToolbarButtonItem.Plugin)?.let { ownPluginButtonIcon(it.id) }
+    val themeIconStyle = com.kingzcheung.xime.ui.theme.currentThemeLook()?.iconStyle
+    val ownPluginIcon = (item as? ToolbarButtonItem.Plugin)?.let {
+        com.kingzcheung.xime.ui.theme.ThemeIcons.ownPlugin(it.id, themeIconStyle) ?: ownPluginButtonIcon(it.id)
+    }
     when {
         // 空位：虚线方框，只在排列页、编辑中的工具栏和菜单里画出来，好让人看见、拖得动；平时工具栏上那一格什么都不画。
         item is ToolbarButtonItem.Blank -> BlankSlotIcon(tint, modifier)
@@ -61,7 +66,8 @@ fun ToolbarButtonIcon(
             modifier = modifier,
         )
         item is ToolbarButtonItem.Builtin -> Icon(
-            imageVector = builtinStateIcon(item.button, active),
+            imageVector = com.kingzcheung.xime.ui.theme.ThemeIcons.toolbar(item.button, active, voiceReady, themeIconStyle)
+                ?: builtinStateIcon(item.button, active, voiceReady),
             contentDescription = contentDescription ?: item.stateLabel(active),
             tint = tint,
             modifier = modifier,
@@ -127,18 +133,25 @@ internal fun ownPluginButtonIcon(buttonId: String): ImageVector? = when (buttonI
     else -> null
 }
 
-/** 按状态换图标的内置按钮：全角满圆 / 半角月牙；深色模式开着是月亮、关着（浅色）是太阳。其余用原图标。 */
-internal fun builtinStateIcon(button: com.kingzcheung.xime.keyboard.ToolbarButton, active: Boolean): ImageVector = when (button) {
+/** 按状态换图标的内置按钮：全角满圆 / 半角月牙；深色模式月亮 / 太阳；语音按模型就绪或听写中切空心 / 实心。 */
+internal fun builtinStateIcon(
+    button: com.kingzcheung.xime.keyboard.ToolbarButton,
+    active: Boolean,
+    voiceReady: Boolean = false,
+): ImageVector = when (button) {
     com.kingzcheung.xime.keyboard.ToolbarButton.FULL_SHAPE -> if (active) com.kingzcheung.xime.keyboard.FullWidthIcon else button.icon
     com.kingzcheung.xime.keyboard.ToolbarButton.DAY_NIGHT -> if (active) Icons.TwoTone.DarkMode else Icons.TwoTone.LightMode
+    com.kingzcheung.xime.keyboard.ToolbarButton.VOICE -> voiceMicIcon(active || voiceReady)
     else -> button.icon
 }
 
-/** 键盘上显示的名称：全角/半角、简繁开关按当前状态显示，其余按钮用原名称。 */
+/** 键盘上显示的名称：全角/半角、简繁、深色/浅色模式按当前状态显示，其余按钮用原名称。 */
 internal fun ToolbarButtonItem.stateLabel(active: Boolean): String = when {
     this is ToolbarButtonItem.Builtin && button == com.kingzcheung.xime.keyboard.ToolbarButton.FULL_SHAPE ->
         if (active) "全角" else "半角"
     this is ToolbarButtonItem.Builtin && button == com.kingzcheung.xime.keyboard.ToolbarButton.TRADITIONAL ->
         if (active) "繁体" else "简体"
+    this is ToolbarButtonItem.Builtin && button == com.kingzcheung.xime.keyboard.ToolbarButton.DAY_NIGHT ->
+        if (active) "深色模式" else "浅色模式"
     else -> label
 }

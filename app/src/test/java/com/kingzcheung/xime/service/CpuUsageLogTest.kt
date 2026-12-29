@@ -60,4 +60,32 @@ class CpuUsageLogTest {
         val b = Snapshot(120_000, 0, emptyMap(), mapOf(":inference" to (11 to 30L)))
         assertEquals(listOf(":inference" to 300L), CpuUsageLog.otherProcessDeltas(a, b, 10.0))
     }
+
+    /** 12-07 群友日志：收起 14 s 里 13 s 在设置页「工具栏与菜单排列」，6016 ms 全记成了「收起后忙」。 */
+    @Test fun settingsPageTimeIsNotCountedAsHiddenWork() {
+        val a = Snapshot(0, 0, emptyMap(), emptyMap())
+        val b = Snapshot(14_000, 6_016, emptyMap(), emptyMap())
+        val ui = CpuUsageLog.AppUi().add(Snapshot(1_000, 50, emptyMap(), emptyMap()),
+            Snapshot(14_000, 6_000, emptyMap(), emptyMap()), listOf("com.kingzcheung.xime.MainActivity"))
+        val line = CpuUsageLog.describe("hidden", a, b, 10.0, ui)!!
+        assertTrue(line, line.contains("app-ui 13 s cpu 5950 ms [MainActivity]"))
+        assertTrue(line, line.contains("away 1 s cpu 66 ms (3960 ms/min)"))
+        // 扣掉设置页以后只剩 66 ms：不算「收起后忙」，不列线程。
+        assertTrue(line, !line.contains("top "))
+    }
+
+    @Test fun busyAwayPartStillNamesTheThreads() {
+        val a = Snapshot(0, 0, mapOf(7 to ThreadTicks("Spinner", 0)), emptyMap())
+        val b = Snapshot(30_000, 3_000, mapOf(7 to ThreadTicks("Spinner", 290)), emptyMap())
+        val ui = CpuUsageLog.AppUi(ms = 5_000, cpuMs = 500, names = setOf("MainActivity"))
+        val line = CpuUsageLog.describe("hidden", a, b, 10.0, ui)!!
+        assertTrue(line, line.contains("away 25 s cpu 2500 ms (6000 ms/min)"))
+        assertTrue(line, line.contains("top Spinner 2900 ms"))
+    }
+
+    @Test fun shortQuietSettingsVisitIsNotLogged() {
+        val a = Snapshot(0, 0, emptyMap(), emptyMap())
+        val b = Snapshot(10_000, 100, emptyMap(), emptyMap())
+        assertNull(CpuUsageLog.describe("hidden", a, b, 10.0, CpuUsageLog.AppUi(ms = 9_000, cpuMs = 90)))
+    }
 }

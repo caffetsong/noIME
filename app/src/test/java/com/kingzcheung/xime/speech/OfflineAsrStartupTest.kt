@@ -9,6 +9,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.mockito.MockedConstruction
 import org.mockito.Mockito.mockConstruction
+import org.mockito.Mockito.mockingDetails
 import org.mockito.kotlin.*
 
 /** Exercises the real backend lifecycle; only model storage and the remote IPC client are replaced. */
@@ -118,6 +119,11 @@ class OfflineAsrStartupTest {
         }
     }
 
+    /** 选过模型的那些：整句定稿用哪个模型也要查一次调度表（[AsrModelManager.plannedFinalizer]），那不算又选了一次模型。 */
+    private fun MockedConstruction<AsrModelManager>.selecting() = constructed().filter { manager ->
+        mockingDetails(manager).invocations.any { it.method.name == "selectionForLanguage" }
+    }
+
     private fun withBackend(
         select: (InputLanguage) -> AsrModelManager.Selection,
         engineIdleMinutes: Int? = null,
@@ -142,6 +148,8 @@ class OfflineAsrStartupTest {
         }.use { clients ->
             mockConstruction(AsrModelManager::class.java) { manager, _ ->
                 whenever(manager.selectionForLanguage(any())).thenAnswer { select(it.getArgument(0)) }
+                // 开始说话时定稿模型查一遍调度表；mock 默认给 null，而真的调度表总有一个模型。
+                whenever(manager.plannedFinalizer()).thenReturn(SpeechModelSelection.DEFAULT_WHOLE_FINALIZER)
             }.use { managers ->
                 val backend = OfflineAsrBackend(context, timer)
                 test(backend, clients.constructed().single(), managers)
@@ -178,8 +186,8 @@ class OfflineAsrStartupTest {
             assertTrue(backend.initialize())
             assertTrue(backend.start(InputLanguage.CHINESE))
 
-            assertEquals(2, managers.constructed().size)
-            managers.constructed().forEach { verify(it).selectionForLanguage(InputLanguage.CHINESE) }
+            assertEquals(2, managers.selecting().size)
+            managers.selecting().forEach { verify(it).selectionForLanguage(InputLanguage.CHINESE) }
             val callbacks = argumentCaptor<AsrInferenceClient.AsrCallback>()
             runBlocking {
                 verify(client, times(2)).startAsr(eq(SpeechModelCatalog.ZIPFORMER_TWO_PASS), callbacks.capture(), eq(InputLanguage.CHINESE))
@@ -205,8 +213,8 @@ class OfflineAsrStartupTest {
             assertTrue(backend.start(InputLanguage.CHINESE))
 
             assertEquals(listOf(InputLanguage.CHINESE, InputLanguage.JAPANESE, InputLanguage.CHINESE), selectedLanguages)
-            assertEquals(3, managers.constructed().size)
-            managers.constructed().zip(selectedLanguages).forEach { (manager, language) ->
+            assertEquals(3, managers.selecting().size)
+            managers.selecting().zip(selectedLanguages).forEach { (manager, language) ->
                 verify(manager).selectionForLanguage(language)
             }
             val ordered = inOrder(client)
@@ -236,7 +244,7 @@ class OfflineAsrStartupTest {
             assertTrue(backend.start(InputLanguage.JAPANESE))
 
             assertEquals(2, attempts)
-            assertEquals(2, managers.constructed().size)
+            assertEquals(2, managers.selecting().size)
             assertTrue("A successful retry must not report the earlier warmup as a recognition failure", errors.isEmpty())
             runBlocking {
                 verify(client).startAsr(eq(SpeechModelCatalog.SENSEVOICE), any(), eq(InputLanguage.JAPANESE))

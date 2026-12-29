@@ -163,7 +163,7 @@ private fun liquidLens33(radius: Dp, dark: Boolean, held: androidx.compose.runti
             var withImage = false
             val at = origin
             if (backdrop != null && bitmap != null && imageShader != null && at != null) {
-                val frame = backdrop.frame
+                val frame = backdrop.currentFrame
                 if (frame.size.width > 0 && frame.size.height > 0 && bitmap.width > 0 && bitmap.height > 0) {
                     val offset = frame.origin + backdrop.windowToRoot - at
                     val motion = backdrop.motion?.transform?.dominant ?: BackgroundMotionTransform.Identity
@@ -354,7 +354,7 @@ private fun Modifier.liquidRefraction33(radius: Dp, strength: LiquidGlassStrengt
             .apply { setFilterMode(BitmapShader.FILTER_MODE_LINEAR) }
         onDrawBehind {
             val at = origin ?: return@onDrawBehind
-            val frame = backdrop.frame
+            val frame = backdrop.currentFrame
             if (frame.size.width <= 0 || frame.size.height <= 0 || bitmap.width <= 0 || bitmap.height <= 0) return@onDrawBehind
             val offset = frame.origin + backdrop.windowToRoot - at
             val motion = backdrop.motion?.transform?.dominant ?: BackgroundMotionTransform.Identity

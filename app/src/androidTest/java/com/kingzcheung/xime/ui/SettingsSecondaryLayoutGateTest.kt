@@ -257,7 +257,7 @@ class SettingsSecondaryLayoutGateTest {
             rule.runOnIdle { viewport.value = v }
             rule.assertGeometry("storage-host", "存储空间顶部 $v")
             rule.onNode(hasScrollToIndexAction()).performScrollToIndex(1)
-            val lastCategory = rule.onNodeWithText("用户配置索引、联想词频缓存等")
+            val lastCategory = rule.onNodeWithText("设置、联想词频和数据库")
                 .performScrollTo().assertIsDisplayed()
             assertInside("storage-host", lastCategory, "存储空间末项 $v")
             rule.assertGeometry("storage-host", "存储空间末项 $v")

@@ -1,8 +1,28 @@
 package com.kingzcheung.xime.service
 
+import android.view.KeyEvent
 import com.kingzcheung.xime.settings.InputProfile
 
 internal enum class HardwareCandidateKey { LEFT, RIGHT, UP, DOWN, SPACE, ENTER, DIGIT, CANCEL }
+
+/**
+ * 物理键盘候选删除快捷键判定：
+ * - `Shift + Delete`（`KEYCODE_FORWARD_DEL`）与 `Shift + Backspace`（`KEYCODE_DEL`，紧凑/平板键盘上的退格/Delete 键）；
+ * - 同时兼容桌面端习惯 `Ctrl + Forward Delete`。不拦截 `Ctrl + Backspace` 以免影响按词删编码/正文。
+ * 只是候选键的判定；Shift + Backspace 真删不删还要看有没有用方向键/Tab 选中过候选（见 ImeKeyRouter.deleteHighlightedHardwareCandidate）。
+ */
+internal fun isHardwareForgetCandidateKey(
+    keyCode: Int,
+    shiftPressed: Boolean,
+    ctrlPressed: Boolean,
+    altPressed: Boolean,
+    metaPressed: Boolean,
+): Boolean {
+    if (altPressed || metaPressed) return false
+    if ((keyCode == KeyEvent.KEYCODE_DEL || keyCode == KeyEvent.KEYCODE_FORWARD_DEL) && shiftPressed && !ctrlPressed) return true
+    if (keyCode == KeyEvent.KEYCODE_FORWARD_DEL && ctrlPressed && !shiftPressed) return true
+    return false
+}
 
 /** A hardware selection belongs to one editor, language and displayed candidate source. */
 internal data class HardwareCandidateSnapshot(
@@ -19,9 +39,11 @@ internal data class HardwareCandidateSnapshot(
     val windowStart: Int = 0,
     /** How many of these the candidate row shows in full; paging moves by this many (see [HardwareCandidateNavigation.step]). */
     val windowStep: Int = HARDWARE_PAGE_SIZE,
+    /** Bottom-docked scrollable strip keeps a fixed bar width, so fill all [windowStep] numbered slots instead of halving 11..19-item pages. */
+    val fixedStride: Boolean = false,
 ) {
     private val basePresentation = hardwareCandidatePresentation(state, english, predictionPending, associationLimit)
-        .let { if (expanded) it else it.window(windowStart, windowStep) }
+        .let { if (expanded) it else it.window(windowStart, windowStep, balanceTail = !fixedStride) }
     private val waitingForPrediction = predictionPending && !english && basePresentation.association
     /** Expanded UI indices refer to a filtered view; commits need the original global index. */
     val expandedGlobalIndices: List<Int>? = if (expanded && state.expandedCandidatesLoaded && !basePresentation.association) {
@@ -105,6 +127,8 @@ internal fun physicalCandidateDecision(
     engineHasInput: Boolean?,
     digitIndex: Int? = null,
     highlighted: Int? = null,
+    /** 注音 Shift/Ctrl+数字（[ZhuyinKeys.chordSelects]）：上屏后出着联想时选第 N 个联想。光按数字不选联想。 */
+    associationDigits: Boolean = false,
 ): HardwareCandidateDecision = when (key) {
     HardwareCandidateKey.CANCEL -> HardwareCandidateDecision.Cancel
     HardwareCandidateKey.LEFT, HardwareCandidateKey.RIGHT,
@@ -139,6 +163,8 @@ internal fun physicalCandidateDecision(
         // An English completion must not steal the digits of hello123. Idle/pending
         // predictions and unlabelled/out-of-range digits also remain literal input.
         snapshot.english || snapshot.state.pendingEnglishText.isNotEmpty() -> HardwareCandidateDecision.DefaultInput
+        // 上屏后出的联想：数字照字面打（他 12-16「一句话打完输一个数字」），联想只能点。
+        snapshot.presentation.association && !associationDigits -> HardwareCandidateDecision.DefaultInput
         digitIndex !in snapshot.words.indices || snapshot.state.isShowingRecentClipboard -> HardwareCandidateDecision.DefaultInput
         !snapshot.presentation.association && engineHasInput != true -> HardwareCandidateDecision.DefaultInput
         else -> HardwareCandidateDecision.Confirm(digitIndex!!, snapshot.presentation.association)
@@ -153,8 +179,10 @@ internal class HardwareCandidateNavigation {
 
     // Toolbar window over the engine page (HardwareCandidatePresentation.window). A page turned
     // backwards is a full engine page and opens at its last window, as paging forward would end.
+    // [widths]：这一页里走过的每一组实际显示了几个（按组的起点记）。往回走到上一组时按它分组、编号，
+    // 不再拿刚才那组量到的个数去套（他 12-16：右移到第 6 个再左移回来，整组编号变了，高亮落在 0）。
     private data class Window(val revision: Long, val candidates: List<String>, val start: Int,
-        val previousStarts: List<Int> = emptyList())
+        val previousStarts: List<Int> = emptyList(), val widths: Map<Int, Int> = emptyMap())
     private data class BackwardPage(val revision: Long, val input: String)
     @Volatile private var window: Window? = null
     @Volatile private var backwardPage: BackwardPage? = null
@@ -173,11 +201,17 @@ internal class HardwareCandidateNavigation {
         return true
     }
 
+    fun clearShown() {
+        shown = null
+    }
+
     /** Latest row's count, for windows not measured yet (paging back into the previous page). */
     private fun estimate(): Int = shown?.count?.coerceIn(1, HARDWARE_PAGE_SIZE) ?: HARDWARE_PAGE_SIZE
 
     /** Paging stride for the window starting at [start]: what the row shows of it, else the numbered ten. */
     fun step(state: CandidateState, start: Int = windowStart(state)): Int {
+        window?.takeIf { it.revision == state.engineRevision && it.candidates == state.candidates }
+            ?.widths?.get(start)?.let { return it.coerceIn(1, HARDWARE_PAGE_SIZE) }
         val current = shown ?: return HARDWARE_PAGE_SIZE
         val words = state.candidates.drop(start).take(HARDWARE_PAGE_SIZE)
         return if (current.words.size <= words.size && current.words == words.take(current.words.size))
@@ -202,20 +236,30 @@ internal class HardwareCandidateNavigation {
      * Moves within the engine page; false when the engine itself has to page. Forward moves by what the
      * row shows ([step]), or by [stride]; backward returns to the window it came from.
      */
-    fun moveWindow(state: CandidateState, direction: Int, stride: Int? = null): Boolean {
+    fun moveWindow(
+        state: CandidateState,
+        direction: Int,
+        stride: Int? = null,
+        stepOverride: Int? = null,
+        fixedStride: Boolean = false,
+    ): Boolean {
         val current = windowStart(state)
-        val history = window?.takeIf { it.revision == state.engineRevision && it.candidates == state.candidates }
-            ?.previousStarts.orEmpty()
+        val effectiveStep = (stepOverride ?: step(state, current)).coerceIn(1, HARDWARE_PAGE_SIZE)
+        val same = window?.takeIf { it.revision == state.engineRevision && it.candidates == state.candidates }
+        val history = same?.previousStarts.orEmpty()
+        val forwardStep = if (fixedStride) (state.candidates.size - current).coerceIn(0, effectiveStep)
+            else hardwareWindowSize(state.candidates.size - current, effectiveStep)
         val (next, previous) = when {
-            direction > 0 -> current + (stride ?: hardwareWindowSize(state.candidates.size - current, step(state, current)))
+            direction > 0 -> current + (stride ?: forwardStep)
                 .coerceAtLeast(1) to history + current
             history.isNotEmpty() -> history.last() to history.dropLast(1)
             // 没走过的窗口（从下一页翻回来）：前面那几个还没量过，按最近一行的个数往前退。
-            current > 0 -> (current - (stride ?: estimate())).coerceAtLeast(0) to emptyList()
+            current > 0 -> (current - (stride ?: stepOverride?.coerceIn(1, HARDWARE_PAGE_SIZE) ?: estimate())).coerceAtLeast(0) to emptyList()
             else -> -1 to emptyList()
         }
         if (next < 0 || next >= state.candidates.size) return false
-        window = Window(state.engineRevision, state.candidates, next, previous)
+        val widths = same?.widths.orEmpty().let { if (direction > 0 && forwardStep > 0) it + (current to forwardStep) else it }
+        window = Window(state.engineRevision, state.candidates, next, previous, widths)
         backwardPage = null
         focus = null
         return true
@@ -239,6 +283,13 @@ internal class HardwareCandidateNavigation {
 
     fun selectedIndex(snapshot: HardwareCandidateSnapshot): Int? = focus
         ?.takeIf { it.source.sameSource(snapshot) && it.index in snapshot.words.indices }?.index
+
+    /** 左方向键跨窗口回退到上一组时，高亮落在上一组的最后一个候选，与右方向键逐个前进互为逆操作。 */
+    fun highlightTail(snapshot: HardwareCandidateSnapshot) {
+        if (snapshot.words.isNotEmpty()) {
+            focus = Focus(snapshot, snapshot.words.lastIndex)
+        }
+    }
 
     /** engineHasInput is read inside the input FIFO; null means the engine cannot safely be inspected. */
     fun decide(

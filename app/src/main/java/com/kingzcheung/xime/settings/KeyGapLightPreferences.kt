@@ -42,7 +42,7 @@ data class KeyGapLightConfig(
     val commit: Boolean = true,
     /** 切换扩散：大写出现时从 Shift 扩开，取消时收回去；切中英、切语言、进出符号页时从点的那个键扩开（KeyGapLightHandoff）。 */
     val switch: Boolean = true,
-    /** 长按进度：按住有长按的键，线沿键边走一圈，走满就是长按生效的那一刻。 */
+    /** 长按进度：按住有长按的键，键帽外轮廓从内向外对称增宽，铺满键缝就是长按生效的那一刻。 */
     val hold: Boolean = true,
     /** 空格移光标：进入时从手指处扩开一次；空格上面的键缝亮成轨道，色块和往上的光柱跟着手指走，每走一格留一个刻度。 */
     val space: Boolean = true,

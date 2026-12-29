@@ -422,8 +422,8 @@ void T9DateTranslator::InitTriggers() {
     return;
   }
 
-  // 读取 idx 参数（候选插入位置，默认 2）
-  idx_ = 2;
+  // 读取 idx 参数（候选插入位置，默认 3，保前两个普通词）
+  idx_ = 3;
   if (config) {
     int idx_val = 0;
     if (config->GetInt("t9/date_translator/idx", &idx_val) && idx_val > 0) {

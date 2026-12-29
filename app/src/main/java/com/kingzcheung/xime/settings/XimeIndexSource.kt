@@ -189,6 +189,8 @@ object XimeIndexSource {
     internal val RETIRED_PLUGIN_IDS = setOf(
         "online_asr", "typing_stats", "ai_translate", "ai_write", "kaomoji", "meme_bunny", "quick_send_demo",
         "funasr_asr", "tencent_asr", "volc_asr", "webdav_backup", "webdav_clipboard_sync", "ximed_sync",
+        // 日语是语言，不是插件（12-14）：开关只在「语言与方案」，词库在「模型 › 语言」。已装的启动时收掉（JapanesePlugin.retireOnce）。
+        "japanese",
     ).mapTo(HashSet()) { "com.kingzcheung.xime.plugin.$it" }
 
     /** 已下架的插件；老包的 manifest 里也有只写短 id（如 ai_translate）的。 */
@@ -233,6 +235,9 @@ object XimeIndexSource {
 
     internal fun bundledIsNewer(installed: String, bundled: String): Boolean =
         com.kingzcheung.xime.plugin.core.util.VersionUtil.compare(installed, bundled) < 0
+
+    private fun bundledPackageExists(context: Context, file: String): Boolean =
+        runCatching { context.assets.list("plugin-market/packages")?.contains(file) == true }.getOrDefault(false)
 
     internal fun bundledPlugins(context: Context): PluginsDirectIndex =
         context.assets.open("plugin-market/index.yaml").bufferedReader().use {
@@ -385,7 +390,9 @@ object XimeIndexSource {
                     // 不降级成「不校验也装」：下载可执行的插件包，那是把安装过程交给中间人。
                     if (!hash.matches(Regex("[a-fA-F0-9]{64}"))) return@any false
                     try {
+                        // 安装包只带各插件当前版本（G9b）：目录里有、包里没有的旧版本照常下载。
                         val local = bundled.find { it.sha256.equals(hash, ignoreCase = true) }
+                            ?.takeIf { bundledPackageExists(context, it.url.substringAfterLast('/')) }
                         if (local != null) {
                             val file = local.url.substringAfterLast('/')
                             context.assets.open("plugin-market/packages/$file").use { copyPlugin(it, tmp, hash) }
@@ -534,7 +541,8 @@ object XimeIndexSource {
         if (!SchemaManager.isSchemeDownloaded(context, scheme.id)) {
             return@withContext InstallResult(false, failureReason = "压缩包不存在，请先下载")
         }
-        val result = SchemaManager.installPackageFromMarketDir(
+        SchemaManifestManager.refreshBuiltinManifest(context)
+        var result = SchemaManager.installPackageFromMarketDir(
             context = context,
             packageId = scheme.id,
             displayName = scheme.name,
@@ -544,6 +552,21 @@ object XimeIndexSource {
             resolveDepUrl = resolveDepUrl,
             switchEnabled = switchEnabled,
         )
+        // 用户在「扩展 › 方案」或设置向导里主动点获取五笔 86 / 98 等方案时，若本地同名文件只是未经手改的内置文件，
+        // 允许直接备份内置层并替换（卸载时由清单原样还原内置层）；用户手改过的本地文件或其它第三方包仍照常拦截。
+        if (!result.success && result.conflicts.isNotEmpty() && conflictsOnlyUnmodifiedBuiltin(context, result.conflicts)) {
+            result = SchemaManager.installPackageFromMarketDir(
+                context = context,
+                packageId = scheme.id,
+                displayName = scheme.name,
+                version = scheme.currentVersion,
+                fromMarket = true,
+                dependencies = scheme.dependencies,
+                resolveDepUrl = resolveDepUrl,
+                switchEnabled = switchEnabled,
+                replaceConflictingFiles = true,
+            )
+        }
         if (!result.success) {
             val reason = result.failureReason ?: result.conflicts.joinToString("、") { c ->
                 "${c.fileName}(已被 ${c.claimedBy.joinToString("、")} 使用)"
@@ -551,5 +574,19 @@ object XimeIndexSource {
             return@withContext InstallResult(false, failureReason = reason)
         }
         InstallResult(success = true, unresolvedDeps = result.unresolvedDeps)
+    }
+
+    private suspend fun conflictsOnlyUnmodifiedBuiltin(
+        context: Context,
+        conflicts: List<FileConflictInfo>,
+    ): Boolean {
+        val entries = SchemaManifestManager.loadRegistry(context).optJSONObject("files")
+        val rimeDir = SchemaManager.getRimeDir(context)
+        return conflicts.all { conflict ->
+            conflict.claimedBy == listOf(SchemaManifestManager.BUILTIN_PACKAGE_ID) && (
+                SchemaManifestManager.canUpdateBuiltinFile(entries?.optJSONObject(conflict.fileName), conflict.existingSha256) ||
+                    SchemaManifestManager.matchesBundledAsset(context, conflict.fileName, File(rimeDir, conflict.fileName))
+                )
+        }
     }
 }

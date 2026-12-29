@@ -1,0 +1,8 @@
+# 表情的常用叫法（CLDR 中文注释里没有的），每行「词<TAB>表情」。只收确定的。
+# 两处用：表情面板搜索（tools/emoji/build_emoji_words.py → emoji_words_zh.tsv）和候选里跟在词后面的表情
+# （app/build-logic/tasks-chinese.gradle.kts → opencc/cyime_emoji.txt，这里的表情排在这个词的最前面，仍要过使用频率门槛）。
+# Windows 同一份：CyIME-Windows scripts/emoji-colloquial-zh.tsv。
+黑脸	🌚
+滑稽	🌚
+黑月亮	🌚
+月亮脸	🌝

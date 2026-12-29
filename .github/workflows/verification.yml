@@ -1,0 +1,200 @@
+name: Contract Verification Gate
+
+on:
+  push:
+    branches:
+      - main
+      - dev*
+  pull_request:
+  schedule:
+    # 每周一 04:00 JST (周日 19:00 UTC) 单独运行完整高迭代验证
+    - cron: '0 19 * * 0'
+  workflow_dispatch:
+    inputs:
+      run_full:
+        description: 'Run full verification tier (higher PBT/stateful iterations + full JVM constraints)'
+        required: false
+        default: true
+        type: boolean
+      run_mutations:
+        description: 'Run controlled mutation testing to verify test suite effectiveness'
+        required: false
+        default: false
+        type: boolean
+      seed:
+        description: 'Optional fixed seed override for reproducing a property/stateful counterexample'
+        required: false
+        default: ''
+        type: string
+      iterations:
+        description: 'Optional iteration count override'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  contract-fast:
+    name: Fast Contract Gate (Audit + Lint + Pilot PBT/FSM)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install PyYAML
+        run: python -m pip install --quiet pyyaml
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Self-test verification registry & runner
+        run: python verification/test_run_verification.py
+
+      - name: Run fast contract verification gate
+        run: |
+          ARGS="--mode fast"
+          if [ -n "${{ github.event.inputs.seed }}" ]; then
+            ARGS="$ARGS --seed ${{ github.event.inputs.seed }}"
+          fi
+          if [ -n "${{ github.event.inputs.iterations }}" ]; then
+            ARGS="$ARGS --iterations ${{ github.event.inputs.iterations }}"
+          fi
+          python verification/run_verification.py $ARGS
+
+      - name: Upload verification summary & counterexamples
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: contract-verification-fast
+          path: app/build/reports/verification/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  contract-full:
+    name: Full Contract Verification (Deep PBT/Stateful + Full JVM Suite)
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.event.inputs.run_full == 'true')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install PyYAML
+        run: python -m pip install --quiet pyyaml
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Self-test verification registry & runner
+        run: python verification/test_run_verification.py
+
+      - name: Run full contract verification
+        run: |
+          ARGS="--mode full"
+          if [ -n "${{ github.event.inputs.seed }}" ]; then
+            ARGS="$ARGS --seed ${{ github.event.inputs.seed }}"
+          fi
+          if [ -n "${{ github.event.inputs.iterations }}" ]; then
+            ARGS="$ARGS --iterations ${{ github.event.inputs.iterations }}"
+          fi
+          python verification/run_verification.py $ARGS
+
+      - name: Upload full verification report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: contract-verification-full
+          path: app/build/reports/verification/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  contract-mutation:
+    name: Controlled Mutation Verification
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.run_mutations == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install PyYAML
+        run: python -m pip install --quiet pyyaml
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Run controlled mutation testing
+        run: python verification/run_verification.py --mode mutate
+
+      - name: Upload mutation report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: contract-verification-mutation
+          path: app/build/reports/verification/
+          if-no-files-found: ignore
+          retention-days: 14

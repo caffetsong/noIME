@@ -28,6 +28,20 @@ class VoiceNumbersTest {
         "一二" to "一二", "九九" to "九九", "七七八八" to "七七八八",
     )
 
+    /** #1271：同一个 K60，模型有时写成 K六零。 */
+    @Test fun twoDigitsThatAreACode() = check(
+        "K六零" to "K60", "我的手机是K六零。" to "我的手机是K60。", "K六零手机" to "K60手机", "红米K九零" to "红米K90",
+        "K八零至尊版" to "K80至尊版", "六零" to "60", "九零后" to "90后", "零零后" to "00后", "八零年代" to "80年代",
+        "零八年" to "08年", "幺零号" to "10号", "G五五高速" to "G55高速",
+    )
+
+    @Test fun twoDigitsThatAreNotACodeStay() = check(
+        "统一零售价" to "统一零售价", "统一零" to "统一零", "第一零食店" to "第一零食店", "唯一零风险的" to "唯一零风险的",
+        "清零一下" to "清零一下", "清零一年" to "清零一年", "从零一步步来" to "从零一步步来", "零下" to "零下",
+        "APP五六个" to "APP五六个", "PK一下" to "PK一下", "app一个月" to "app一个月", "三三" to "三三",
+        "买K六零件" to "买K六零件", "五六" to "五六",
+    )
+
     @Test fun decimalsPercentAndTime() = check(
         "三点五" to "3.5", "零点零五" to "0.05", "二十点五" to "20.5", "两点五" to "2.5",
         "三点五个百分点" to "3.5个百分点", "九十三点五分" to "93.5分",

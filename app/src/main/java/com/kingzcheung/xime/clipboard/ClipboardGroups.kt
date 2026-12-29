@@ -100,10 +100,11 @@ internal fun clipboardMatches(card: ClipboardCard, tab: ClipboardTab, state: Cli
 
 /** The tab shown for [current]: a renamed group keeps its tab; a deleted group or hidden category falls back to 全部. */
 internal fun List<ClipboardTab>.resolve(current: ClipboardTab): ClipboardTab =
-    firstOrNull { it.key == current.key } ?: first()
+    firstOrNull { it.key == current.key } ?: firstOrNull() ?: current
 
 /** One release changes at most one tab, as with the built-in categories alone. */
 internal fun List<ClipboardTab>.afterSwipe(current: ClipboardTab, delta: Int): ClipboardTab {
+    if (isEmpty()) return current
     val index = indexOfFirst { it.key == current.key }.coerceAtLeast(0)
     return this[(index + delta).coerceIn(0, lastIndex)]
 }

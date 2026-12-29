@@ -1,0 +1,111 @@
+diff --git a/src/modules.cc b/src/modules.cc
+index 6ca704e..f9698b8 100644
+--- a/src/modules.cc
++++ b/src/modules.cc
+@@ -48,17 +48,14 @@ struct COMPAT<T, void_t<decltype(std::declval<T>().user_data_dir.string())>> {
+ 
+ static void lua_init(lua_State *L) {
+ 
+-  const auto user_dir = COMPAT<rime::Deployer>::get_user_data_dir();
++  // CyIME: scripts come only from the deployed set in use (the shared data directory), never from the files being
++  // edited in the user data directory: scripts and the compiled schemas that call them must be of one version.
+   const auto shared_dir = COMPAT<rime::Deployer>::get_shared_data_dir();
+ 
+   types_init(L);
+   lua_getglobal(L, "package");
+   lua_pushfstring(L, "%s%slua%s?.lua;"
+-                  "%s%slua%s?%sinit.lua;"
+-                  "%s%slua%s?.lua;"
+                   "%s%slua%s?%sinit.lua;",
+-                  user_dir.c_str(), LUA_DIRSEP, LUA_DIRSEP,
+-                  user_dir.c_str(), LUA_DIRSEP, LUA_DIRSEP, LUA_DIRSEP,
+                   shared_dir.c_str(), LUA_DIRSEP, LUA_DIRSEP,
+                   shared_dir.c_str(), LUA_DIRSEP, LUA_DIRSEP, LUA_DIRSEP);
+   lua_getfield(L, -2, "path");
+@@ -66,27 +63,17 @@ static void lua_init(lua_State *L) {
+   lua_setfield(L, -2, "path");
+   lua_pop(L, 1);
+ 
+-  const auto user_file = user_dir + LUA_DIRSEP "rime.lua";
+   const auto shared_file = shared_dir + LUA_DIRSEP "rime.lua";
+ 
+-  // use the user_file first
+-  // use the shared_file if the user_file doesn't exist
+-  if (file_exists(user_file.c_str())) {
+-    if (luaL_dofile(L, user_file.c_str())) {
+-      const char *e = lua_tostring(L, -1);
+-      LOG(ERROR) << "rime.lua error: " << e;
+-      lua_pop(L, 1);
+-    }
+-  } else if (file_exists(shared_file.c_str())) {
++  if (file_exists(shared_file.c_str())) {
+     if (luaL_dofile(L, shared_file.c_str())) {
+       const char *e = lua_tostring(L, -1);
+       LOG(ERROR) << "rime.lua error: " << e;
+       lua_pop(L, 1);
+     }
+   } else {
+-    LOG(INFO) << "rime.lua info: rime.lua should be either in the "
+-                 "rime user data directory or in the rime shared "
+-                 "data directory";
++    LOG(INFO) << "rime.lua info: rime.lua should be in the "
++                 "rime shared data directory";
+   }
+ }
+ 
+diff --git a/src/opencc.cc b/src/opencc.cc
+index 4413397..16ff3ac 100644
+--- a/src/opencc.cc
++++ b/src/opencc.cc
+@@ -191,21 +191,15 @@ namespace OpenccReg {
+   template<typename U>
+   struct COMPAT<U, void_t<decltype(std::declval<U>().user_data_dir.string())>> {
+     static optional<T> make(const string &filename) {
+-      U &deployer = Service::instance().deployer();
+-      auto user_path = deployer.user_data_dir;
+-      auto shared_path = deployer.shared_data_dir;
++      // CyIME: only the deployed set in use, as in librime's simplifier.
++      auto shared_path = Service::instance().deployer().shared_data_dir;
+       try{
+-        return T((user_path / "opencc" / filename).u8string());
++        return T((shared_path / "opencc" / filename).u8string());
+       }
+       catch(...) {
+-        try{
+-          return T((shared_path / "opencc" / filename).u8string());
+-        }
+-        catch(...) {
+-          LOG(ERROR) << " [" << user_path << "|" << shared_path << "]/opencc/"
+-                     << filename  << ": File not found or InvalidFormat";
+-          return {};
+-        }
++        LOG(ERROR) << " [" << shared_path << "]/opencc/"
++                   << filename  << ": File not found or InvalidFormat";
++        return {};
+       }
+     }
+   };
+diff --git a/src/types.cc b/src/types.cc
+index 69cf24a..3b45f54 100644
+--- a/src/types.cc
++++ b/src/types.cc
+@@ -82,17 +82,9 @@ struct COMPAT {
+ template<typename T>
+ struct COMPAT<T, void_t<decltype(std::declval<T>().user_data_dir.string())>> {
+   static an<ReverseDb> new_ReverseDb(const std::string &file) {
++    // CyIME: only the deployed set in use, as the scripts that open it.
+     T &deployer = Service::instance().deployer();
+-
+-    path target_path = deployer.user_data_dir / file;
+-    path shared_path = deployer.shared_data_dir / file;
+-
+-    if (!std::filesystem::exists(target_path) &&
+-        std::filesystem::exists(shared_path)) {
+-      target_path = shared_path;
+-    }
+-
+-    return New<ReverseDb>(target_path);
++    return New<ReverseDb>(deployer.shared_data_dir / file);
+   }
+ 
+   static string get_shared_data_dir() {

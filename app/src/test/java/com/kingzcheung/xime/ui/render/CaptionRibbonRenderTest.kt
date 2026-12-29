@@ -44,7 +44,7 @@ class CaptionRibbonRenderTest {
                     Text(label, fontSize = 13.sp, color = Color.White)
                     Column(Modifier.width(400.dp).padding(vertical = 6.dp)) {
                         StatusRow("中文", Color(0xFFAFC6FF), "正在听", onPickLanguage = {}) { h ->
-                            SoundRibbon(FloatArray(8) { shape[it] * peak }, true, Color(0xFFAFC6FF), Modifier.fillMaxWidth().height(h))
+                            SoundRibbon({ FloatArray(8) { shape[it] * peak } }, true, Color(0xFFAFC6FF), Modifier.fillMaxWidth().height(h), bandCount = 8)
                         }
                     }
                 }

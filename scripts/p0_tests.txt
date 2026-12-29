@@ -1,0 +1,64 @@
+# 发版前 P0 门禁要跑的单元测试（scripts/p0_gate.py 逐条传给 gradle --tests）。
+# 一行一个测试类或通配；# 开头是注释。每个历史 P0 事故的回归测试都必须在这里。
+# 新事故：先写能复现的测试、加到这里，再修。
+
+# 1.16.10 首帧宿主宽 0，coerceIn(1.dp, 0.dp) 崩，键盘打不开
+com.kingzcheung.xime.ui.render.OneHandedSideRailRenderTest
+com.kingzcheung.xime.ui.keyboard.KeyboardSizePropertyTest
+
+# 引擎准备失败无限重试，键盘一直是「正在准备」打不了字
+com.kingzcheung.xime.service.EngineStartupRecoveryTest
+com.kingzcheung.xime.ui.keyboard.BasicFallbackLayoutTest
+com.kingzcheung.xime.service.InputReadinessTest
+
+# 存储清理按排除名单删外部目录，不认识的文件也删
+com.kingzcheung.xime.settings.StorageStatsTest
+
+# 备份识别只看 64 KB、解压无上限、恢复失败不回滚
+com.kingzcheung.xime.settings.BackupP0SafetyTest
+com.kingzcheung.xime.settings.BackupManagerTest
+com.kingzcheung.xime.settings.KeySettingsBackupTest
+com.kingzcheung.xime.settings.PortableBackupTest
+
+# 1.16.11 点手写闪退（remember 放在 && 后面）：静态检查 p0_lint.py remember-cond 一处都不许有
+
+# 1.16.11 点账号框闪退（#1056 #989）：自动填充建议条宽高超出系统规格，inflate 抛异常
+com.kingzcheung.xime.service.InlineSuggestionSizeTest
+
+# 1.16.11 剪贴板点「邮箱」闪退（#1016 #1023）：分类正则在长无 @ 记录上平方耗时，主线程无响应
+com.kingzcheung.xime.clipboard.ClipboardCategoryScanTest
+
+# 1.16.12 按键慢：按下先算 12-02 做好、12-11 被辅助码改动每键撤掉，九键先算 12-08 起一次没生效，没人发现
+com.kingzcheung.xime.rime.KeySpeculationTest
+com.kingzcheung.xime.service.T9SpeculationGateTest
+
+# 1.16.12 拼音气泡每帧叫醒主线程；每个词第一个字母整张键盘重组
+com.kingzcheung.xime.ui.keyboard.PreeditWindowGuardTest
+com.kingzcheung.xime.ui.keyboard.FirstLetterRecomposeGuardTest
+
+# 1.16.13 第三方 Rime 方案导入与配置隔离、标点隔离、角标直出及手势状态机永久约束（verification/）
+com.kingzcheung.xime.settings.SchemaPackageSafetyTest
+com.kingzcheung.xime.settings.PackageDefaultsTest
+com.kingzcheung.xime.rime.DefaultCustomYamlTest
+com.kingzcheung.xime.props.PureLogicPropertyTest
+com.kingzcheung.xime.verification.RimePackageIsolationPropertyTest
+com.kingzcheung.xime.verification.RimePackageLifecycleStatefulTest
+com.kingzcheung.xime.verification.RimeSchemaSwitchAndCornerContractTest
+com.kingzcheung.xime.verification.GestureMutualExclusionStatefulTest
+com.kingzcheung.xime.verification.KnownCounterexamplesWatchTest
+
+# 1.16.14 QA：真实输入正确性（A01/A02/A04/A05）、数据安全（A06/A07/A08）、逐字笔画筛选与全方案矩阵门禁
+com.kingzcheung.xime.service.P0InputCorrectnessRegressionTest
+com.kingzcheung.xime.ui.render.CandidateTapAsyncSwapTest
+com.kingzcheung.xime.clipboard.sync.ClipboardSyncImageFaultInjectionTest
+com.kingzcheung.xime.settings.RimeFileEditorStorageTest
+com.kingzcheung.xime.handwriting.HandwritingRarePackTest
+com.kingzcheung.xime.settings.SchemaFeatureAuditMatrixTest
+com.kingzcheung.xime.rime.AuxCodeSessionTest
+com.kingzcheung.xime.service.DeletionTargetTest
+
+# 1.16.14 手写与 S Pen P0 专项：输入框直写首笔丢失、3+ 字切分崩塌、生僻字误劫持与悬浮纠错条
+com.kingzcheung.xime.service.StylusFieldInkFirstStrokeAndCorrectionTest
+com.kingzcheung.xime.handwriting.OverlappedHandwritingRecognizerTest
+com.kingzcheung.xime.handwriting.CyInkZhRecognizerTest
+com.kingzcheung.xime.handwriting.HandwritingCandidatePolicyTest

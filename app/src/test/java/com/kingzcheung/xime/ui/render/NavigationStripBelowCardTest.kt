@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -90,5 +91,32 @@ class NavigationStripBelowCardTest {
         rule.waitForIdle()
         assertEquals(400f, rule.onNodeWithTag("navigation-strip").fetchSemanticsNode().size.width.toFloat(), 0.5f)
         assertEquals(400, glass!!.width())
+    }
+
+    @Test @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun imageBottomEdgeSamplingReflectsActualBottomPixelsAndOverlay() {
+        // 上半纯白、下半深黑的测试图：底边采样必须得到深色，而非上半白色或主题主色。
+        val bmp = android.graphics.Bitmap.createBitmap(100, 100, android.graphics.Bitmap.Config.ARGB_8888)
+        for (y in 0 until 100) {
+            val c = if (y < 75) android.graphics.Color.WHITE else android.graphics.Color.rgb(20, 22, 28)
+            for (x in 0 until 100) bmp.setPixel(x, y, c)
+        }
+        val bg = com.kingzcheung.xime.settings.BackgroundConfig(type = "image", fit = "fill")
+        val sampled = com.kingzcheung.xime.ui.theme.sampleImageBottomEdgeColor(
+            bmp, bg, isDark = false, fallbackColor = Color.White,
+        )
+        org.junit.Assert.assertTrue("深色底图应采出低亮度，实测 ${sampled.luminance()}", sampled.luminance() < 0.05f)
+        assertEquals(false, com.kingzcheung.xime.ui.keyboard.useDarkNavigationIconsForBackdrop(false, systemDark = false, sampled.luminance()))
+
+        // 全白底图叠 80% 黑色遮罩：最终底边仍偏深，请求浅色手势条。
+        val whiteBmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+        whiteBmp.eraseColor(android.graphics.Color.WHITE)
+        val dimBg = com.kingzcheung.xime.settings.BackgroundConfig(
+            type = "image", fit = "fill", overlayColor = 0x000000L, overlayAlpha = 0.8f,
+        )
+        val dimmed = com.kingzcheung.xime.ui.theme.sampleImageBottomEdgeColor(
+            whiteBmp, dimBg, isDark = false, fallbackColor = Color.White,
+        )
+        org.junit.Assert.assertTrue("叠黑遮罩后亮度应低于 0.1，实测 ${dimmed.luminance()}", dimmed.luminance() < 0.1f)
     }
 }

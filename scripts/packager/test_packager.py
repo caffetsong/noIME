@@ -149,6 +149,24 @@ class StagingTest(unittest.TestCase):
         with cp.Staging(self.root, None, self.work):
             self.assertFalse(self.target.exists())
 
+    def test_rerank_stages_and_verifies_both_files(self):
+        onnx = self.root / "t9_rerank.onnx"
+        vocab = self.root / "t9_rerank.vocab"
+        onnx.write_bytes(b"onnx-int8")
+        vocab.write_bytes(b"vocab-8000")
+        with cp.RerankStaging(self.root, (onnx, vocab), self.work) as rs:
+            self.assertEqual((self.root / cp.RERANK_ONNX_TARGET).read_bytes(), b"onnx-int8")
+            self.assertEqual((self.root / cp.RERANK_VOCAB_TARGET).read_bytes(), b"vocab-8000")
+            data = PackagedInputDataTest().inspect({
+                "assets/rime_chinese/t9_rerank.onnx": b"onnx-int8",
+                "assets/rime_chinese/t9_rerank.vocab": b"vocab-8000",
+            })
+            cp.check_input_data(data, None, None, None, rs.sha256)
+            with self.assertRaises(cp.DeliveryError):
+                cp.check_input_data(data, None, None)
+        self.assertFalse((self.root / cp.RERANK_ONNX_TARGET).exists())
+        self.assertFalse((self.root / cp.RERANK_VOCAB_TARGET).exists())
+
 
 class BanksTest(unittest.TestCase):
     """Handwriting banks are pushed after install; problems never fail the install."""
@@ -207,6 +225,162 @@ class ArgsTest(unittest.TestCase):
         self.assertEqual(opts.t9_model, "none")
         self.assertEqual(opts.exclude_dicts, ("x",))
         self.assertFalse(opts.install)
+
+    def test_self_use_and_public_release_output_directories_never_collide(self):
+        config = cp.load_config(cp.ROOT)
+        lite = cp.BuildOptions(**cp.apply_preset("轻量发布包", config))
+        full = cp.BuildOptions(**cp.apply_preset("完整发布包", config))
+        device = cp.BuildOptions(**cp.apply_preset("装到我的设备", config))
+        elder = cp.BuildOptions(**cp.apply_preset("老人包", config))
+        friend = cp.BuildOptions(**cp.apply_preset("朋友包", config))
+
+        self.assertTrue(cp.is_public_release_options(lite))
+        self.assertTrue(cp.is_public_release_options(full))
+        self.assertFalse(cp.is_public_release_options(device))
+        self.assertFalse(cp.is_public_release_options(elder))
+        self.assertFalse(cp.is_public_release_options(friend))
+
+        self.assertEqual(cp.output_subdir("1.16.14", "release", lite), "editions/1.16.14/standard/release")
+        self.assertEqual(cp.output_subdir("1.16.14", "release", full), "editions/1.16.14/full/release")
+        self.assertEqual(cp.output_subdir("1.16.14", "release", device), "personal/1.16.14/device/release")
+        self.assertEqual(cp.output_subdir("1.16.14", "release", elder), "personal/1.16.14/elder/release")
+        self.assertEqual(cp.output_subdir("1.16.14", "release", friend), "personal/1.16.14/friend/release")
+
+        # Even without dev_tools, staging a T9 model into a non-offline build routes to personal/ so standard/ stays clean.
+        custom_t9 = cp.BuildOptions(build_type="release", offline_models=False, t9_model="@best_public")
+        self.assertFalse(cp.is_public_release_options(custom_t9))
+        self.assertEqual(cp.output_subdir("1.16.14", "release", custom_t9), "personal/1.16.14/device/release")
+
+        # Overriding full release preset with @best_private or non-@best_public T9/rerank must never classify as public.
+        private_full = cp.BuildOptions(**(cp.apply_preset("完整发布包", config) | {"t9_model": "@best_private"}))
+        self.assertFalse(cp.is_public_release_options(private_full))
+        self.assertEqual(cp.output_subdir("1.16.14", "release", private_full), "personal/1.16.14/full/release")
+        with self.assertRaises(cp.DeliveryError):
+            cp.Packager(cp.ROOT, cp.BuildOptions(**(cp.apply_preset("完整发布包", config) | {"t9_model": "@best_private", "publish": True})), config=config)
+
+
+class P0GateTest(unittest.TestCase):
+    def test_parse_dexdump_registers_blocks_257_param_method_and_ignores_zero_arg(self):
+        sample = """
+  Class descriptor  : 'Lcom/kingzcheung/xime/ui/keyboard/KeyboardCallbacks;'
+    #0              : (in Lcom/kingzcheung/xime/ui/keyboard/KeyboardCallbacks;)
+      name          : '<clinit>'
+      registers     : 310
+      ins           : 0
+    #1              : (in Lcom/kingzcheung/xime/ui/keyboard/KeyboardCallbacks;)
+      name          : 'invoke'
+      registers     : 253
+      ins           : 4
+"""
+        max_reg, fatals, warns = cp.parse_dexdump_registers(sample)
+        self.assertEqual(max_reg, 253)
+        self.assertEqual(fatals, [])
+        self.assertEqual(len(warns), 1)
+
+        bad = sample + """
+  Class descriptor  : 'Lcom/kingzcheung/xime/ui/keyboard/BrokenLambda;'
+    #0              : (in Lcom/kingzcheung/xime/ui/keyboard/BrokenLambda;)
+      name          : 'invoke'
+      registers     : 257
+      ins           : 2
+"""
+        max_reg2, fatals2, _ = cp.parse_dexdump_registers(bad)
+        self.assertEqual(max_reg2, 257)
+        self.assertEqual(len(fatals2), 1)
+        self.assertIn("BrokenLambda;.invoke (registers=257, ins=2)", fatals2[0])
+
+    def test_check_apk_r8_registers_extracts_dex_and_raises_on_overflow(self):
+        with tempfile.TemporaryDirectory() as d:
+            apk = Path(d) / "CyIME-test-arm64-v8a.apk"
+            with ZipFile(apk, "w") as zf:
+                zf.writestr("classes.dex", b"fake-dex-1")
+                zf.writestr("classes2.dex", b"fake-dex-2")
+            outputs = [
+                "Class descriptor : 'LA;'\n  name : 'ok'\n  registers : 240\n  ins : 3\n",
+                "Class descriptor : 'LB;'\n  name : 'boom'\n  registers : 258\n  ins : 1\n",
+            ]
+            idx = 0
+            def fake_run(cmd, **_):
+                nonlocal idx
+                out = outputs[idx]
+                idx += 1
+                return out
+            runner = type("R", (), {"run": staticmethod(fake_run)})()
+            with self.assertRaises(cp.DeliveryError):
+                cp.check_apk_r8_registers(Path("dexdump"), apk, runner)
+
+    def test_p0_safety_gate_records_commit_receipt_and_reuses_same_commit(self):
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d) / ".gradle/packager"
+            calls = []
+            def fake_run(cmd, **_):
+                calls.append(cmd)
+                return "BUILD SUCCESSFUL"
+            me = type("P", (), {
+                "work": work,
+                "root": Path(d),
+                "commit": "abcdef1234567890",
+                "version": "1.16.11",
+                "r": type("R", (), {"run": staticmethod(fake_run)})(),
+            })()
+            cp.Packager.p0_safety_gate(me)
+            self.assertEqual(len(calls), 1)
+            cp.Packager.p0_safety_gate(me)
+            self.assertEqual(len(calls), 1)  # reused for identical commit
+            me.commit = "1111111122222222"
+            cp.Packager.p0_safety_gate(me)
+            self.assertEqual(len(calls), 2)  # re-runs when commit changes
+
+    def test_release_suite_picks_up_every_gate_test_by_name(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d) / "app/src/test/java/com/x"
+            base.mkdir(parents=True)
+            for name in ("NewThingGateTest", "FooGuardTest", "BarMatrixTest", "BazCoverageTest", "PlainTest"):
+                (base / f"{name}.kt").write_text(f"package com.x\n\nclass {name}\n", encoding="utf-8")
+            suite = cp.release_test_suite(Path(d), "p1")
+            for name in ("NewThingGateTest", "FooGuardTest", "BarMatrixTest", "BazCoverageTest"):
+                self.assertIn(f"com.x.{name}", suite)
+            self.assertNotIn("com.x.PlainTest", suite)
+            for listed in cp.P0_SAFETY_TEST_CLASSES + cp.P1_REGRESSION_TEST_CLASSES:
+                self.assertIn(listed, suite)
+            self.assertEqual(len(suite), len(set(suite)))
+
+    def test_p0_safety_gate_reruns_when_a_gate_test_is_added(self):
+        with tempfile.TemporaryDirectory() as d:
+            calls = []
+            me = type("P", (), {
+                "work": Path(d) / ".gradle/packager", "root": Path(d), "commit": "abcdef1234567890", "version": "1.16.12",
+                "r": type("R", (), {"run": staticmethod(lambda cmd, **_: calls.append(cmd) or "OK")})(),
+            })()
+            cp.Packager.p0_safety_gate(me)
+            base = Path(d) / "app/src/test/java/com/x"
+            base.mkdir(parents=True)
+            (base / "LateGateTest.kt").write_text("package com.x\nclass LateGateTest\n", encoding="utf-8")
+            cp.Packager.p0_safety_gate(me)
+            self.assertEqual(len(calls), 2)
+            self.assertIn("com.x.LateGateTest", calls[1])
+
+    def test_classify_release_blast_radius_tiers_low_medium_high(self):
+        low = cp.classify_release_blast_radius([
+            "app/src/main/java/com/kingzcheung/xime/ui/keyboard/FloatingKeyboardContainer.kt",
+            "app/src/test/java/com/kingzcheung/xime/ui/render/ExtremeGeometryFuzzTest.kt",
+        ])
+        self.assertEqual(low["tier"], "LOW")
+        self.assertEqual(low["coreFiles"], 1)
+        self.assertEqual(low["arteries"], ["keyboard_ui"])
+
+        med = cp.classify_release_blast_radius([
+            "app/src/main/java/com/kingzcheung/xime/ui/keyboard/KeyButton.kt",
+            "app/src/main/java/com/kingzcheung/xime/service/XimeInputMethodService.kt",
+        ])
+        self.assertEqual(med["tier"], "MEDIUM")
+
+        high = cp.classify_release_blast_radius(
+            [f"app/src/main/java/com/kingzcheung/xime/ui/keyboard/F{i}.kt" for i in range(15)]
+            + [f"app/src/main/java/com/kingzcheung/xime/service/S{i}.kt" for i in range(10)]
+        )
+        self.assertEqual(high["tier"], "HIGH")
+        self.assertEqual(high["coreFiles"], 25)
 
 
 if __name__ == "__main__":

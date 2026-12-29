@@ -16,6 +16,11 @@ internal class EditorTextMemory(private val capacity: Int = CAPACITY) {
     private var text: String? = null
     /** 未回执时宿主可能仍给出上屏前的整个窗口，长度不足以识别它。 */
     private var beforeCommit: String? = null
+    /** 光标后面最多 [AFTER] 个字符，只在 [text] 已知时有意义：自己在光标处上屏不改它，别的编辑连 [text] 一起丢。 */
+    private var after: String? = null
+    /** [edited] 过几次：读光标后面的字途中文字变过的，读回来的不记。 */
+    @get:Synchronized var edits = 0
+        private set
     /** [text] 从输入框开头算起（上一次真读到的比要的短）。 */
     private var reachesStart = false
     /** [text] 已知时：自己每次上屏后光标该到的位置，最早的在前，最后一个就是现在的位置。 */
@@ -39,6 +44,15 @@ internal class EditorTextMemory(private val capacity: Int = CAPACITY) {
             reachesStart && length <= capacity -> known
             else -> null
         }
+    }
+
+    /** 光标后 [AFTER] 个字符；不确定时 null。 */
+    @Synchronized fun textAfter(): String? =
+        if (disabled || composing || text == null || carets.size > 1 && !echoesCommits) null else after
+
+    /** 刚真读到光标后面的文字（要了 [AFTER] 个字符，问之前 [edits] 是 [asked]）；光标前的文字不确定时不记。 */
+    @Synchronized fun learnAfter(read: CharSequence?, asked: Int) {
+        if (!disabled && !composing && text != null && asked == edits) after = read?.toString().orEmpty()  // 不肯说的宿主也只问一次
     }
 
     /** 刚真读到光标前的文字（要了 [requested] 个字符）。光标位置拿不准时不记。 */
@@ -98,6 +112,8 @@ internal class EditorTextMemory(private val capacity: Int = CAPACITY) {
     /** 不是 commitText(…, 1) 的任何编辑：丢掉文字，光标位置也不再猜，等宿主下一次报来。 */
     @Synchronized fun edited() {
         text = null
+        after = null
+        edits++
         beforeCommit = null
         reachesStart = false
         carets.clear()
@@ -136,6 +152,8 @@ internal class EditorTextMemory(private val capacity: Int = CAPACITY) {
 
     companion object {
         const val CAPACITY = 64
+        /** 光标后面记几个字符（整句的后文，CursorText.AFTER_CHARS）。 */
+        const val AFTER = 8
         private const val MAX_PENDING = 32
         private const val UNKNOWN = -1
     }

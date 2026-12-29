@@ -264,8 +264,8 @@ private fun DictionaryRow(
     val installed = item.installed
     val detail = when {
         installed == null -> "${words(item.offer?.entryCount ?: 0)} · 最多慢 ${CellDictionaryCost.format(cost)} · 需下载"
-        selected != applied -> "${words(installed.count + installed.english + installed.stroke)} · 最多慢 ${CellDictionaryCost.format(cost)} · 应用后生效"
-        else -> "${words(installed.count + installed.english + installed.stroke)} · 最多慢 ${CellDictionaryCost.format(cost)}"
+        selected != applied -> "${words(installed.count + installed.english + installed.stroke + installed.mixed)} · 最多慢 ${CellDictionaryCost.format(cost)} · 应用后生效"
+        else -> "${words(installed.count + installed.english + installed.stroke + installed.mixed)} · 最多慢 ${CellDictionaryCost.format(cost)}"
     }
     val level = CellDictionaryCost.level(cost)
     // Delete only what is not in use: switch it off and apply first.

@@ -47,4 +47,33 @@ TEST(T9CandidatePool, LowerFrequencyReadingSurvivesHomophoneFlood) {
   EXPECT_EQ(8u, pool.size());
   EXPECT_TRUE(std::any_of(pool.begin(),pool.end(),[](auto entry){ return entry->code[0]==2; }));
 }
+TEST(T9CandidatePool, PickedWordsTakeNoPlaceOfTheOthers) {
+  // The pool of a new user: eight words, the last two rare.
+  Pool fresh;
+  for (int i = 0; i < 8; ++i) fresh.push_back(Word("word" + std::to_string(i), 1 + i % 2, -i));
+  auto pool = fresh;
+  // Six words he picked, their picks in their weights: all of them above the dictionary's rare words.
+  Pool picks;
+  for (int i = 0; i < 6; ++i) picks.push_back(Word("pick" + std::to_string(i), 3, -0.5 - i));
+  pool.insert(pool.end(), picks.begin(), picks.end());
+  auto picked = [&](const std::shared_ptr<Entry>& entry) {
+    return std::find(picks.begin(), picks.end(), entry) != picks.end();
+  };
+  auto together = pool;
+  rime::T9MergeEntries(together, 8);
+  EXPECT_TRUE(std::none_of(together.begin(), together.end(), [](auto entry) { return entry->text == "word7"; }));
+  rime::T9MergeAroundPicked(pool, 8, picked);
+  ASSERT_EQ(14u, pool.size());
+  for (const auto& entry : fresh) EXPECT_NE(pool.end(), std::find(pool.begin(), pool.end(), entry)) << entry->text;
+  for (const auto& entry : picks) EXPECT_NE(pool.end(), std::find(pool.begin(), pool.end(), entry)) << entry->text;
+  EXPECT_TRUE(std::is_sorted(pool.begin(), pool.end(), rime::T9EntryBefore<std::shared_ptr<Entry>>));
+  // The others still share the budget among themselves, and nothing changes without picks.
+  Pool many;
+  for (int i = 0; i < 20; ++i) many.push_back(Word("many" + std::to_string(i), 1, -i));
+  auto plain = many;
+  rime::T9MergeEntries(plain, 8);
+  rime::T9MergeAroundPicked(many, 8, picked);
+  ASSERT_EQ(plain.size(), many.size());
+  for (size_t i = 0; i < plain.size(); ++i) EXPECT_EQ(plain[i], many[i]);
+}
 }  // namespace

@@ -52,9 +52,9 @@ class FrostedGlassPreferencesTest {
         values[FrostedGlassPreferences.KEY_KEY_OPACITY] = config.keyOpacity
     }
 
-    @Test fun `fresh appearances have swapped defaults without writing preferences`() {
-        assertEquals(FrostedGlassConfig(false, 10f, 0.8f, 0.2f), FrostedGlassPreferences.read(context, true))
-        assertEquals(FrostedGlassConfig(false, 10f, 0.2f, 0.8f), FrostedGlassPreferences.read(context, false))
+    @Test fun `fresh appearances have unified preset defaults without writing preferences`() {
+        assertEquals(FrostedGlassConfig(false, 10f, 0.7f, 0.3f), FrostedGlassPreferences.read(context, true))
+        assertEquals(FrostedGlassConfig(false, 10f, 0.7f, 0.3f), FrostedGlassPreferences.read(context, false))
         assertTrue(values.isEmpty())
     }
 
@@ -134,9 +134,9 @@ class FrostedGlassPreferencesTest {
 
     @Test fun `legacy dark preset does not contaminate light mode`() {
         values["dark_mode"] = 0
-        legacy(FrostedGlassConfig.defaults(true))
+        legacy(FrostedGlassConfig(false, 10f, 0.8f, 0.2f))
         assertEquals(FrostedGlassConfig.defaults(false), FrostedGlassPreferences.read(context, false))
-        assertEquals(FrostedGlassConfig.defaults(true), FrostedGlassPreferences.read(context, true))
+        assertEquals(FrostedGlassConfig(false, 10f, 0.8f, 0.2f), FrostedGlassPreferences.read(context, true))
         assertEquals(0.8f, values[FrostedGlassPreferences.KEY_BACKGROUND_OPACITY])
     }
 
@@ -180,8 +180,8 @@ class FrostedGlassPreferencesTest {
             light = FrostedGlassConfig(true, Float.NaN, Float.POSITIVE_INFINITY, -2f),
             dark = FrostedGlassConfig(true, 50f, Float.NaN, 8f),
         ))
-        assertEquals(FrostedGlassConfig(true, 10f, 0.2f, 0f), FrostedGlassPreferences.read(context, false))
-        assertEquals(FrostedGlassConfig(true, 40f, 0.8f, 1f), FrostedGlassPreferences.read(context, true))
+        assertEquals(FrostedGlassConfig(true, 10f, 0.7f, 0f), FrostedGlassPreferences.read(context, false))
+        assertEquals(FrostedGlassConfig(true, 40f, 0.7f, 1f), FrostedGlassPreferences.read(context, true))
         assertEquals(true, values["key_glow_enabled"])
         assertEquals(0.8f, values["keyboard_alpha"])
     }

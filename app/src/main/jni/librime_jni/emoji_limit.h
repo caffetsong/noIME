@@ -1,12 +1,14 @@
 #pragma once
-// 候选里的表情（「候选里显示表情」，Rime 选项 emoji）最多一个、最早排第三（Cyletix 2026-12-07：「emoji 太多了，而且太靠前了，
-// emoji 最多排到第三个，最多一个」）。表情由方案的 simplifier@emoji 接在词后面（开心 😄 😊……），一个词可以跟好几个，
-// 首选是「开心」时表情就排第二。这里在每个方案自己的过滤器之后（cyime_pins 过滤器里，engine.cc 把它接在所有方案后面）
-// 统一处理，所以所有布局、所有方案（26 键、九键、14/17/18 键、双拼、注音、自建和导入方案）都一样，不改方案文件：
-// - 整个候选列表只留第一个表情，其余的不出；
-// - 它前面至少有两个别的候选：原来就排第三或更后，位置不变；排第一、第二的，挪到第二个别的候选后面；
-//   前面凑不满两个候选（整个列表只有一个词）就不出。
-// - 只管 simplifier 转出来的表情（候选类型 simplified）。用户自己固定的表情（cyime_pins）不挪不删，也算那一个；
+// 候选里的附加条目（表情、时间日期、希腊字母）在候选栏顶条上同类最多一个、最早排第三（保前两个普通词）；
+// 表情多余的不出（Cyletix 2026-12-07），时间日期和希腊字母多余的格式标记为仅展开页显示并延后到前 4 个普通词之后
+// （Cyletix 2026-12-18：「时间的条目占太多了，说好的第三个 同类只能有一个呢，打个事件还要展开找词，多余的都放到展开里」）。
+// 这里在每个方案自己的过滤器之后（cyime_pins 过滤器里，engine.cc 把它接在所有方案后面）统一处理，
+// 所以所有布局、所有方案（26 键、九键、14/17/18 键、双拼、注音、五笔、仓颉、自建和导入方案）都一样：
+// - 前面至少有两个普通候选（时间/日期/希腊字母互相不计入普通候选）：原来就排第三或更后，位置不变；排第一、第二的，
+//   挪到第二个普通候选后面。表情凑不满两个普通候选不出；时间日期和希腊字母在纯快捷码（如 rqzh/rqen）下仍保留在末尾。
+// - 候选栏顶条里同类最多一个：时间日期首个（如 22:12、2026-12-18、星期五）排第三起，其余格式（22:12:56、2026年12月18日、
+//   周五、晚上 10:12 等）包成 cyime_datetime_extra（希腊字母大写包成 cyime_greek_extra），延后到第 4 个普通词之后并只在展开页显示。
+// - 表情只管 simplifier 转出来的（候选类型 simplified）。用户自己固定的候选（cyime_pins）不挪不删；
 //   符号方案里专门列表情的（/bq 这类 punct 候选）、我的短语里写的表情不受影响。
 // 肤色不在候选栏上一个个摆出来：长按（Windows 右键）这个表情选肤色（安卓 EmojiSkinTone、Windows emoji_tone.hpp）。
 // Shared by CyIME Android (app/src/main/jni/librime_jni) and CyIME Windows (third_party/cyime-engine/policy); keep both
@@ -17,8 +19,42 @@
 
 namespace cyime::emoji_limit {
 
-// The place the one emoji may take at the earliest (1-based).
+// The place a primary auxiliary candidate may take at the earliest (1-based): always protect the first two ordinary words.
 constexpr std::size_t kEarliestPlace = 3;
+
+// Ordinary candidates before deferred overflow extras (2nd+ datetime / greek) appear in the raw menu.
+// Four ordinary words + one primary extra keeps a 5-item first page free of overflow while Android's
+// expanded grid surfaces them right in row 1 (and hides them from the top bar via the expanded-only tag).
+constexpr std::size_t kOverflowAfterWords = 4;
+
+// Candidate types emitted for overflow extras: hidden from the collapsed/top candidate bar, shown in the expanded grid.
+constexpr char kDatetimeExtraType[] = "cyime_datetime_extra";
+constexpr char kGreekExtraType[] = "cyime_greek_extra";
+
+enum class ExtraKind {
+  kNormal,
+  kDatetime,
+  kGreek,
+  kEmoji,
+};
+
+inline bool IsDatetimeType(const std::string& type) {
+  return type == "cyime_datetime" || type == "date" || type == "time" || type == "week" ||
+         type == "datetime" || type == "timestamp" || type == "lunar" || type == "date_hint" ||
+         type == kDatetimeExtraType;
+}
+
+inline bool IsGreekType(const std::string& type) {
+  return type == "greek" || type == kGreekExtraType;
+}
+
+inline bool IsExpandedExtraType(const std::string& type) {
+  return type == kDatetimeExtraType || type == kGreekExtraType;
+}
+
+inline const char* OverflowTypeFor(ExtraKind kind) {
+  return kind == ExtraKind::kGreek ? kGreekExtraType : kDatetimeExtraType;
+}
 
 namespace detail {
 // Code points of UTF-8 text; false for malformed text.
@@ -109,6 +145,95 @@ class Placement {
   std::size_t others_ = 0;
   bool shown_ = false;
   bool held_ = false;
+};
+
+// Unified candidate-by-candidate placement for ordinary words and auxiliary kinds (datetime, greek, emoji).
+// Only kNormal candidates count toward kEarliestPlace and kOverflowAfterWords, so datetime hints can never
+// push the 2nd real word out of place 2 or let an emoji sneak ahead of it.
+class ExtraPlacement {
+ public:
+  enum class Action {
+    kShow,          // Emit immediately as a regular bar-visible candidate
+    kHoldPrimary,   // Hold as this kind's one primary candidate until 2 ordinary words precede it
+    kHoldOverflow,  // Hold as an expanded-only overflow item until kOverflowAfterWords ordinary words precede it
+    kShowOverflow,  // Emit immediately as an expanded-only overflow item
+    kDrop,          // Discard (2nd+ emoji)
+  };
+
+  explicit ExtraPlacement(bool pinned_emoji = false) : emoji_shown_(pinned_emoji) {}
+
+  Action Offer(ExtraKind kind) {
+    switch (kind) {
+      case ExtraKind::kNormal:
+        ++others_;
+        return Action::kShow;
+      case ExtraKind::kEmoji:
+        if (emoji_shown_ || emoji_held_) return Action::kDrop;
+        if (others_ + 1 >= kEarliestPlace) {
+          emoji_shown_ = true;
+          return Action::kShow;
+        }
+        emoji_held_ = true;
+        return Action::kHoldPrimary;
+      case ExtraKind::kDatetime:
+        if (!datetime_shown_ && !datetime_held_) {
+          if (others_ + 1 >= kEarliestPlace) {
+            datetime_shown_ = true;
+            return Action::kShow;
+          }
+          datetime_held_ = true;
+          return Action::kHoldPrimary;
+        }
+        return (others_ >= kOverflowAfterWords && !datetime_held_) ? Action::kShowOverflow : Action::kHoldOverflow;
+      case ExtraKind::kGreek:
+        if (!greek_shown_ && !greek_held_) {
+          if (others_ + 1 >= kEarliestPlace) {
+            greek_shown_ = true;
+            return Action::kShow;
+          }
+          greek_held_ = true;
+          return Action::kHoldPrimary;
+        }
+        return (others_ >= kOverflowAfterWords && !greek_held_) ? Action::kShowOverflow : Action::kHoldOverflow;
+    }
+    return Action::kShow;
+  }
+
+  // Deterministic priority once 2 ordinary words have been shown: datetime -> greek -> emoji.
+  ExtraKind NextPrimaryDue() const {
+    if (others_ + 1 < kEarliestPlace) return ExtraKind::kNormal;
+    if (datetime_held_) return ExtraKind::kDatetime;
+    if (greek_held_) return ExtraKind::kGreek;
+    if (emoji_held_) return ExtraKind::kEmoji;
+    return ExtraKind::kNormal;
+  }
+
+  // At end of stream (fewer than 2 ordinary words, e.g. pure shortcut rqzh/rqen): keep datetime and greek
+  // primaries, while still dropping emoji when fewer than 2 ordinary words exist.
+  ExtraKind NextPrimaryAtEnd() const {
+    if (datetime_held_) return ExtraKind::kDatetime;
+    if (greek_held_) return ExtraKind::kGreek;
+    return ExtraKind::kNormal;
+  }
+
+  void MarkPrimaryShown(ExtraKind kind) {
+    if (kind == ExtraKind::kDatetime) { datetime_held_ = false; datetime_shown_ = true; }
+    else if (kind == ExtraKind::kGreek) { greek_held_ = false; greek_shown_ = true; }
+    else if (kind == ExtraKind::kEmoji) { emoji_held_ = false; emoji_shown_ = true; }
+  }
+
+  bool OverflowDue() const {
+    return others_ >= kOverflowAfterWords && !datetime_held_ && !greek_held_ && !emoji_held_;
+  }
+
+ private:
+  std::size_t others_ = 0;
+  bool emoji_shown_ = false;
+  bool emoji_held_ = false;
+  bool datetime_shown_ = false;
+  bool datetime_held_ = false;
+  bool greek_shown_ = false;
+  bool greek_held_ = false;
 };
 
 }  // namespace cyime::emoji_limit

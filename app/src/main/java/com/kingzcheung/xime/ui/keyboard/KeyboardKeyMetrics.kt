@@ -108,7 +108,13 @@ internal object KeyboardKeyMetrics {
     fun labelSizeSp(text: String, baseSp: Float, widthDp: Float, heightDp: Float,
         fontScale: Float, textScale: Float = 1f, scaleOverride: Float? = null): Float {
         val scale = fontScale.coerceAtLeast(0.1f)
-        val widthUnits = text.sumOf { if (it.code < 0x2E80) 0.6 else 1.0 }.toFloat().coerceAtLeast(1f)
+        val widthUnits = text.sumOf {
+            when {
+                it.code >= 0x2E80 -> 1.0
+                it in 'A'..'Z' -> 0.72
+                else -> 0.6
+            }
+        }.toFloat().coerceAtLeast(1f)
         return minOf(baseSp * (scaleOverride ?: contentScale(widthDp, heightDp)) * textScale,
             (widthDp - 4f).coerceAtLeast(1f) / (widthUnits * scale * 1.08f),
             (heightDp - 2f).coerceAtLeast(1f) / (scale * 1.4f)).coerceAtLeast(1f)

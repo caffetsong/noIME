@@ -35,36 +35,40 @@ class LanguageMenuSelectionTest {
         assertNull(languageMenuSelection(schemas, Offset(150f, 220f), viewport, 0, 0f))
         assertNull(languageMenuSelection(schemas, Offset.Zero, Rect.Zero, 0, 50f))
     }
-    @Test fun `vertical overflow retains first or last visible row after selection`() {
-        for (y in listOf(-10000f, 199f, 200f)) {
-            assertEquals("schema_0", languageMenuSelection(schemas, Offset(150f, y), viewport, 0, 50f, "schema_1"))
-        }
-        for (y in listOf(400f, 401f, 10000f)) {
-            assertEquals("schema_3", languageMenuSelection(schemas, Offset(150f, y), viewport, 0, 50f, "schema_1"))
-            assertEquals("schema_9", languageMenuSelection(schemas, Offset(150f, y), viewport, 300, 50f, "schema_7"))
+    /**
+     * 12-14：滑出列表（上下左右哪边都一样）就什么都不指，松手 = 取消。
+     * 原来进过列表后竖着滑出去算第一/最后一行、横着滑出去留着上一行，松手就换了语言，没法反悔。
+     */
+    @Test fun `sliding out of the menu on any side points at nothing`() {
+        for (point in listOf(Offset(150f, -10000f), Offset(150f, 199f), Offset(150f, 400f), Offset(150f, 10000f),
+            Offset(-500f, -100f), Offset(1000f, 500f), Offset(99f, 270f), Offset(300f, 270f))) {
+            assertNull("$point", languageMenuSelection(schemas, point, viewport, 0, 50f))
+            assertNull("$point", languageMenuSelection(schemas, point, viewport, 300, 50f))
         }
     }
 
-    @Test fun `sideways overflow preserves last selection and returning follows pointer`() {
-        val previous = languageMenuSelection(schemas, Offset(150f, 270f), viewport, 0, 50f)
-        assertEquals("schema_1", languageMenuSelection(schemas, Offset(-500f, -100f), viewport, 0, 50f, previous))
-        assertEquals("schema_1", languageMenuSelection(schemas, Offset(1000f, 500f), viewport, 0, 50f, previous))
-        assertEquals("schema_2", languageMenuSelection(schemas, Offset(150f, 320f), viewport, 0, 50f, previous))
+    @Test fun `returning into the menu follows the pointer again`() {
+        assertNull(languageMenuSelection(schemas, Offset(1000f, 500f), viewport, 0, 50f))
+        assertEquals("schema_2", languageMenuSelection(schemas, Offset(150f, 320f), viewport, 0, 50f))
     }
 
-    @Test fun `overflow scrolling selects edge rows without resetting to current language`() {
-        var selected: String? = "schema_1"
-        for (offset in 0..300 step 25) {
-            selected = languageMenuSelection(schemas, Offset(150f, 1000f), viewport, offset, 50f, selected)
-        }
-        assertEquals("schema_9", selected)
-        for (offset in 300 downTo 0 step 25) {
-            selected = languageMenuSelection(schemas, Offset(150f, -1000f), viewport, offset, 50f, selected)
-        }
-        assertEquals("schema_0", selected)
+    /** 长列表往下翻：手指停在列表下边以内那一条，滚到底能指到最后一种语言。 */
+    @Test fun `edge band inside the menu reaches rows beyond the first screen`() {
+        assertEquals("schema_3", languageMenuSelection(schemas, Offset(150f, 399f), viewport, 0, 50f))
+        assertEquals("schema_9", languageMenuSelection(schemas, Offset(150f, 399f), viewport, 300, 50f))
+        assertEquals("schema_0", languageMenuSelection(schemas, Offset(150f, 200f), viewport, 0, 50f))
+    }
+
+    @Test fun `release outcome`() {
+        assertEquals(LanguageMenuRelease.Choose("schema_1"), languageMenuRelease("schema_1", entered = true))
+        assertEquals(LanguageMenuRelease.Choose("schema_1"), languageMenuRelease("schema_1", entered = false))
+        // 进过列表又滑出去松手：取消，菜单关掉，不换语言。
+        assertEquals(LanguageMenuRelease.Cancel, languageMenuRelease(null, entered = true))
+        // 弹出后还没进过列表就松手：菜单留着再点一项（用户 10-24 定），点外面/按返回能关。
+        assertEquals(LanguageMenuRelease.KeepOpen, languageMenuRelease(null, entered = false))
     }
 
     @Test fun `invalid pointer and stale selection cannot trigger a switch`() {
-        assertNull(languageMenuSelection(schemas, Offset.Unspecified, viewport, 0, 50f, "schema_1"))
-        assertNull(languageMenuSelection(schemas, Offset(150f, -10f), viewport, 0, 50f, "removed"))
+        assertNull(languageMenuSelection(schemas, Offset.Unspecified, viewport, 0, 50f))
+        assertNull(languageMenuSelection(schemas, Offset(150f, -10f), viewport, 0, 50f))
     }}

@@ -21,21 +21,35 @@ internal fun Modifier.sentenceCandidateGesture(
     preview: (IntRange?) -> Unit,
     select: (Int, Int) -> Unit,
     showMenu: () -> Unit,
+    pointOffset: () -> Offset = { Offset.Zero },
 ): Modifier = pointerInput(text, allowSingle) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         val held = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
-        val layout = textLayout() ?: return@awaitEachGesture
+        val layout = textLayout()
+        // 空句子或文字布局未就绪：直接出菜单（不吞长按）。
+        if (text.isEmpty() || layout == null) {
+            showMenu()
+            return@awaitEachGesture
+        }
+        fun localPoint(raw: Offset): Offset {
+            val origin = pointOffset()
+            return Offset(
+                minOf(maxOf(raw.x - origin.x, 0f), layout.size.width.toFloat().coerceAtLeast(1f) - 1f),
+                minOf(maxOf(raw.y - origin.y, 0f), layout.size.height.toFloat().coerceAtLeast(1f) - 1f),
+            )
+        }
         fun characterAt(point: Offset): Int {
-            val offset = layout.getOffsetForPosition(point).coerceIn(0, text.lastIndex)
-            val hit = if (offset > 0 && layout.getBoundingBox(offset - 1).contains(point)) offset - 1 else offset
+            val local = localPoint(point)
+            val offset = layout.getOffsetForPosition(local).coerceIn(0, text.lastIndex)
+            val hit = if (offset > 0 && layout.getBoundingBox(offset - 1).contains(local)) offset - 1 else offset
             return if (hit > 0 && text[hit].isLowSurrogate() && text[hit - 1].isHighSurrogate()) hit - 1 else hit
         }
         val first = characterAt(down.position)
         var range: IntRange? = null
         var lift: Float? = null
         var released = false
-        magnify(held.position)
+        magnify(localPoint(held.position))
         try {
             do {
                 val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
@@ -58,7 +72,7 @@ internal fun Modifier.sentenceCandidateGesture(
                     range = selection
                     preview(selection)
                 }
-                magnify(if (liftOffset != null) layout.getBoundingBox(next).center else point)
+                magnify(if (liftOffset != null) layout.getBoundingBox(next).center else localPoint(point))
                 change.consume()
                 released = !change.pressed
             } while (!released)

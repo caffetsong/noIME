@@ -27,6 +27,39 @@ internal fun transcriptLine(speaker: String?, wallMs: Long, text: String): Strin
     "${speaker ?: "说话的人"}  ${SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(wallMs))}  $text"
 
 /**
+ * Transcript text for copying, sharing and the saved file. A line from a told-apart speaker is
+ * 「名字  时间  话」. Without 区分说话人 there is nobody to name (user 2026-12-14:「我没选说话人，复制出来的
+ * 还是 说话人 时间 内容」): only the words, joined into paragraphs the way 连续字幕 shows them (a new one after
+ * a pause of [PARAGRAPH_GAP_MS] or past [PARAGRAPH_MAX_CHARS]); a reply the holder wrote stays its own line.
+ */
+internal class TranscriptBuilder private constructor(private val out: StringBuilder, private var plainEnd: Long, private var plainChars: Int) {
+    constructor() : this(StringBuilder(), -1L, 0)
+
+    /** [speaker] null = words only. [endMs] is when the sentence ended (start + duration). */
+    fun add(speaker: String?, wallMs: Long, endMs: Long, text: String) {
+        if (speaker == null && plainEnd >= 0 && wallMs - plainEnd < PARAGRAPH_GAP_MS && plainChars + text.length <= PARAGRAPH_MAX_CHARS) {
+            out.append(text); plainChars += text.length; plainEnd = endMs
+            return
+        }
+        if (out.isNotEmpty()) out.append('\n')
+        if (speaker == null) { out.append(text); plainChars = text.length; plainEnd = endMs }
+        else { out.append(transcriptLine(speaker, wallMs, text)); plainEnd = -1L; plainChars = 0 }
+    }
+
+    /** A reply the holder wrote: its own line, marked, never joined to the words around it. */
+    fun addReply(name: String, text: String) {
+        if (out.isNotEmpty()) out.append('\n')
+        out.append(name).append('：').append(text)
+        plainEnd = -1L; plainChars = 0
+    }
+
+    fun copy(): TranscriptBuilder = TranscriptBuilder(StringBuilder(out), plainEnd, plainChars)
+    fun clear() { out.setLength(0); plainEnd = -1L; plainChars = 0 }
+    /** One line per entry (or paragraph), each ending in a newline, as the file always was. */
+    override fun toString(): String = if (out.isEmpty()) "" else "$out\n"
+}
+
+/**
  * 「有人叫我名字时振动」: names the holder answers to (several, separated by spaces or commas).
  * A finished caption line from someone else that contains one buzzes the phone.
  */

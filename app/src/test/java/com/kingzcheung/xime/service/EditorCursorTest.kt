@@ -47,6 +47,25 @@ class EditorCursorTest {
         }
     }
 
+    // #1058：应用多行框里一整段没换行的长文字，上下键要逐个视觉行走（宿主折行），不能跳到全文首尾。
+    @Test fun `physical up and down in a multi-line host field go to the host except at the document edges`() {
+        val text = "a long paragraph that the host wraps over several visual lines"
+        val middle = editor(20, text = text)
+        doReturn(true).whenever(middle).sendKeyEvent(any())
+        val cursor = EditorCursor()
+        assertEquals(true, cursor.movePhysical(middle, KeyEvent.KEYCODE_DPAD_UP, multiLine = true))
+        assertEquals(true, cursor.movePhysical(middle, KeyEvent.KEYCODE_DPAD_DOWN, multiLine = true))
+        verify(middle, times(4)).sendKeyEvent(any())
+        verify(middle, never()).setSelection(0, 0)
+        verify(middle, never()).setSelection(text.length, text.length)
+        val start = editor(0, text = text)
+        val end = editor(text.length, text = text)
+        assertEquals(false, cursor.movePhysical(start, KeyEvent.KEYCODE_DPAD_UP, multiLine = true))
+        assertEquals(false, cursor.movePhysical(end, KeyEvent.KEYCODE_DPAD_DOWN, multiLine = true))
+        verify(start, never()).sendKeyEvent(any())
+        verify(end, never()).sendKeyEvent(any())
+    }
+
     @Test fun `physical arrows stay inside the editor at a known edge even when the selection is refused`() {
         val start = editor(0)
         val end = editor(4)
@@ -202,6 +221,65 @@ class EditorCursorTest {
         EditorCursor().moveWithFeedback(ic, 3) { ticks++ }
         assertEquals(0, ticks)
         verify(ic, never()).sendKeyEvent(any())
+    }
+
+    /**
+     * #403 防回退：读得到文字、光标已在文末（文首）时，任何移光标的入口都不能再发方向键——宿主会把焦点移到别的控件，
+     * 键盘跟着收起。1.15.107 只堵了「原地设光标被拒」一种，「宿主不收设光标、读到的位置和宿主实际差一格」照样退回方向键，
+     * 1.16.11/1.16.12 又被报。这里把各种宿主（正常、不收设光标、光标后面读出 null、先读到旧位置、只给前后文）
+     * 和每个入口（单步、拖动、扩选、实体方向键）交叉跑一遍。
+     */
+    @Test fun `no cursor entry sends an arrow past either end of the text whatever the host does`() {
+        fun hosts(position: Int, forward: Boolean): List<Pair<String, () -> InputConnection>> = listOf(
+            "ordinary" to { editor(position) },
+            "refuses selection" to { editor(position).also { doReturn(false).whenever(it).setSelection(any(), any()) } },
+            "refuses selection, hides the side text" to { editor(position).also {
+                doReturn(false).whenever(it).setSelection(any(), any())
+                if (forward) doReturn(null).whenever(it).getTextAfterCursor(any(), any())
+                else doReturn(null).whenever(it).getTextBeforeCursor(any(), any())
+            } },
+            // 第一次读到的光标差一格（宿主还没报新位置），之后才是真位置；设光标被拒，旁边的字读出 null。
+            "stale first read" to { staleEditor(position, forward) },
+            // 没有 ExtractedText，只给光标前后的字（onUpdateSelection 报过位置）。
+            "surrounding text only" to { editor(position).also { doReturn(null).whenever(it).getExtractedText(any(), any()) } },
+        )
+        for (forward in listOf(true, false)) {
+            val position = if (forward) 4 else 0
+            val steps = if (forward) 1 else -1
+            val key = if (forward) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+            val vertical = if (forward) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP
+            val entries: List<Pair<String, (EditorCursor, InputConnection) -> Unit>> = listOf(
+                "move" to { c, ic -> c.move(ic, steps) },
+                "move selecting" to { c, ic -> c.move(ic, steps, selecting = true) },
+                "drag" to { c, ic -> c.moveWithFeedback(ic, steps * 3) {} },
+                "drag selecting" to { c, ic -> c.moveWithFeedback(ic, steps * 3, selecting = true) {} },
+                "physical" to { c, ic -> c.movePhysical(ic, key) },
+                "physical vertical" to { c, ic -> c.movePhysical(ic, vertical) },
+            )
+            for ((hostName, host) in hosts(position, forward)) for ((entryName, entry) in entries) {
+                val ic = host()
+                val cursor = EditorCursor()
+                cursor.observeSelection(ic, position, position)
+                entry(cursor, ic)
+                verify(ic, never().description("$hostName / $entryName / ${if (forward) "end" else "start"}"))
+                    .sendKeyEvent(any())
+            }
+        }
+    }
+
+    /** 读第一次时光标还在离边一格的地方（宿主没报新位置），之后读到真位置；不收设光标，旁边的字读出 null。 */
+    private fun staleEditor(position: Int, forward: Boolean): InputConnection {
+        val text = "abcd"
+        var reads = 0
+        return mock {
+            on { getExtractedText(any(), any()) } doAnswer {
+                val at = if (reads++ == 0) position + if (forward) -1 else 1 else position
+                ExtractedText().apply { this.text = text; startOffset = 0; selectionStart = at; selectionEnd = at }
+            }
+            on { setSelection(any(), any()) } doReturn false
+            on { getTextBeforeCursor(any(), any()) } doAnswer { if (forward) text.take(position) else null }
+            on { getTextAfterCursor(any(), any()) } doAnswer { if (forward) null else text.drop(position) }
+        }
     }
 
     @Test fun `rejected editor operations do not report cursor feedback`() {
@@ -674,6 +752,27 @@ class EditorCursorTest {
         verify(ic, never()).setSelection(1, 6)
         cursor.observeSelection(ic, 1, 1)
         verify(ic).setSelection(1, 6)
+    }
+
+    @Test fun `a host that remembers the direction is never collapsed while selecting upwards`() {
+        // #1158：编辑面板「选择」后往上选，长按方向键时选区一闪一闪，走一阵还会自己取消。
+        val ic = editor(6, text = "one\nabcd\nlast")
+        val cursor = EditorCursor()
+        cursor.beginSelection(ic)
+        cursor.move(ic, -1, true)
+        clearInvocations(ic)
+        val shift = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+        val up = listOf(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP, shift)
+        assertEquals(up, keyEvents { cursor.moveLine(ic, -1, selecting = true, multiLine = true) }[1])
+        // 照方向重设一次（起点 6、活动端 5），选区一直在，没有折叠。
+        verify(ic).setSelection(6, 5)
+        verify(ic, never()).setSelection(5, 5)
+        // 宿主按住 Shift 走到 1，报回来的就是反向选区：下一步不用再设。
+        ic.setSelection(6, 1)
+        cursor.observeSelection(ic, 6, 1)
+        clearInvocations(ic)
+        assertEquals(up, keyEvents { cursor.moveLine(ic, -1, selecting = true, multiLine = true) }[1])
+        verify(ic, never()).setSelection(any(), any())
     }
 
     @Test fun `line start after selecting leftwards keeps the original anchor`() {

@@ -109,6 +109,19 @@ class WholeSessionRereadTest {
         assertEquals(listOf(0 to 5 * s), wholeSessionChunks(5 * s, listOf(2 * s)))
     }
 
+    @Test fun `long speech without real pauses is cut at its longest short pause`() {
+        val s = 16000
+        val soft = listOf(5 * s to 900, 12 * s to 300, 20 * s to 640, 26 * s to 320, 33 * s to 400, 50 * s to 700)
+        // 8～28 s 里最长的是 20 s 处的 640 ms（5 s 处太早，不算）；下一块 28～48 s 里只有 33 s 处，再下一块 41～61 s 里是 50 s 处。
+        assertEquals(listOf(0 to 20 * s, 20 * s to 33 * s, 33 * s to 50 * s, 50 * s to 70 * s),
+            wholeSessionChunks(70 * s, emptyList(), softPauses = soft))
+        // 真停顿照旧优先。
+        assertEquals(listOf(0 to 25 * s, 25 * s to 50 * s, 50 * s to 70 * s), wholeSessionChunks(70 * s, listOf(25 * s), softPauses = soft))
+        // 一样长时取后面的；没有短停顿时硬切。
+        assertEquals(listOf(0 to 22 * s, 22 * s to 40 * s), wholeSessionChunks(40 * s, emptyList(), softPauses = listOf(10 * s to 300, 22 * s to 300)))
+        assertEquals(listOf(0 to 28 * s, 28 * s to 40 * s), wholeSessionChunks(40 * s, emptyList(), softPauses = listOf(3 * s to 900)))
+    }
+
     @Test fun `over budget keeps the text finalized at the pauses`() {
         val engine = object : Engine() {
             override fun refinePunctuated(samples: FloatArray): String {

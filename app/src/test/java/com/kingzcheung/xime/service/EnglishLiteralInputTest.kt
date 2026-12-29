@@ -271,4 +271,24 @@ class EnglishLiteralInputTest {
         assertEquals("kanak-k", editor.toString())
         assertEquals("kanak-k", state.pendingEnglishText)
     }
+
+    @Test fun autoCapEligibleModeCoversEnglishAsciiAndAlphabeticSchemesOnly() {
+        val cn = com.kingzcheung.xime.settings.InputProfiles.builtin("rime_ice")
+        val enDirect = com.kingzcheung.xime.settings.InputProfiles.builtin(com.kingzcheung.xime.settings.InputModes.ENGLISH)
+        val enWords = com.kingzcheung.xime.settings.InputProfiles.builtin(com.kingzcheung.xime.settings.InputModes.ENGLISH_WORDS)
+        val jp = com.kingzcheung.xime.settings.InputProfiles.builtin("japanese")
+        val ko = com.kingzcheung.xime.settings.InputProfiles.builtin("korean")
+        val fr = com.kingzcheung.xime.settings.InputProfiles.builtin("french")
+        val ru = com.kingzcheung.xime.settings.InputProfiles.builtin("russian")
+
+        assertFalse(autoCapEligibleMode(cn, asciiMode = false))
+        assertTrue(autoCapEligibleMode(cn, asciiMode = true))
+        assertTrue(autoCapEligibleMode(enDirect, asciiMode = false))
+        assertTrue(autoCapEligibleMode(enWords, asciiMode = false))
+        assertTrue(autoCapEligibleMode(enWords, asciiMode = true))
+        assertTrue(autoCapEligibleMode(fr, asciiMode = false))
+        assertTrue(autoCapEligibleMode(ru, asciiMode = false))
+        assertFalse(autoCapEligibleMode(jp, asciiMode = false))
+        assertFalse(autoCapEligibleMode(ko, asciiMode = false))
+    }
 }

@@ -33,7 +33,7 @@ internal class EditorInputPreparation(private val service: XimeInputMethodServic
                 ::isHandwritingSchema) { SchemaManager.isSchemaCompiled(service, it) }
             val policy = service.editorInputPolicy
             var target = policy.schemaOverride ?: LanguagePreferences.nativeSchema(stored, selectable, LanguagePreferences.enabled(service))
-            if (policy.directInput && isHandwritingSchema(target)) {
+            if ((policy.directInput || policy.trialTypesLetters) && isHandwritingSchema(target)) {
                 target = engine.getCurrentSchema().takeIf { it in available } ?: available.firstOrNull() ?: return@postRimeJob
             }
             var missingHandwriting = false
@@ -49,7 +49,12 @@ internal class EditorInputPreparation(private val service: XimeInputMethodServic
                 target = available.firstOrNull() ?: return@postRimeJob
             }
             val current = engine.getCurrentSchema()
-            val nativeTarget = if (handwriting) current else target
+            // 浮条下用实体键盘打字：他选的是九键、14 键这类合并键布局时，引擎直接用同方案的 26 键方案，
+            // 不先换回合并键再在第一个字母上换过来（他 12-17）。存的设置仍是 target。
+            val letterTarget = if (handwriting || policy.scoped || !service.hardwareLetterSchema.active()) null
+                else service.hardwareLetterSchema.letterSchemaFor(target, available)
+            val nativeTarget = letterTarget ?: if (handwriting) current else target
+            val shownTarget = letterTarget ?: target
             if (nativeTarget.isEmpty()) return@postRimeJob
             val checkedAt = android.os.SystemClock.uptimeMillis()
             service.schemaController.applyPageSizeSetting(nativeTarget)
@@ -60,6 +65,7 @@ internal class EditorInputPreparation(private val service: XimeInputMethodServic
                 FileLogger.w("InputLifecycle", "Editor preparation failed: schema unavailable")
                 return@postRimeJob
             }
+            service.hardwareLetterSchema.noteEditorPrepared(target, shownTarget)
             // 慢的时候（≥100 ms）记下每段多久，正式包也写：12-04 平板每换一次应用这里 150–340 ms，要知道花在哪。
             val doneAt = android.os.SystemClock.uptimeMillis()
             if (doneAt - startedAt >= 100) FileLogger.w("InputLifecycle", "editor preparation ms: schemas=${schemasAt - startedAt} " +
@@ -86,19 +92,23 @@ internal class EditorInputPreparation(private val service: XimeInputMethodServic
                     InputModes.languageOf(target, service.uiState.value.schemas))
                 // 字母排列（双拼、码表、英文的 QWJRTK、Colemak、自己排的布局）也换成这个方向记的那个（用户 11-20）。
                 if (!policy.scoped) com.kingzcheung.xime.settings.LetterLayouts.restoreForOrientation(service)
-                val refreshName = service.uiState.value.currentSchemaId != target || service.uiState.value.schemas.isEmpty() ||
+                val refreshName = service.uiState.value.currentSchemaId != shownTarget || service.uiState.value.schemas.isEmpty() ||
                     service.schemaNameStale
                 service.schemaNameStale = false
-                service.uiState.value = service.uiState.value.copy(currentSchemaId = target, isAsciiMode = ascii)
+                service.uiState.value = service.uiState.value.copy(currentSchemaId = shownTarget, isAsciiMode = ascii)
                 if (policy.scoped && !handwriting) {
                     service.keyboardViewModel.discardTemporaryHandwriting()
                     service.keyboardViewModel.switchMain(com.kingzcheung.xime.keyboard.MainType.FULL)
                 }
-                service.keyboardViewModel.applyPreparedEditorKeyboard(ascii, target, handwriting,
+                service.keyboardViewModel.applyPreparedEditorKeyboard(ascii, shownTarget, handwriting,
                     restarting && !policy.scoped, SettingsPreferences.isAutoNumberKeyboardEnabled(service).let { auto ->
-                        policy.field.wantsNumberPanel(auto) || numberEditor && auto })
+                        policy.field.wantsNumberPanel(auto) || numberEditor && auto },
+                    // 「记住上次停在的数字/符号页」：准备完复位键盘时回到这个应用上次停的那页（输入框要数字键盘时照输入框）。
+                    remembered = service.rememberedKeyboardPage())
                 service.keyboardViewModel.synchronizeInputSession(service.uiState.value.inputSessionId,
-                    service.uiState.value.t9ResetSignal, ascii, target)
+                    service.uiState.value.t9ResetSignal, ascii, shownTarget)
+                // 同一个框收起再弹出、收着时宿主重开了这个框：上面复位了键盘，收起时停的页和大写锁定再放回来（KeepStateOnHide）。
+                service.restoreKeptKeyboardAfterPreparation()
                 policy.completePreparation(ascii, target)
                 if (refreshName) service.sessionController.updateSchemaName()
                 else service.sessionController.refreshSchemaSwitches()

@@ -67,8 +67,7 @@ private fun updateSubtitle(state: AppUpdateState): String {
         }
         is AppUpdateState.Available -> state.release.asset?.let { asset ->
             "${state.release.version} ${editionName(asset)} ${formatModelMegabytes(asset.sizeBytes)}，点击查看更新内容"
-        } ?: if (AppUpdater.privateBuild) "${state.release.version} 已发布，点击查看发布页"
-        else "${state.release.version} 暂无适用于此设备的安装包，点击查看发布页"
+        } ?: "${state.release.version} 暂无适用于此设备的安装包，点击查看发布页"
         is AppUpdateState.Downloading -> {
             val total = if (state.total > 0) " / ${formatModelMegabytes(state.total)}" else ""
             "正在下载 ${state.release.version}${state.release.asset?.let { " " + editionName(it) }.orEmpty()}：${formatModelMegabytes(state.downloaded)}$total，点击暂停"
@@ -97,7 +96,6 @@ internal fun AppUpdateSection() {
     val uriHandler = LocalUriHandler.current
     val state by AppUpdater.state.collectAsState()
     var autoCheck by remember { mutableStateOf(AppUpdater.isAutoCheckEnabled(context)) }
-    var notesPrompt by remember { mutableStateOf(ReleaseNotes.isPromptEnabled(context)) }
     val prompt = rememberAppUpdatePrompt()
     // 点「检查更新」查到新版本时直接弹出更新内容；自动检查查到的不弹，只在首页和这一行提示。
     var checkingByHand by remember { mutableStateOf(false) }
@@ -163,21 +161,6 @@ internal fun AppUpdateSection() {
             onCheckedChange = { enabled ->
                 autoCheck = enabled
                 AppUpdater.setAutoCheckEnabled(context, enabled)
-            },
-        )
-        HorizontalDivider(
-            modifier = Modifier.padding(start = 56.dp),
-            thickness = 0.5.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-        )
-        SettingsToggleItem(
-            icon = Icons.TwoTone.NewReleases,
-            title = "更新后提示更新内容",
-            subtitle = "更新后在设置首页提示一次",
-            checked = notesPrompt,
-            onCheckedChange = { enabled ->
-                notesPrompt = enabled
-                ReleaseNotes.setPromptEnabled(context, enabled)
             },
         )
     }

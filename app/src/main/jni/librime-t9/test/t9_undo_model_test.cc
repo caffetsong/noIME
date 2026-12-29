@@ -1772,3 +1772,22 @@ TEST(T9UndoModelTest, Scenario34_8268426_TiaoTi_UndoRC_ReleaseLost_GoesUnassigne
     // 撤销"提"+"洮"两个 commit
     EXPECT_EQ(2, m.ConsumeUndoneCommitCount());
 }
+
+// learned_context.h on nine keys: a capture keeps the words of the candidate and whether it was picked by hand until
+// the whole commit is learned; the old three-argument push is one word taken as offered.
+TEST(T9UndoModelTest, CommitCaptureKeepsWordsAndByHand) {
+    T9UndoModel model;
+    rime::T9CommitCapture sentence{"大概一个", {1, 2, 3, 4}, ""};
+    sentence.words = {"大概", "一个"};
+    sentence.by_hand = true;
+    model.PushCommitCapture(sentence);
+    model.PushCommitCapture("吧", {5});
+    ASSERT_EQ(model.commit_captures().size(), 2u);
+    EXPECT_EQ(model.commit_captures()[0].words, (std::vector<std::string>{"大概", "一个"}));
+    EXPECT_TRUE(model.commit_captures()[0].by_hand);
+    EXPECT_TRUE(model.commit_captures()[1].words.empty());
+    EXPECT_FALSE(model.commit_captures()[1].by_hand);
+    const auto last = model.PopLastCommitCapture();
+    ASSERT_TRUE(last.has_value());
+    EXPECT_EQ(last->text, "吧");
+}

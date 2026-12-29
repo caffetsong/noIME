@@ -208,8 +208,9 @@ class LiteralInputModesImeTest {
         // 英文（ASCII）模式标点固定半角：菜单里不出现全角／半角入口，
         // 因此也不会出现"点了看不到状态变化、实际却已经改了状态"的情况。
         rule.onNodeWithTag("toolbar-leading").performClick()
-        rule.waitUntil(5000) { rule.onAllNodesWithTag("menu-item:键盘调节").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithTag("menu-item:全角／半角").assertDoesNotExist()
+        rule.waitUntil(5000) { rule.onAllNodesWithTag("menu-item:${com.kingzcheung.xime.keyboard.ToolbarButton.FLOAT.id}").fetchSemanticsNodes().isNotEmpty() }
+        // 菜单格子按入口 id 标记（MenuBar `menu-item:${item.id}`）；按显示的字找，「不存在」永远成立，等于没测。
+        rule.onNodeWithTag("menu-item:${com.kingzcheung.xime.keyboard.ToolbarButton.FULL_SHAPE.id}").assertDoesNotExist()
         rule.onNodeWithTag("toolbar-leading").performClick()
         rule.waitForIdle()
         rule.onAllNodesWithText(",").onLast().performTouchInput { click() }
@@ -242,7 +243,7 @@ class LiteralInputModesImeTest {
 
     private fun setWidthFromMenu(full: Boolean) {
         rule.onNodeWithTag("toolbar-leading").performClick()
-        val tag = "menu-item:全角／半角"
+        val tag = "menu-item:${com.kingzcheung.xime.keyboard.ToolbarButton.FULL_SHAPE.id}"
         rule.waitUntil(5000) { rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
         val desired = if (full) "全角" else "半角"
         fun shown() = rule.onNodeWithTag(tag).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.StateDescription]

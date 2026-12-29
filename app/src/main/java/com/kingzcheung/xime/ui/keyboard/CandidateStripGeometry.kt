@@ -83,9 +83,31 @@ internal inline fun candidateTailPadding(total: Int, available: Int, spacing: In
     return available - used
 }
 
-/** Remove the rendered prefix only; global engine indices survive filtering/reflow unchanged. */
-internal fun remainingCandidates(entries: List<CandidateEntry>, visible: List<String>): List<CandidateEntry> =
-    if (entries.take(visible.size).map { it.text } == visible) entries.drop(visible.size) else entries
+/** Remove the rendered bar prefix while preserving any expanded-only entries the bar skipped;
+ *  global engine indices survive filtering/reflow unchanged. */
+internal fun remainingCandidates(
+    entries: List<CandidateEntry>,
+    visible: List<String>,
+    expandedOnlyIndices: Set<Int> = emptySet(),
+): List<CandidateEntry> {
+    if (visible.isEmpty()) return entries
+    if (expandedOnlyIndices.isEmpty()) {
+        return if (entries.take(visible.size).map { it.text } == visible) entries.drop(visible.size) else entries
+    }
+    val kept = ArrayList<CandidateEntry>(entries.size)
+    var v = 0
+    for (entry in entries) {
+        if (entry.globalIndex in expandedOnlyIndices) {
+            kept.add(entry)
+        } else if (v < visible.size) {
+            if (entry.text != visible[v]) return entries
+            v++
+        } else {
+            kept.add(entry)
+        }
+    }
+    return if (v == visible.size) kept else entries
+}
 
 /** 分体候选窗口：[range] 为显示的候选，前 [leftCount] 个排在中缝左边。 */
 internal data class CandidateWindowSplit(val range: IntRange, val leftCount: Int)

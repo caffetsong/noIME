@@ -30,6 +30,10 @@ switches:
   - name: full_shape
     states: [ 半角記号, 全角記号 ]
     reset: 0  # デフォルトで半角記号モード
+  # CyIME: 候選の絵文字（「候选里显示表情」と同じスイッチ、入力法が emoji オプションを書く）。
+  - name: emoji
+    reset: 0
+    states: [ 絵文字なし, 絵文字 ]
 
 # # # # # # # # # # # # # # # # # # # #
 # 読み込むエンジンの設定
@@ -56,6 +60,8 @@ engine:
     - punct_translator
     - cyime_azookey_translator
   filters:
+    # CyIME 12-14: ラーメン → 🍜（Unicode CLDR の絵文字名と同じ候補だけ）。位置と数はエンジンの emoji_limit（最多一个、最早第三）。
+    - simplifier@cyime_emoji_ja
     - uniquifier
 
 # # # # # # # # # # # # # # # # # # # #
@@ -130,3 +136,9 @@ recognizer:
   patterns:
     # Uppercase romaji requests katakana; it must not become an ASCII token.
     uppercase: "(?!)"
+
+# CyIME 12-14: 候補の絵文字。表は tools/emoji/build_emoji_candidates.py が Unicode CLDR 日本語の絵文字名から作る。
+cyime_emoji_ja:
+  option_name: emoji
+  opencc_config: cyime_emoji_ja.json
+  inherit_comment: false

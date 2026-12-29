@@ -78,6 +78,9 @@ public:
     // 对应 Kotlin LETTER_TO_DIGIT 查表
     static char LetterToDigit(char c);
 
+    // 有效拼音集合
+    static const std::vector<std::string>& PinyinList();
+
 private:
     T9PinyinMap();
 
@@ -95,9 +98,6 @@ private:
 
     // pinyinToDigitCode 结果缓存（惰性填充，有效拼音结果才缓存）
     mutable std::unordered_map<std::string, std::string> pinyin_code_cache_;
-
-    // 有效拼音集合
-    static const std::vector<std::string>& PinyinList();
 
     // 最大拼音长度
     static constexpr int kMaxPinyinLen = 6;

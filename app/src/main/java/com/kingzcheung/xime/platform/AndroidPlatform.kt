@@ -29,6 +29,10 @@ enum class PlatformFeature(val minSdk: Int, val label: String) {
     SURROUNDING_TEXT(Build.VERSION_CODES.S, "一次读光标前后文字和选区"),
     CURSOR_ANCHOR_FILTER(Build.VERSION_CODES.TIRAMISU, "按需订阅光标信息，读编辑框边界"),
     CURSOR_ANCHOR_LINES(Build.VERSION_CODES.UPSIDE_DOWN_CAKE, "读可见行边界和文字字号"),
+    STYLUS_HANDWRITING(Build.VERSION_CODES.TIRAMISU, "输入框上直接用笔写（系统手写接口；系统默认开是 Android 14 起）"),
+    EDITOR_TOOL_TYPE(Build.VERSION_CODES.UPSIDE_DOWN_CAKE, "知道输入框是用笔还是手指点开的（用笔点自动进手写）"),
+    HANDWRITING_GESTURES(Build.VERSION_CODES.UPSIDE_DOWN_CAKE, "输入框直写编辑手势（划掉删除、竖线分合、插入符插字、弧线合词、圈选）"),
+    CONNECTIONLESS_STYLUS_HANDWRITING(Build.VERSION_CODES.VANILLA_ICE_CREAM, "未聚焦输入框直接用笔写字"),
 
     // —— 外观 ——
     WINDOW_BLUR(Build.VERSION_CODES.S, "跨窗口模糊（玻璃背景）"),
@@ -54,6 +58,7 @@ enum class PlatformFeature(val minSdk: Int, val label: String) {
     // —— 系统 ——
     THERMAL_STATUS(Build.VERSION_CODES.Q, "读发热等级"),
     AUDIO_RECORDING_CALLBACK(Build.VERSION_CODES.Q, "麦克风被别的应用占用时有回调"),
+    EXCLUSIVE_RECORDING(Build.VERSION_CODES.R, "说明这段录音不能分给别的应用（麦克风被占时拿回来）"),
     CALL_AUDIO_ROUTE(Build.VERSION_CODES.S, "通话模式回调、通话音频设备"),
     SOC_INFO(Build.VERSION_CODES.S, "读芯片厂商和型号"),
     PER_APP_LANGUAGE(Build.VERSION_CODES.TIRAMISU, "应用内单独选界面语言"),
@@ -64,6 +69,7 @@ enum class PlatformFeature(val minSdk: Int, val label: String) {
     INSTALL_SOURCE(Build.VERSION_CODES.R, "读安装来源（F-Droid 装的不在应用里更新）"),
     CURRENT_INPUT_METHOD(Build.VERSION_CODES.UPSIDE_DOWN_CAKE, "默认输入法设置读不到时问系统当前输入法"),
     FOREGROUND_SERVICE_TYPE(Build.VERSION_CODES.Q, "前台服务声明类型（首次准备词库的 dataSync 服务）"),
+    FOREGROUND_SERVICE_MICROPHONE(Build.VERSION_CODES.R, "前台服务声明麦克风类型（录音转文字锁屏继续录音）"),
     PROCESS_EXIT_REASONS(Build.VERSION_CODES.R, "读上次进程为什么结束（被划掉、被清理、崩溃），写进日志"),
 
     // —— 调试测量（只在调试工具里用） ——
@@ -159,6 +165,14 @@ object AndroidPlatform {
     val cursorAnchorFilter: Boolean = has(PlatformFeature.CURSOR_ANCHOR_FILTER)
     @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     val cursorAnchorLines: Boolean = has(PlatformFeature.CURSOR_ANCHOR_LINES)
+    @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.TIRAMISU)
+    val stylusHandwriting: Boolean = has(PlatformFeature.STYLUS_HANDWRITING)
+    @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    val editorToolType: Boolean = has(PlatformFeature.EDITOR_TOOL_TYPE)
+    @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    val handwritingGestures: Boolean = has(PlatformFeature.HANDWRITING_GESTURES)
+    @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.VANILLA_ICE_CREAM)
+    val connectionlessStylusHandwriting: Boolean = has(PlatformFeature.CONNECTIONLESS_STYLUS_HANDWRITING)
 
     // —— 外观 ——
     @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)
@@ -197,6 +211,8 @@ object AndroidPlatform {
     val thermalStatus: Boolean = has(PlatformFeature.THERMAL_STATUS)
     @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.Q)
     val audioRecordingCallback: Boolean = has(PlatformFeature.AUDIO_RECORDING_CALLBACK)
+    @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.R)
+    val exclusiveRecording: Boolean = has(PlatformFeature.EXCLUSIVE_RECORDING)
     @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)
     val callAudioRoute: Boolean = has(PlatformFeature.CALL_AUDIO_ROUTE)
     @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)
@@ -217,6 +233,8 @@ object AndroidPlatform {
     val currentInputMethod: Boolean = has(PlatformFeature.CURRENT_INPUT_METHOD)
     @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.Q)
     val foregroundServiceType: Boolean = has(PlatformFeature.FOREGROUND_SERVICE_TYPE)
+    @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.R)
+    val foregroundServiceMicrophone: Boolean = has(PlatformFeature.FOREGROUND_SERVICE_MICROPHONE)
     @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.R)
     val processExitReasons: Boolean = has(PlatformFeature.PROCESS_EXIT_REASONS)
 

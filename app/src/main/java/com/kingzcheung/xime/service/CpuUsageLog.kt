@@ -17,6 +17,10 @@ import java.util.concurrent.Executors
  *
  * 只在收起/弹出这两个时刻读一次 /proc（几毫秒，单独线程），不开定时器、不唤醒手机、不改任何设置。
  * 同一应用的其他进程（:asr、:inference 等）也一起算。正式包和个人包都写（警告级）。
+ *
+ * 设置页、拍照识字这些自家页面和键盘是同一个进程：键盘收着、人在设置页里点来点去时 CPU 也照算。12-07 群友日志里
+ * 十几秒「hidden … 25000 ms/min」全是这种（同一份日志里真放着的几小时每分钟 0–16 ms），被当成了收起后偷跑。
+ * 所以自家页面开着的那几段单独记成「app-ui」，「收起后忙」只看扣掉它们以后剩下的部分。
  */
 internal object CpuUsageLog {
     private const val TAG = "CpuUsage"
@@ -42,6 +46,51 @@ internal object CpuUsageLog {
     @Volatile private var hiddenSince: Snapshot? = null
     @Volatile private var shownSince: Snapshot? = null
 
+    /** 收起期间自家页面（设置页等）开着的那几段：时长、CPU、页面名。只在 [executor] 上读写。 */
+    data class AppUi(val ms: Long = 0, val cpuMs: Long = 0, val names: Set<String> = emptySet()) {
+        /** 加上一段 [start]..[end]（只用时刻和进程 CPU），页面名只留类名。 */
+        fun add(start: Snapshot, end: Snapshot, pages: List<String>) = AppUi(
+            ms + (end.at - start.at).coerceAtLeast(0),
+            cpuMs + (end.processCpuMs - start.processCpuMs).coerceAtLeast(0),
+            names + pages.map { it.substringAfterLast('.') },
+        )
+    }
+    private var startedActivities = 0
+    private var startedNames = emptyList<String>()
+    private var appUiSince: Snapshot? = null
+    private var appUi = AppUi()
+
+    /** 自家任何一个页面到前台（[android.app.Application.ActivityLifecycleCallbacks.onActivityStarted]）。 */
+    fun onActivityStarted(name: String) {
+        executor.execute {
+            runCatching {
+                startedActivities++
+                startedNames = startedNames + name
+                if (startedActivities == 1 && hiddenSince != null) appUiSince = processOnly()
+            }
+        }
+    }
+
+    fun onActivityStopped(name: String) {
+        executor.execute {
+            runCatching {
+                startedActivities = (startedActivities - 1).coerceAtLeast(0)
+                val names = startedNames
+                startedNames = startedNames - name
+                if (startedActivities == 0) closeAppUi(names)
+            }
+        }
+    }
+
+    /** 自家页面这一段结束（页面都关了，或键盘弹出）：累加进 [appUi]。 */
+    private fun closeAppUi(names: List<String>, now: Snapshot = processOnly()) {
+        val start = appUiSince ?: return
+        appUiSince = null
+        appUi = appUi.add(start, now, names)
+    }
+
+    private fun processOnly() = Snapshot(SystemClock.elapsedRealtime(), Process.getElapsedCpuTime(), emptyMap(), emptyMap())
+
     fun onKeyboardHidden(context: Context) {
         val app = context.applicationContext
         executor.execute {
@@ -50,6 +99,9 @@ internal object CpuUsageLog {
                 shownSince?.let { start -> report("shown", start, now) }
                 shownSince = null
                 hiddenSince = now
+                appUi = AppUi()
+                // 收起时已经在自家页面里（从键盘点进设置）：这一段从现在算。
+                appUiSince = if (startedActivities > 0) now else null
             }
         }
     }
@@ -59,29 +111,45 @@ internal object CpuUsageLog {
         executor.execute {
             runCatching {
                 val now = snapshot(app)
-                hiddenSince?.let { start -> report("hidden", start, now) }
+                closeAppUi(startedNames, now)
+                hiddenSince?.let { start -> report("hidden", start, now, appUi) }
                 hiddenSince = null
+                appUi = AppUi()
                 shownSince = now
             }
         }
     }
 
-    private fun report(phase: String, start: Snapshot, end: Snapshot) {
-        val line = describe(phase, start, end, ticksToMs = 1000.0 / clockTicksPerSecond) ?: return
+    private fun report(phase: String, start: Snapshot, end: Snapshot, ui: AppUi = AppUi()) {
+        val line = describe(phase, start, end, ticksToMs = 1000.0 / clockTicksPerSecond, ui = ui) ?: return
         FileLogger.w(TAG, line)
     }
 
-    /** 一段时间的结论；太短（[MIN_INTERVAL_LOG_MS] 内）且不忙时返回 null，不写日志。 */
-    internal fun describe(phase: String, start: Snapshot, end: Snapshot, ticksToMs: Double): String? {
+    /**
+     * 一段时间的结论；太短（[MIN_INTERVAL_LOG_MS] 内）且不忙时返回 null，不写日志。
+     * [ui]：收起期间自家页面开着的那几段。「收起后忙」只按扣掉它们剩下的时长和 CPU 算；
+     * 有这几段时另写「app-ui」和「away」两段，一眼分得清是在用设置页还是真在后台。
+     */
+    internal fun describe(phase: String, start: Snapshot, end: Snapshot, ticksToMs: Double, ui: AppUi = AppUi()): String? {
         val spanMs = end.at - start.at
         if (spanMs <= 0) return null
         val cpuMs = (end.processCpuMs - start.processCpuMs).coerceAtLeast(0)
         val perMin = cpuMs * 60_000 / spanMs
-        val busyHidden = phase == "hidden" && perMin >= HIDDEN_BUSY_MS_PER_MIN && cpuMs >= 500
-        if (spanMs < MIN_INTERVAL_LOG_MS && !busyHidden) return null
+        val uiMs = ui.ms.coerceIn(0, spanMs)
+        val awayMs = spanMs - uiMs
+        val awayCpu = (cpuMs - ui.cpuMs).coerceAtLeast(0)
+        val awayPerMin = if (awayMs > 0) awayCpu * 60_000 / awayMs else 0
+        val busyHidden = phase == "hidden" && awayPerMin >= HIDDEN_BUSY_MS_PER_MIN && awayCpu >= 500
+        if (spanMs < MIN_INTERVAL_LOG_MS && !busyHidden && !(phase == "hidden" && uiMs > 0 && cpuMs >= 500)) return null
         val sb = StringBuilder()
         sb.append(phase).append(' ').append(spanMs / 1000).append(" s: cpu ").append(cpuMs)
             .append(" ms (").append(perMin).append(" ms/min)")
+        if (phase == "hidden" && uiMs > 0) {
+            sb.append("; app-ui ").append(uiMs / 1000).append(" s cpu ").append(ui.cpuMs.coerceAtMost(cpuMs)).append(" ms")
+            if (ui.names.isNotEmpty()) sb.append(" [").append(ui.names.sorted().joinToString(",")).append(']')
+            sb.append("; away ").append(awayMs / 1000).append(" s cpu ").append(awayCpu)
+                .append(" ms (").append(awayPerMin).append(" ms/min)")
+        }
         val others = otherProcessDeltas(start, end, ticksToMs)
         if (others.isNotEmpty()) sb.append("; other ").append(others.joinToString(", ") { "${it.first} ${it.second} ms" })
         if (phase == "shown" || busyHidden) {

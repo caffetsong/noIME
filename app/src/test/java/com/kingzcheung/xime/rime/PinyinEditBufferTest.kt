@@ -241,4 +241,132 @@ class PinyinEditBufferTest {
         fun k14(a: Char, b: Char) = groupRepresentative(a, merged14Groups) == groupRepresentative(b, merged14Groups)
         assertEquals("zhe'dui ma", markPreeditSeparators("zhe'dui'ma", "ZHE'DUIMA".lowercase(), ::k14))
     }
+
+    /** 14 键与九键在改字后读音字母变化、或宿主带不间断空格时，输入框内光标映射仍与编辑缓冲逐位对齐。 */
+    @Test fun merged14AndT9InlineCaretMapsAcrossMergedLetterChangesAndNbsp() {
+        val k14Session = PinyinEditSession(
+            inputSessionId = 1L,
+            schemaId = "pinyin_14jian",
+            expectedInput = "zhe",
+            protectedInput = "",
+            protectedText = "",
+            text = "xgr",
+            caret = 2,
+            isT9 = false,
+        )
+        assertEquals(2, k14Session.inlineOffset("zhe"))
+        assertEquals(2, k14Session.editOffset("zhe", 2))
+
+        val nbspSession = PinyinEditSession(
+            inputSessionId = 1L,
+            schemaId = "rime_ice",
+            expectedInput = "nihaoshijian",
+            protectedInput = "nihao",
+            protectedText = "你好",
+            text = "shijian",
+            caret = 3,
+            isT9 = false,
+        )
+        assertEquals(5, nbspSession.inlineOffset("你好shi\u00A0jian"))
+        assertEquals(3, nbspSession.editOffset("你好shi\u00A0jian", 5))
+    }
+
+    /** 合并键局部改词确认态 C++ 返回纯拼音时，不再把已确认汉字重复拼到前面。 */
+    @Test fun resolveMergedPreeditPrefixDropsStaleHanziWhenPreeditIsPurePinyin() {
+        assertEquals(2 to "明天", resolveMergedPreeditPrefix("明天qu", 2, "明天"))
+        assertEquals(0 to "", resolveMergedPreeditPrefix("ming tian qu", 4, "明天去"))
+        assertEquals(0 to "", resolveMergedPreeditPrefix("ming tian", 0, ""))
+    }
+
+    /** 「拼音用分词号分隔」（12-18）：默认关保留自动空格；打开后全拼/双拼/14 键/九键用 ' 分隔，英文/西文/非拼音不变。 */
+    @Test fun apostropheSeparatorOptionAppliesToPinyinLayoutsAndSkipsNonPinyin() {
+        assertEquals("zhe'dui'ma", editablePreeditText("zhe dui ma", "rime_ice", false, "zheduima", apostropheSeparator = true))
+        assertEquals("zhe'dui'ma", editablePreeditText("zhe'dui ma", "rime_ice", false, "zhe'duima", apostropheSeparator = true))
+        assertEquals("zhe'dui'ma", editablePreeditText("zhe dui ma", "pinyin_14jian", false, "zheduima", apostropheSeparator = true))
+        assertEquals("p;'vg", editablePreeditText("p; vg", "double_pinyin_mspy", false, "p;vg", apostropheSeparator = true))
+        assertEquals("ni|'hao", editablePreeditText("ni| hao", "rime_ice", false, "nihao", apostropheSeparator = true))
+        assertEquals("ni'hao'6", editablePreeditText("ni hao 6", "t9_pinyin", false, "644266", apostropheSeparator = true))
+        assertEquals("ni'gan'ma", editablePreeditText("ni gan'ma", "t9_pinyin", false, "64426'62", apostropheSeparator = true))
+        assertEquals("你好 shi'jie", editablePreeditText("你好 shi jie", "rime_ice", false, "shijie", apostropheSeparator = true))
+        // 反例：英文、英文单词、西文模式、笔画与辅助码后缀都不改。
+        assertEquals("hello world", editablePreeditText("hello world", "english", false, "hello world", apostropheSeparator = true))
+        assertEquals("hello world", editablePreeditText("hello world", "english_words", false, "hello world", apostropheSeparator = true))
+        assertEquals("ni hao", editablePreeditText("ni hao", "rime_ice", true, "nihao", apostropheSeparator = true))
+        assertEquals("ni'hao 辅 ky", pinyinPreviewText("ni hao 辅 ky"))
+        // 编辑条开分词号：自动分割画成 ' 但仍不在缓冲里，光标与点按偏移照旧不占删除。
+        val shown = PreeditEditorText("zheduima", listOf(3, 6), separator = '\'')
+        assertEquals("zhe'dui'ma", shown.text)
+        assertEquals(7, shown.displayOffset(6))
+        assertEquals(6, shown.rawOffset(7))
+        assertEquals(6, shown.rawOffset(8))
+        assertEquals("zhe'dui'ma", PreeditEditorText("zhe'duima", listOf(6), separator = '\'').text)
+    }
+
+    /**
+     * 12-25 反馈：输入 hobgmeng 移光标删 b 改 n 为 hongmeng 后，不能保留旧的 hon g 分割。
+     * 改码后用引擎整串读音重算自动分割，且光标移回末尾（未改字）也按整串读音刷新，仅在中间挪光标时保留旧分界。
+     */
+    @Test fun fixingMidWordTypoRecomputesFullAutomaticBreaksWithoutStaleSpace() {
+        fun same(a: Char, b: Char) = a.lowercaseChar() == b.lowercaseChar()
+        // 1. 初始输入 hobgmeng（例如切成 ho b g meng -> [2, 3, 4]）
+        val initialBreaks = automaticEditBreaks("hobgmeng", "ho b g meng", ::same)
+        assertEquals(listOf(2, 3, 4), initialBreaks)
+        // 2. 光标移到 b 后（3）：未改码且不在末尾，fullBreaks 为 null，保留旧分界
+        val movedToB = resolveLetterEditBreaks(
+            changed = false, fullBreaks = null, oldBreaks = initialBreaks,
+            oldText = "hobgmeng", oldCaret = 8, text = "hobgmeng", caret = 3,
+        ) { error("caret move inside code should not query fallback") }
+        assertEquals(listOf(2, 3, 4), movedToB)
+        // 3. 删 b -> hogmeng（光标 2），引擎整串读音 ho g meng -> [2, 3]
+        val afterDeleteB = resolveLetterEditBreaks(
+            changed = true,
+            fullBreaks = automaticEditBreaks("hogmeng", "ho g meng", ::same),
+            oldBreaks = movedToB, oldText = "hobgmeng", oldCaret = 3, text = "hogmeng", caret = 2,
+        ) { emptyList() }
+        assertEquals(listOf(2, 3), afterDeleteB)
+        assertEquals("ho g meng", PreeditEditorText("hogmeng", afterDeleteB).text)
+        // 4. 补 n -> hongmeng（光标仍在 3），引擎整串读音 hong meng -> [4]，hong 合并为一音节，中间无空格
+        val afterInsertN = resolveLetterEditBreaks(
+            changed = true,
+            fullBreaks = automaticEditBreaks("hongmeng", "hong meng", ::same),
+            oldBreaks = afterDeleteB, oldText = "hogmeng", oldCaret = 2, text = "hongmeng", caret = 3,
+        ) { emptyList() }
+        assertEquals(listOf(4), afterInsertN)
+        val shownMid = PreeditEditorText("hongmeng", afterInsertN)
+        assertEquals("hong meng", shownMid.text)
+        assertEquals(3, shownMid.displayOffset(3))
+        // 5. 光标移回末尾（changed = false，引擎已回到末尾给出整串读音 hong meng）：即使曾残留 [3, 4] 也会立即刷新为 [4]
+        val recoveredAtEnd = resolveLetterEditBreaks(
+            changed = false,
+            fullBreaks = automaticEditBreaks("hongmeng", "hong meng", ::same),
+            oldBreaks = listOf(3, 4), oldText = "hongmeng", oldCaret = 3, text = "hongmeng", caret = 8,
+        ) { emptyList() }
+        assertEquals(listOf(4), recoveredAtEnd)
+        assertEquals("hong meng", PreeditEditorText("hongmeng", recoveredAtEnd).text)
+        // 6. 反例：手动分词号保留，不额外插自动空格；单音节 hong 整串无分界 -> 空列表
+        assertEquals(
+            emptyList<Int>(),
+            resolveLetterEditBreaks(
+                changed = true,
+                fullBreaks = automaticEditBreaks("hong'meng", "hong meng", ::same),
+                oldBreaks = listOf(3, 4), oldText = "hongmeng", oldCaret = 4, text = "hong'meng", caret = 5,
+            ) { emptyList() },
+        )
+        assertEquals(
+            emptyList<Int>(),
+            resolveLetterEditBreaks(
+                changed = true,
+                fullBreaks = automaticEditBreaks("hong", "hong", ::same),
+                oldBreaks = listOf(3), oldText = "hobg", oldCaret = 2, text = "hong", caret = 3,
+            ) { emptyList() },
+        )
+        // 7. 兜底：若改码未拿到整串读音（fullBreaks == null），仍回退 mergeEditBreaks 保留光标后分界
+        assertEquals(
+            listOf(3, 5),
+            resolveLetterEditBreaks(
+                changed = true, fullBreaks = null, oldBreaks = listOf(3, 6),
+                oldText = "zheduima", oldCaret = 6, text = "zheduma", caret = 5,
+            ) { listOf(3) },
+        )
+    }
 }

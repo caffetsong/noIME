@@ -11,11 +11,16 @@ import kotlinx.coroutines.withContext
 internal class ExpandedCandidateLoader(
     private val scope: CoroutineScope,
     private val worker: CoroutineDispatcher,
+    /** 开始读之前叫一声：正在整理的放宽那遍不走按键队列看不见有人在等，见 RimeEngine.noteListWaiting。 */
+    private val onWaiting: () -> Unit = {},
     private val readBatch: (revision: Long, offset: Int, count: Int) -> List<RimeCandidate>?,
 ) {
     private var request = 0L
-    private var job: Job? = null
+    @Volatile private var job: Job? = null
     private var exhausted = false
+
+    /** 正在读（或排着等按键线程）。停顿整理看它判断有没有人在等，见 [OmissionPause.onRefined]；任何线程可读。 */
+    val busy: Boolean get() = job?.isActive == true
 
     fun cancel() { request++; job?.cancel(); job = null; exhausted = false }
 
@@ -38,6 +43,7 @@ internal class ExpandedCandidateLoader(
         cancel()
         if (revision == 0L) return
         val id = request
+        onWaiting()
         job = scope.launch {
             val candidates = ArrayList(initial)
             var published = candidates.size

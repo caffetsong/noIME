@@ -155,4 +155,22 @@ class ExpandedCandidateLoaderTest {
         assertEquals(listOf(2L), revisions)
         assertEquals(listOf(emptyList<RimeCandidate>()), publications)
     }
+
+    // 12-25：读候选排在整理后面、不走按键队列；放宽再拼的那一遍靠这一声知道有人在等。
+    @Test fun saysThatItWaitsBeforeTheWorkerIsFree() = runTest {
+        var waiting = 0
+        var read = 0
+        val loader = ExpandedCandidateLoader(this, StandardTestDispatcher(testScheduler), { waiting++ }) { _, _, _ ->
+            read++
+            emptyList()
+        }
+        loader.load(0, { true }) { }
+        assertEquals(0, waiting)
+        loader.load(7, { true }) { }
+        assertEquals(1, waiting)
+        assertEquals(0, read)
+        advanceUntilIdle()
+        assertEquals(1, waiting)
+        assertEquals(1, read)
+    }
 }

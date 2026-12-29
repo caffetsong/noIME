@@ -45,21 +45,20 @@ private val NUMBER_SHIFT_SYMBOLS = "1234567890".zip("!@#$%^&*()").associate { (d
 internal fun numberRowShiftSymbol(key: String): String? = NUMBER_SHIFT_SYMBOLS[key]
 
 /**
- * 数字键长按出的分数：每个键出自己的「几分之一」，2 → ½，3 → ⅓，……，8 → ⅛（用户 11-15「长按直接弹出菜单 1/2 1/3 1/4 …… 1/8」）；
- * 9、0 照同一条规则出 ⅑、⅒，1 没有一分之一，不弹。
- * 11-16 起曾把 ½…⅛ 整串挂在每个数字键上，长按 7 默认出 ½（用户 12-01「为什么长按 7 能出来 2 分之 1、3 分之 1」）。
+ * 数字键长按菜单（与 `123` 数字键盘、`!@#` 常用符号页首排共用 [KeyLongPressCatalog.digitMenu]）：
+ * 原地松手输出上标（`¹`～`⁹`、`⁰`），左右横滑选同分子预组分数；自己加进数字行的符号或短语返回 null。
  */
-internal val NUMBER_ROW_FRACTIONS = mapOf(
-    "2" to "½", "3" to "⅓", "4" to "¼", "5" to "⅕", "6" to "⅙", "7" to "⅐", "8" to "⅛", "9" to "⅑", "0" to "⅒",
-)
-
-/** 数字行这个键长按弹出的菜单：只有这个数字自己的分数（[NUMBER_ROW_FRACTIONS]）；1、自己加的符号、短语没有。 */
-internal fun numberRowLongPressItems(key: String): List<String>? = NUMBER_ROW_FRACTIONS[key]?.let { listOf(it) }
+internal fun numberRowLongPressItems(
+    key: String,
+    colIndex: Int = key.toIntOrNull()?.let { if (it == 0) 9 else it - 1 } ?: 0,
+    colCount: Int = 10,
+): List<String>? = KeyLongPressCatalog.digitMenu(key, colIndex, colCount)?.items
 
 /**
- * 数字行的一排键：点按把键上写的原样上屏（[onInput]，和字母键上角标的数字同一条路，不按序号选候选）；
- * 打着中文时先上屏高亮的候选再接数字（11-21，见 ImeTextCommit.literalSubmission）。
- * 键上不画角标（用户 11-15）；数字键长按弹出 [numberRowLongPressItems]，挪到哪格松手输入哪格，
+ * 数字行的一排键：点按把键上写的原样上屏（[onInput]，不按序号选候选）；
+ * 打着中文时先上屏高亮的候选再接数字（11-21，见 ImeTextCommit.literalSubmission）。字母键角标的数字不一样，
+ * 接在打的字母后面（12-19），所以 [onInput] 单走 KeyboardCallbacks.onNumberRowText。
+ * 键上不画角标（用户 11-15）；数字键长按弹出 [KeyLongPressCatalog.digitMenu]，默认居中选中上标，挪到哪格松手输入哪格，
  * 按多久和「长按输入」设的一样。上滑、下滑照旧输入 [numberRowShiftSymbol]，只是不画出来。
  */
 @Composable
@@ -86,13 +85,19 @@ internal fun NumberKeyRow(
             if (index == splitAt) SplitGapSpacer(NUMBER_ROW_SPLIT_ROW, splitGap)
             val shift = numberRowShiftSymbol(key)
             val commitShift: ((String) -> Unit)? = shift?.let { symbol -> { _: String -> onInput(symbol) } }
+            val menu = KeyLongPressCatalog.digitMenu(key, index, keys.size)
             SwipeableKeyButton(
                 text = key,
                 isTypingKey = key.singleOrNull()?.isDigit() == true,
                 onClick = { onInput(key) },
                 onSwipe = commitShift,
                 onSwipeDown = commitShift,
-                longPressItems = numberRowLongPressItems(key),
+                // 右上角小字标长按默认出的上标（他 12-14 数字行设计「看得见」）；跟「上方角标提示」开关走。
+                badgeText = menu?.anchor,
+                longPressItems = menu?.items,
+                longPressCenterItems = menu?.centerItems.orEmpty(),
+                longPressFixedOrder = true,
+                longPressMenuFirst = menu != null,
                 onLongPressSelect = onInput,
                 longPressTimeoutMillis = longPressMs,
                 onSwipeStateChange = onSwipeStateChange,

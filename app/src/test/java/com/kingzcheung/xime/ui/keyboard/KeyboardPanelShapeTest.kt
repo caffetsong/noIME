@@ -43,4 +43,16 @@ class KeyboardPanelShapeTest {
             assertEquals(!systemDark, useDarkNavigationIcons(true, systemDark, 0.1f))
             assertEquals(!systemDark, useDarkNavigationIcons(true, systemDark, 0.9f))
         }
-    }}
+    }
+
+    @Test fun navigationIconsFollowActualBottomBackdropLuminanceEvenInLightSystem() {
+        // 浅色系统 + 深色键盘/深色图片背景：必须请求浅色手势条/图标（false），不得翻成深色图标。
+        assertEquals(false, useDarkNavigationIconsForBackdrop(transparentHostBackdrop = false, systemDark = false, backdropLuminance = 0.08f))
+        assertEquals(false, useDarkNavigationIconsForBackdrop(transparentHostBackdrop = false, systemDark = true, backdropLuminance = 0.08f))
+        // 浅色背景（即使系统深色模式）：请求深色图标（true）。
+        assertEquals(true, useDarkNavigationIconsForBackdrop(transparentHostBackdrop = false, systemDark = true, backdropLuminance = 0.85f))
+        // 悬浮等真正透明背景：跟随系统昼夜。
+        assertEquals(true, useDarkNavigationIconsForBackdrop(transparentHostBackdrop = true, systemDark = false, backdropLuminance = 0.08f))
+        assertEquals(false, useDarkNavigationIconsForBackdrop(transparentHostBackdrop = true, systemDark = true, backdropLuminance = 0.85f))
+    }
+}

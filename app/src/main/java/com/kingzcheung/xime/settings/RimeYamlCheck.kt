@@ -23,6 +23,11 @@ internal object RimeYamlCheck {
             "第 ${e.line} 行的「${e.key.removeSurrounding("'")}」重复了：第 ${e.originalLocation.line} 行已经有一个。Rime 只会认其中一块，或者整份读不了。"
         } catch (e: YamlException) {
             "第 ${e.line} 行附近格式不对：${e.message?.lineSequence()?.firstOrNull().orEmpty()}"
+        } catch (e: RuntimeException) {
+            // 空字符这类控制字符，底层的读取器抛的不是 YamlException；以前没接住，点保存时整个设置页退出。
+            val at = text.indexOfFirst { it < ' ' && it !in "\t\n\r" }
+            if (at < 0) "读不了：${e.message?.lineSequence()?.firstOrNull().orEmpty()}"
+            else "第 ${text.take(at).count { it == '\n' } + 1} 行有看不见的控制字符，Rime 读不了，删掉再存。"
         }
     }
 }

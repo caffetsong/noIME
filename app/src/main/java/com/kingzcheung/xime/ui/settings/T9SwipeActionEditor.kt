@@ -28,7 +28,6 @@ import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.SymbolInputMode
 
 private val keyLabels = listOf("分词", "ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ")
-private val keyRows = LetterSwipeBindings.t9Digits.chunked(3)
 
 private val KeyboardInputPreferences.glideOwnsLetters: Boolean
     get() = t9GlideTyping && cursorGesture != CursorGestureMode.KEYBOARD
@@ -40,63 +39,34 @@ internal fun KeyboardInputPreferences.t9ActionDirection(digit: String): String? 
     else -> LetterSwipeBindings.directions.getValue(LetterSwipeBindings.lowerDirection(reverseSymbolSwipe))
 }
 
-@Composable
-internal fun T9SwipeActionEditor(settings: KeyboardInputPreferences) {
-    val context = LocalContext.current
-    var editing by rememberSaveable { mutableStateOf<String?>(null) }
-    val direction = settings.t9ActionDirection("1")
-    val hint = when {
-        settings.glideOwnsLetters -> "1 键${direction}可用。2–9 键由滑行占用，可预设动作。"
-        settings.t9FlickLetters -> "1 键${direction}，2–6 和 8 键下滑。7、9 键由拂动占用，可预设动作。"
-        !settings.cornerSymbolInput -> "点按键设置${direction}动作"
-        settings.symbolInputMode == SymbolInputMode.LONG_PRESS -> "点按键设置${direction}动作，长按输入数字"
-        else -> "点按键设置${direction}动作，${if (settings.reverseSymbolSwipe) "上滑" else "下滑"}输入数字"
-    }
-    Column(Modifier.settingsSearchAnchor("九键滑动动作").padding(horizontal = 16.dp, vertical = 14.dp)) {
-        Text("九键滑动动作", style = MaterialTheme.typography.titleMedium)
-        Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 3.dp, bottom = 12.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (row in keyRows) {
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (digit in row) {
-                        val action = settings.t9Swipes["$digit.lower"]
-                        SwipeKey(digit, settings.t9ActionDirection(digit), action, Modifier.weight(1f).fillMaxHeight()) {
-                            editing = digit
-                        }
-                    }
-                }
-            }
-        }
-    }
-    editing?.let { digit ->
-        val slot = "$digit.lower"
-        SwipeActionPicker(digit, settings.t9ActionDirection(digit), settings.t9Swipes[slot],
-            onDismiss = { editing = null }) { action ->
-            val current = LetterSwipeBindings.loadT9(context)
-            LetterSwipeBindings.saveT9(context, if (action == null) current - slot else current + (slot to action))
-            editing = null
-        }
+internal fun KeyboardInputPreferences.t9SwipeEditorHint(): String {
+    val direction = t9ActionDirection("1")
+    return when {
+        glideOwnsLetters -> "1 键${direction}可用。2–9 键由滑行占用，可预设动作。"
+        t9FlickLetters -> "1 键${direction}，2–6 和 8 键下滑。7、9 键由拂动占用，可预设动作。"
+        com.kingzcheung.xime.ui.keyboard.KeySlide.CORNER !in keySlides[com.kingzcheung.xime.ui.keyboard.SlideKeyboard.T9] -> "点按键设置${direction}动作"
+        cornerModes[com.kingzcheung.xime.ui.keyboard.SlideKeyboard.T9] == com.kingzcheung.xime.ui.keyboard.CornerMode.SWIPE_LONG || cornerModes[com.kingzcheung.xime.ui.keyboard.SlideKeyboard.T9] == com.kingzcheung.xime.ui.keyboard.CornerMode.LONG_ONLY -> "点按键设置${direction}动作，长按输入数字"
+        else -> "点按键设置${direction}动作，${if (reverseSymbolSwipe) "上滑" else "下滑"}输入数字"
     }
 }
 
 @Composable
-private fun SwipeKey(digit: String, direction: String?, actionId: String?, modifier: Modifier, onClick: () -> Unit) {
+internal fun T9SwipeKey(digit: String, direction: String?, actionId: String?, modifier: Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val action = LetterSwipeBindings.actions[actionId]
     val active = action != null && direction != null
     val letters = tr(keyLabels[digit.toInt() - 1])
     val label = tr(action ?: if (direction == null) "已占用" else "添加动作")
     val description = "$digit $letters，${tr(direction ?: "手势已占用")}，$label"
-    Surface(onClick = onClick, shape = RoundedCornerShape(10.dp),
+    Surface(onClick = onClick, shape = RoundedCornerShape(8.dp),
         border = if (active) BorderStroke(1.dp, colors.primary.copy(alpha = 0.55f)) else null,
         color = if (active) colors.primaryContainer else colors.surfaceContainerHigh,
         contentColor = if (active) colors.onPrimaryContainer else colors.onSurface,
         modifier = modifier.testTag("t9-swipe-key-$digit").semantics { contentDescription = description }) {
-        Box(Modifier.heightIn(min = 60.dp).padding(horizontal = 4.dp, vertical = 6.dp)) {
-            Text(digit, style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.TopEnd).padding(end = 3.dp))
+        Box(Modifier.heightIn(min = 52.dp).padding(horizontal = 3.dp, vertical = 4.dp)) {
+            Text(digit, style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.TopEnd).padding(end = 2.dp))
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(letters, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 10.dp))
+                Text(letters, style = MaterialTheme.typography.labelLarge, maxLines = 1, modifier = Modifier.padding(horizontal = 2.dp))
                 Spacer(Modifier.height(2.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     val icon = when {
@@ -105,11 +75,11 @@ private fun SwipeKey(digit: String, direction: String?, actionId: String?, modif
                         direction == "上滑" -> Icons.Outlined.ArrowUpward
                         else -> Icons.Outlined.ArrowDownward
                     }
-                    Icon(icon, null, Modifier.size(if (action == null && direction != null) 16.dp else 13.dp),
+                    Icon(icon, null, Modifier.size(if (action == null && direction != null) 15.dp else 12.dp),
                         tint = if (active) colors.onPrimaryContainer else colors.onSurfaceVariant)
                     if (action != null || direction == null) {
-                        Text(if (actionId == "clipboard") "剪贴板" else label,
-                            style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center,
+                        Text(label,
+                            style = MaterialTheme.typography.labelSmall, maxLines = 1, textAlign = TextAlign.Center,
                             color = if (active) colors.onPrimaryContainer else colors.onSurfaceVariant)
                     }
                 }
@@ -126,11 +96,15 @@ private fun actionIcon(id: String) = when (id) {
     "clipboard" -> Icons.AutoMirrored.Outlined.Assignment
     "undo" -> Icons.AutoMirrored.Outlined.Undo
     "home" -> Icons.Outlined.VerticalAlignTop
+    "end" -> Icons.Outlined.VerticalAlignBottom
+    "expand_candidates" -> Icons.Outlined.ExpandMore
+    "clear_composition" -> Icons.Outlined.Clear
+    "hide_keyboard" -> Icons.Outlined.KeyboardHide
     else -> Icons.Outlined.VerticalAlignBottom
 }
 
 @Composable
-private fun SwipeActionPicker(
+internal fun T9SwipeActionPicker(
     digit: String, direction: String?, current: String?, onDismiss: () -> Unit, onPick: (String?) -> Unit,
 ) {
     Dialog(onDismissRequest = onDismiss) {

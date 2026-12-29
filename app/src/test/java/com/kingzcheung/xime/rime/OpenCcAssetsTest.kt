@@ -26,7 +26,7 @@ class OpenCcAssetsTest {
         assertTrue("九键、14 键应引用台湾正体配置", "cyime_s2tw.json" in referenced)
         // 26 键和双拼由 tasks-chinese.gradle.kts 从 rime-ice 生成，同样改成这张表。
         assertTrue(File("build-logic/tasks-chinese.gradle.kts").readText().contains("opencc_config: cyime_s2tw.json"))
-        for (config in referenced + setOf("s2t.json", "s2tw.json", "s2hk.json", "cyime_s2tw.json")) {
+        for (config in referenced + setOf("s2t.json", "s2tw.json", "s2hk.json", "cyime_s2tw.json", "cyime_tw2s.json")) {
             val dir = listOf(opencc, iceOpencc).firstOrNull { File(it, config).isFile }
             assertTrue("缺少 $config", dir != null)
             val file = File(dir!!, config)
@@ -58,6 +58,45 @@ class OpenCcAssetsTest {
             assertTrue(groups.first().contains("CyimeMixedForms.txt"))
             assertTrue(groups.last().indexOf("CyimeMixedForms.txt") in 0 until groups.last().indexOf("STCharacters.ocd2"))
         }
+    }
+
+    private fun table(name: String) = File(opencc, name).readLines().associate { it.substringBefore('\t') to it.substringAfter('\t') }
+
+    // 词库里没有的台湾用字（#1287 妳）要跟在同音的那个字后面出现；一句话里只取第一个写法。
+    @Test fun charactersOnlyTaiwanWritesAreOnOffer() {
+        val forms = table("CyimeTWForms.txt")
+        assertEquals("你 妳", forms["你"])
+        assertEquals("你們 妳們", forms["你们"])
+        assertEquals("姪子", forms["侄子"])
+        assertEquals("按讚", forms["按赞"])
+        assertEquals("很贊同", forms["很赞同"])
+        for (config in listOf("cyime_s2tw.json", "cyime_s2tw_user.json")) {
+            val (split, chain) = File(opencc, config).readText().split("\"conversion_chain\"")
+            assertTrue(split.contains("CyimeTWForms.txt"))
+            assertTrue(chain.indexOf("CyimeTWForms.txt") in 0 until chain.indexOf("STCharacters.ocd2"))
+        }
+    }
+
+    // 繁体转回简体（学词、光标前的字、注音和仓颉的简体输出）：OpenCC 的 t2s 不认台湾写法，看著、想像、暱稱会原样留下。
+    @Test fun taiwanFormsGoBackToTheWordsOfTheDictionary() {
+        val back = table("CyimeTWRev.txt")
+        assertEquals("着 著", back["著"])
+        assertEquals("昵", back["暱"])
+        assertEquals("想象", back["想像"])
+        for (word in listOf("著作", "名著", "顯著")) assertTrue(word, back.getValue(word).contains("著"))
+        val only = table("CyimeTWOnly.txt")
+        assertEquals("你", only["妳"])
+        // 每个补进来的写法都能读回来，不然学词对不上词条、模型也不认得。
+        for ((simplified, written) in table("CyimeTWForms.txt")) if (simplified.length == 1)
+            for (form in written.split(" ")) assertEquals(form, simplified, only[form] ?: form)
+        for (config in listOf("cyime_t2s.json", "cyime_tw2s.json")) {
+            val (split, chain) = File(opencc, config).readText().split("\"conversion_chain\"")
+            assertTrue(split.contains("CyimeTWRev.txt"))
+            assertTrue(chain.indexOf("CyimeTWRev.txt") in 0 until chain.indexOf("TSCharacters.ocd2"))
+        }
+        // 仓颉打的就是「妳」这个字，简体输出时不换掉；只有读回给词库和模型时才换。
+        assertTrue(!File(opencc, "cyime_t2s.json").readText().contains("CyimeTWOnly.txt"))
+        assertTrue(File(opencc, "cyime_tw2s.json").readText().contains("CyimeTWOnly.txt"))
     }
 
     // 繁体输出时用户写进「我的短语」的词（user_table）不经通用表，改走 cyime_s2tw_user.json：

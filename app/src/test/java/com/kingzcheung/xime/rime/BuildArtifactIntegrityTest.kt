@@ -44,7 +44,7 @@ class BuildArtifactIntegrityTest {
     @Test
     fun `合法 prism 头不是损坏`() {
         val dir = newDir()
-        val file = write(dir, "t9_pinyin.prism.bin", prismMagic + "4.0".toByteArray() + ByteArray(100))
+        val file = write(dir, "t9_pinyin.prism.bin", prismMagic + "4.0".toByteArray() + ByteArray(100) + byteArrayOf(7) + ByteArray(14))
         assertFalse(RimeConfigHelper.isBrokenBuildArtifact(file))
         dir.deleteRecursively()
     }
@@ -52,7 +52,7 @@ class BuildArtifactIntegrityTest {
     @Test
     fun `合法 table 头不是损坏`() {
         val dir = newDir()
-        val file = write(dir, "pinyin_simp.table.bin", tableMagic + "4.0".toByteArray() + ByteArray(100))
+        val file = write(dir, "pinyin_simp.table.bin", tableMagic + "4.0".toByteArray() + ByteArray(100) + byteArrayOf(7, 0))
         assertFalse(RimeConfigHelper.isBrokenBuildArtifact(file))
         dir.deleteRecursively()
     }
@@ -86,6 +86,17 @@ class BuildArtifactIntegrityTest {
         val dir = newDir()
         val file = write(dir, "wubi86.reverse.bin", "whatever".toByteArray())
         assertFalse(RimeConfigHelper.isBrokenBuildArtifact(file))
+        dir.deleteRecursively()
+    }
+
+    @Test
+    fun `断电后半截全是零判损坏`() {
+        val dir = newDir()
+        for (name in listOf("t9_pinyin.prism.bin", "rime_ice.table.bin", "rime_ice.reverse.bin")) {
+            val magic = if (name.endsWith(".prism.bin")) prismMagic else tableMagic
+            assertTrue(name, RimeConfigHelper.isBrokenBuildArtifact(write(dir, name, magic + ByteArray(50) { 1 } + ByteArray(4096))))
+            assertFalse(name, RimeConfigHelper.isBrokenBuildArtifact(write(dir, name, magic + ByteArray(4096) + ByteArray(50) { 1 })))
+        }
         dir.deleteRecursively()
     }
 

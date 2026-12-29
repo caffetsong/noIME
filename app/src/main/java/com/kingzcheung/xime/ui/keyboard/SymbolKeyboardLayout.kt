@@ -71,6 +71,7 @@ import com.kingzcheung.xime.data.SymbolCategory
 import com.kingzcheung.xime.data.SymbolData
 import com.kingzcheung.xime.settings.KeysConfigHelper
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @Composable
 fun SymbolKeyboardLayout(
@@ -270,9 +271,11 @@ fun SymbolKeyboardLayout(
                     shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
                     modifier = cell,
                 )
+                val iconStyle = com.kingzcheung.xime.ui.theme.currentThemeLook()?.iconStyle
                 IconKeyButton(
                     icon = androidx.compose.ui.graphics.vector.rememberVectorPainter(
-                        if (returnAfterPick) Icons.Filled.LockOpen else Icons.Filled.Lock),
+                        com.kingzcheung.xime.ui.theme.ThemeIcons.lock(returnAfterPick, iconStyle)
+                            ?: if (returnAfterPick) Icons.Filled.LockOpen else Icons.Filled.Lock),
                     onClick = {
                         returnAfterPick = !returnAfterPick
                         SettingsPreferences.setSymbolReturnAfterPickEnabled(context, returnAfterPick)
@@ -286,7 +289,8 @@ fun SymbolKeyboardLayout(
                     modifier = cell.testTag("symbol-lock"),
                 )
                 IconKeyButton(
-                    icon = androidx.compose.ui.graphics.vector.rememberVectorPainter(Icons.Filled.SpaceBar),
+                    icon = androidx.compose.ui.graphics.vector.rememberVectorPainter(
+                        com.kingzcheung.xime.ui.theme.ThemeIcons.spaceBar(iconStyle) ?: Icons.Filled.SpaceBar),
                     onClick = { onSelect("space") },
                     onPress = { if (onKeyPressDown != null) onKeyPressDown("space") else onHapticFeedback?.invoke() },
                     backgroundColor = specialKeyBackgroundColor,
@@ -341,6 +345,31 @@ fun SymbolKeyboardLayout(
                 // 分类多于一屏时，还有没露出来的那一头渐隐，提示还能左右滑（他 12-07：「中 英」后面还有东西看不出来）。
                 // 底色画在外面一层，渐隐只淡分类字，不把底色也淡掉。
                 val tabScroll = rememberScrollState()
+                val fadeWidth = 24.dp
+                val density = LocalDensity.current
+                val tabWidthPx = with(density) { tabWidth.toPx() }
+                // 横滑或滚轮切页后，把当前分类滚进可见区并避开两头渐隐；不监听 tabScroll.value，免得抢手动滑栏。
+                LaunchedEffect(pagerState.currentPage, tabWidthPx, displayCategories.size, tabScroll.viewportSize, tabScroll.maxValue) {
+                    val viewport = tabScroll.viewportSize
+                    val maxScroll = tabScroll.maxValue
+                    if (viewport <= 0 || maxScroll <= 0 || maxScroll == Int.MAX_VALUE) return@LaunchedEffect
+                    val totalWidth = tabWidthPx * displayCategories.size
+                    val fadePx = with(density) { fadeWidth.toPx() }.coerceAtMost(viewport / 4f)
+                    val itemStart = pagerState.currentPage * tabWidthPx
+                    val itemEnd = itemStart + tabWidthPx
+                    val leftMargin = if (itemStart > 0f) fadePx else 0f
+                    val rightMargin = if (itemEnd < totalWidth) fadePx else 0f
+                    val current = tabScroll.value.toFloat()
+                    val target = when {
+                        viewport < tabWidthPx + leftMargin + rightMargin -> (itemStart + itemEnd - viewport) / 2f
+                        itemStart < current + leftMargin -> itemStart - leftMargin
+                        itemEnd > current + viewport - rightMargin -> itemEnd - viewport + rightMargin
+                        else -> return@LaunchedEffect
+                    }.roundToInt().let { minOf(maxOf(it, 0), maxOf(maxScroll, 0)) }
+                    if (target != tabScroll.value) {
+                        tabScroll.animateScrollTo(target)
+                    }
+                }
                 Box(
                     Modifier.fillMaxSize().padding(scaledKeyVisualPadding())
                         .clip(RoundedCornerShape(LocalKeyCornerRadius.current))
@@ -348,7 +377,7 @@ fun SymbolKeyboardLayout(
                 ) {
                 Row(
                     Modifier.fillMaxSize()
-                        .horizontalEdgeFade(tabScroll)
+                        .horizontalEdgeFade(tabScroll, fadeWidth)
                         .wheelPages(pagerState)
                         .horizontalScroll(tabScroll),
                     verticalAlignment = Alignment.CenterVertically,
@@ -397,7 +426,10 @@ fun SymbolKeyboardLayout(
 /** 功能列比一个符号格窄一点（按一格的 0.85 算）。 */
 private const val SymbolFunctionColumnWeight = 0.85f
 
-/** 符号和表情页的删除键：按键音、长按连删、上滑清空、下滑撤回同其他键盘的删除键。 */
+/**
+ * 符号和表情页的删除键：按键音、长按连删、左右滑按距离删、上滑清空、下滑撤回同其他键盘的删除键。
+ * 颜文字页给了 [onDeleteWhole] 时，长按一次删掉整个颜文字、不连删（同 1.16.11）。
+ */
 @Composable
 internal fun PanelDeleteKey(
     onSelect: (String) -> Unit,

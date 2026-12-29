@@ -10,6 +10,8 @@ data class CandidateState(
     val isComposing: Boolean = false,
     val hasNextPage: Boolean = false,
     val hasPrevPage: Boolean = false,
+    /** 引擎当前页里有没有藏进展开页的同类多余候选（如第 2 个起的时间/日期格式），有则保留展开入口。 */
+    val hasExpandedExtras: Boolean = false,
     val associationCandidates: List<String> = emptyList(),
     val pendingEnglishText: String = "",
     /** Hold the idle toolbar until the first English completion lookup finishes. */
@@ -59,7 +61,16 @@ data class CandidateState(
     val auxCodePad: Boolean = false,
     /** 「辅」开着（「辅」键高亮，再按收起）。 */
     val auxCodeOpen: Boolean = false,
+    /** 逐字筛选正在生效（顶部拼音栏将已确认前缀置灰、当前筛选音节以主题强调色高亮）。 */
+    val auxCodeLeading: Boolean = false,
+    /** 引擎里的原始编码。九键的 [inputText] 是拼音回显，首选换了读音就跟着变；这里仍是那一串数字。 */
+    val engineInput: String = "",
 ) {
+    /** 是不是同一串按键打出来的：候选、回显变了不算又打了字。 */
+    fun sameKeysAs(other: CandidateState): Boolean =
+        if (engineInput.isEmpty() || other.engineInput.isEmpty()) inputText == other.inputText else engineInput == other.engineInput
+
+
     /** 候选栏现在放的是不是计算器结果。 */
     val showsCalculator: Boolean get() = calculatorCandidates.isNotEmpty() && calculatorCandidates == candidates
 }
@@ -94,7 +105,7 @@ internal val CandidateState.isFieldPhraseList: Boolean
 
 /** Appending expanded pages or updating suggestions does not change existing candidate identities. */
 internal fun CandidateState.hasSameSelectionSource(current: CandidateState): Boolean =
-    engineRevision == current.engineRevision && inputText == current.inputText &&
+    engineRevision == current.engineRevision && sameKeysAs(current) &&
         isShowingRecentClipboard == current.isShowingRecentClipboard &&
         candidates == current.candidates && candidateComments == current.candidateComments &&
         candidateActions == current.candidateActions &&
@@ -112,10 +123,35 @@ internal fun String?.t9CandidateLength(): Int = if (this == null) 0 else codePoi
 
 /** A refreshed row elsewhere in the bar does not invalidate the actual item under the finger. */
 internal fun CandidateState.stillOffers(current: CandidateState, index: Int, expanded: RimeCandidate?): Boolean {
-    if (engineRevision != current.engineRevision || inputText != current.inputText ||
+    if (engineRevision != current.engineRevision || !sameKeysAs(current) ||
         isShowingRecentClipboard != current.isShowingRecentClipboard) return false
     if (expanded != null) return expandedCandidates.getOrNull(index) == expanded && current.expandedCandidates.getOrNull(index) == expanded
     return index in candidates.indices && candidates[index] == current.candidates.getOrNull(index) &&
         candidateComments.getOrNull(index) == current.candidateComments.getOrNull(index) &&
         candidateActions.getOrNull(index) == current.candidateActions.getOrNull(index)
+}
+
+/**
+ * 组合普通编码与当前生效的辅助码/声调状态（如 `辅 ˉ`、`辅 ld`）：
+ * 即使「编码位置」设为「显示在输入框」（[showCodeInBar] = false），由于辅助码状态不写入宿主内联组合文本，
+ * 只要 [auxLabel] 非空就必须在预编辑区展示，绝不隐藏已生效的声调或形码筛选条件。
+ */
+internal fun composePreeditWithAuxLabel(
+    baseCode: String,
+    auxLabel: String,
+    showCodeInBar: Boolean,
+): String {
+    val visibleBase = if (showCodeInBar) baseCode else ""
+    return when {
+        auxLabel.isBlank() -> visibleBase
+        visibleBase.isBlank() -> auxLabel
+        else -> "$visibleBase $auxLabel"
+    }
+}
+
+/** 从已拼好 `辅 ...` 尾缀的 [preeditText] 中提取辅助码状态标签（供「显示在输入框」模式下保留状态展示）。 */
+internal fun extractTrailingAuxCodeLabel(preeditText: String): String {
+    if (preeditText.startsWith("辅 ")) return preeditText
+    val idx = preeditText.lastIndexOf(" 辅 ")
+    return if (idx >= 0) preeditText.substring(idx + 1) else ""
 }

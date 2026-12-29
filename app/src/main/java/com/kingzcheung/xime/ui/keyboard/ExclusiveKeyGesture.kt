@@ -1,5 +1,6 @@
 package com.kingzcheung.xime.ui.keyboard
 
+import androidx.compose.runtime.collectAsState
 import com.kingzcheung.xime.ui.common.isMouseSecondaryPress
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
@@ -51,6 +52,11 @@ internal data class KeyGestureActions(
     /** 文字长按菜单原样排、不按左右半边翻转（九键「J K L 5 j k l」数字居中），默认项是 [longPressCenterItems] 第一项。 */
     val longPressFixedOrder: Boolean = false,
     /**
+     * 统一长按胶囊（数字键、底排标点条、常用符号页，[longPressMenuFirst] 的那些）：菜单弹出后手指往下滑出这个键，
+     * 高亮去掉，松手什么都不输入（他 12-14 数字行设计「松手才输入……下滑离开选择区取消」）。滑回键上照常选。
+     */
+    val longPressCancelBelow: Boolean = false,
+    /**
      * 文字长按菜单怎么排、每格多宽（[KeyboardKeyMetrics.longPressMenuOrder]、[KeyboardKeyMetrics.longPressTextMenuCells]），
      * 和气泡画的同一份。参数：原始项、离手指从近到远的项、是否原样排。给了就按「默认项正对按键、手指挪一格换一格」选；
      * 图标菜单和没给时照旧（[longPressMenuCells]）。
@@ -85,9 +91,12 @@ internal data class KeyGestureActions(
     /**
      * 滑到哪个键按哪个键（用户 11-14）：手指滑出这个键以后，每次移动把位置（这个键里的坐标）交给它，
      * 松手调 [slideRelease] 按手指下的键。null 时照旧：滑出键外松手不出字。
-     * 只给没有任何方向手势的键（滑行和「上下滑输入符号」都关着时的字母键等），见 SwipeableKeyButton。
+     * 12-18 起四类键盘上「无」的方向不吞按键：从没有动作的那一边滑出去才算（上边看 [onUp]、下边看 [onDown]），
+     * 左右两边看 [slideSides]；有动作的方向照旧出它的东西。见 SwipeableKeyButton 的 slideTaps。
      */
     val slideOver: ((Offset) -> Unit)? = null,
+    /** 从左右两边滑出去也算滑到别的键（[slideOver]）；开着左右滑移动光标、或这个方向有动作时为假。 */
+    val slideSides: Boolean = true,
     val slideRelease: (() -> Unit)? = null,
     val slideCancel: () -> Unit = {},
 )
@@ -114,17 +123,36 @@ internal fun KeyGestureActions.withLetterSwipes(
 }
 
 /**
- * 「按键符号」给单字母键设的上下滑动作，键面角标改写动作名（如 Z X C V 预设的撤销、剪切、复制、粘贴）。
+ * 「按键符号」给打字键（26 键单字母键、14 键与自建合并键）设的滑动动作目标键与绑定表。
+ * 合并键布局（含其单字母键 l/m 及 Shift 拆开后的半键）走独立的合并键绑定表，不串用 26 键绑定。
+ */
+@androidx.compose.runtime.Composable
+internal fun letterSwipeTargetAndBindings(key: String): Pair<String, Map<String, String>>? {
+    val preferences = LocalKeyboardInputPreferences.current
+    val actions = LocalKeyboardInputActions.current
+    if (actions.onLetterSwipeAction == null) return null
+    val normalized = key.lowercase()
+    if (!actions.englishLetters && (LocalFourteenKeyLayout.current ||
+            LocalCustomLayout.current?.mergedGroups?.isNotEmpty() == true || normalized.length > 1)) {
+        val ver = com.kingzcheung.xime.settings.KeysConfigHelper.configVersion.collectAsState().value
+        @Suppress("UNUSED_EXPRESSION") ver
+        return com.kingzcheung.xime.settings.KeysConfigHelper.activeMergedSwipeBindings(normalized, isAsciiMode = false)
+            ?.takeIf { it.second.isNotEmpty() }
+    }
+    if (normalized.length != 1) return null
+    val bindings = if (actions.englishLetters) preferences.englishLetterSwipes else preferences.chineseLetterSwipes
+    return if (bindings.isEmpty()) null else normalized to bindings
+}
+
+/**
+ * 「按键符号」给字母键/合并键设的上下滑动作，键面角标改写动作名（如撤销、剪切、复制、粘贴、全选、展开候选等）。
  * 条件和 SwipeableKeyButton 套用 [withLetterSwipes] 时一样；返回（上方角标, 下方角标），没设的方向为 null。
  */
 @androidx.compose.runtime.Composable
 internal fun letterSwipeCornerLabels(key: String): Pair<String?, String?> {
     val preferences = LocalKeyboardInputPreferences.current
-    val actions = LocalKeyboardInputActions.current
-    if (key.length != 1 || actions.onLetterSwipeAction == null || letterSwipeAvailable(LocalFourteenKeyLayout.current,
-            LocalCustomLayout.current?.mergedGroups?.isNotEmpty() == true)) return null to null
-    val bindings = if (actions.englishLetters) preferences.englishLetterSwipes else preferences.chineseLetterSwipes
-    return com.kingzcheung.xime.settings.LetterSwipeBindings.cornerLabels(bindings, key, preferences.reverseSymbolSwipe)
+    val (owner, bindings) = letterSwipeTargetAndBindings(key) ?: return null to null
+    return com.kingzcheung.xime.settings.LetterSwipeBindings.cornerLabels(bindings, owner, preferences.reverseSymbolSwipe)
 }
 
 /**
@@ -183,6 +211,10 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
         var flickClaimed = false
         // 滑到哪个键按哪个键：手指已经滑出过这个键（[KeyGestureActions.slideOver]）。
         var slid = false
+        // 这一帧手指在键外，但只是快打时的抖动（[slideIsDrift]）：这时松手按本键。
+        var drifted = false
+        // 已经往有动作的方向滑过了阈值（出角标、选字母）：之后手指滑出键也照那个方向算，不改成按别的键。
+        var actionSwipe = false
         var selectedIndex = 0
         var items = actions.longPressItems
         // 三项以上的长按菜单（西欧字母、拼音声调，七八个变音）：每格按画出来的格宽算，起点是手指下的那格。
@@ -237,10 +269,12 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
             // 这一下还是点按（没到长按、没滑出方向、没滑到别的键）才提前出；别的照旧等它自己抬手。
             // 留给滑行的键挪过了触摸阈值时，按手指现在的位置照抬手的算法判（[glideDriftIsTap]）：后一根手指按下时
             // 滑行已经改跟后一根，这一根不会再变成滑行。
-            if (!settled && !longPressed && !slid && !crossedSwipeThreshold && verticalDrag == null && !flickClaimed &&
+            // 快打带出键外一点（[slideIsDrift]）时后一个键按下了：这一下也按本键先出。
+            if (!settled && !longPressed && !slid && (drifted && !actionSwipe ||
+                !crossedSwipeThreshold && verticalDrag == null && !flickClaimed &&
                 if (reserveDragForGlide && moved) glideDriftIsTap(down.position, Offset(lastX, lastY), size.width.toFloat(),
                     size.height.toFloat(), viewConfiguration.touchSlop, letterGlide, claimSpanKeys)
-                else actions.freeDirection || abs(lastX - down.position.x) < horizontalCancelThreshold) {
+                else actions.freeDirection || abs(lastX - down.position.x) < horizontalCancelThreshold)) {
                 settled = true
                 outcome = Outcome.TAP_EARLY
                 longPressJob?.cancel()
@@ -287,11 +321,21 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                 }
                 val slop = viewConfiguration.touchSlop
                 // 滑到哪个键按哪个键：一出这个键就交给键盘找手指下的键，之后回到本键也由它按（松手按本键）。
+                // 快打时手指还没抬干净就往下一个键带，也会擦出这个键：又快又近的不算滑，松手仍按本键（[slideIsDrift]）。
+                drifted = false
                 if (actions.slideOver != null && !longPressed && !reserveDragForGlide) {
                     val p = change.position
-                    if (slid || p.x < 0f || p.y < 0f || p.x > size.width || p.y > size.height) {
-                        slid = true
-                        actions.slideOver.invoke(p)
+                    // 从没有动作的那一边出去才算（上边看 onUp、下边看 onDown，「无」被挡住的方向也算，12-18 不吞）；
+                    // 左右两边看 slideSides，正在上下滑时不算。已经往有动作的方向滑过阈值的不改。
+                    // 正在横着滑（合并键左右选字母）时斜着擦出上下边也不算，照旧选字母。
+                    if (slid || !actionSwipe && (verticalDrag != false && (p.y < 0f && actions.onUp == null || p.y > size.height && actions.onDown == null) ||
+                        actions.slideSides && verticalDrag != true && (p.x < 0f || p.x > size.width))) {
+                        if (!slid && slideIsDrift(down.position, p, size.width.toFloat(), size.height.toFloat(),
+                                change.uptimeMillis - down.uptimeMillis)) drifted = true
+                        else {
+                            slid = true
+                            actions.slideOver.invoke(p)
+                        }
                     }
                 }
                 // Back at the key's own centre also means the centre choice, for presses that began
@@ -322,14 +366,27 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                 val blockedUp = verticalDrag == true && actions.blockUpSwipe && dy < -swipeThreshold
                 val blockedDown = verticalDrag == true && actions.blockDownSwipe && dy > swipeThreshold
                 // Free flicks are decided where the finger lifts, so leaving the centre is not sticky.
-                val outsideCentre = !reserveDragForGlide && actions.freeDirection && !atKeyCentre && maxOf(abs(dx), abs(dy)) > swipeThreshold
+                // 14 键/合并键左右滑（默认 24dp）与上下滑角标（默认 50dp）距离独立：按当前扇区轴各自的阈值判定，避免快打两指交叠漏判或阈值不相等时误吞。
+                val activeFreeThreshold = if (verticalDrag == false) horizontalThreshold else swipeThreshold
+                val activeFreeDistance = if (verticalDrag == false) abs(dx) else abs(dy)
+                val outsideCentre = !reserveDragForGlide && actions.freeDirection && !atKeyCentre &&
+                    verticalDrag != null && activeFreeDistance > activeFreeThreshold
+                if (up || downSwipe || left || right) actionSwipe = true
                 crossedSwipeThreshold = if (actions.freeDirection) outsideCentre
                     else crossedSwipeThreshold || up || downSwipe || left || right || blockedUp || blockedDown
                 press.swipeScope = if (letter && !slid && !longPressed && !crossedSwipeThreshold && verticalDrag != null)
                     gestureScope else null
                 // 已经滑出符号，先交付等待的字母，符号仍在松手时输入。
                 if (crossedSwipeThreshold || slid) press.releaseFollowing()
-                if (longPressed && items.isNotEmpty()) {
+                if (longPressed && items.isNotEmpty() && actions.longPressCancelBelow &&
+                    change.position.y > size.height + viewConfiguration.touchSlop) {
+                    if (selectedIndex >= 0) {
+                        selectedIndex = -1
+                        actions.onPreview(SwipeState(isPressed = true, isLongPress = true,
+                            longPressItems = items, selectedLongPressIndex = -1,
+                            longPressDrawableIds = actions.longPressDrawableIds, longPressAnchorIndex = menuAnchor))
+                    }
+                } else if (longPressed && items.isNotEmpty()) {
                     selectedIndex = if (menuCellWidth > 0f)
                         KeyboardKeyMetrics.longPressMenuStep(menuAnchor, change.position.x - menuAnchorX, menuCellWidth, items.size)
                     else menuCells?.let { KeyboardKeyMetrics.longPressMenuIndex(change.position.x, it, items.size) }
@@ -360,7 +417,8 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                     change.consume()
                     handover = nextDown
                     val tap = if (nextDown != null) Outcome.TAP_HANDOVER else Outcome.TAP
-                    val plainTap = !crossedSwipeThreshold && (actions.freeDirection || abs(dx) < horizontalCancelThreshold)
+                    val plainTap = drifted && !actionSwipe ||
+                        !crossedSwipeThreshold && (actions.freeDirection || abs(dx) < horizontalCancelThreshold)
                     if (letter && !longPressed && !slid && !reserveDragForGlide && plainTap &&
                         KeyPressOrder.deferLetterTap(press, gestureScope) {
                             KeyLatencyProbe.tap(latencyPress, actions.onTap)
@@ -441,6 +499,8 @@ internal data class LongPressTextMenu(val items: List<String>, val anchor: Int, 
 
 /** 旧算法：整条按键宽均分，从第一项起（两项的上下角标还用它，手感不变）。 */
 internal fun longPressIndexByKeyWidth(dx: Float, keyWidth: Float, count: Int): Int {
+    // 没有或只有一项、键宽量不出（0 或 NaN）：只能是第一项；不除零，不 coerceIn(0, -1)。
+    if (count <= 1 || !(keyWidth > 0f) || dx.isNaN()) return 0
     val itemWidth = (keyWidth / count).coerceAtLeast(1f)
     return ((dx / itemWidth) + if (count > 1) 0.5f else 0f).toInt().coerceIn(0, count - 1)
 }
@@ -463,6 +523,18 @@ internal fun glideDriftIsTap(down: Offset, up: Offset, keyWidth: Float, keyHeigh
         kotlin.math.hypot(drift.x / keyWidth, drift.y / keyHeight) < claimSpanKeys
     return inside || belowLetterClaim || drift.getDistance() < minOf(keyWidth, keyHeight) * DigitStroke.CLAIM_KEY_FRACTION
 }
+
+/**
+ * 手指刚擦出按下的键，算不算快打时的抖动（不算「滑到哪个键按哪个键」）：按下不到 [SLIDE_DRIFT_MS]、离按下点不到
+ * [SLIDE_DRIFT_KEYS] 个键。1.16.13 起没有动作的方向一出键就改按隔壁键，快打「kong」成了「kkng」（#1200、#1203）。
+ * 看清按错了再滑去隔壁键，从按下到松手都在 200 毫秒以上；滑到隔壁键中间是一个键的距离，多快都照旧按那个键。
+ */
+internal fun slideIsDrift(down: Offset, now: Offset, keyWidth: Float, keyHeight: Float, elapsedMs: Long): Boolean =
+    elapsedMs < SLIDE_DRIFT_MS && keyWidth > 0f && keyHeight > 0f &&
+        kotlin.math.hypot((now.x - down.x) / keyWidth, (now.y - down.y) / keyHeight) < SLIDE_DRIFT_KEYS
+
+internal const val SLIDE_DRIFT_MS = 200L
+internal const val SLIDE_DRIFT_KEYS = 0.9f
 
 /** 这个键上新按下的一根手指；已经结算过、还按着的手指不算。 */
 private suspend fun AwaitPointerEventScope.awaitNewDown(): PointerInputChange {

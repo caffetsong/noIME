@@ -65,10 +65,12 @@ import com.kingzcheung.xime.settings.BackgroundMotionEffect
 import com.kingzcheung.xime.settings.BackgroundMotionPreferences
 import com.kingzcheung.xime.settings.BackgroundMotionSpeed
 import com.kingzcheung.xime.settings.PerformanceCosts
+import com.kingzcheung.xime.ui.theme.BackgroundMotionBlockReason
 import com.kingzcheung.xime.ui.theme.BackgroundMotionPath
 import com.kingzcheung.xime.ui.theme.CustomImageTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.kingzcheung.xime.ui.theme.rememberBackgroundMotionBlockReason
 import com.kingzcheung.xime.ui.theme.rememberBackgroundMotionSettings
 import com.kingzcheung.xime.ui.theme.withBackgroundMotion
 
@@ -81,11 +83,26 @@ internal fun ColumnScope.BackgroundMotionSettingsItems() {
     val context = LocalContext.current
     val settings = rememberBackgroundMotionSettings()
     SettingsToggleItem(icon = Icons.TwoTone.Animation, title = "动态背景",
-        subtitle = "背景图片缓慢移动，省电时停止",
+        subtitle = "背景图片缓慢移动，省电或系统关闭动画时暂停",
         checked = settings.enabled,
         onCheckedChange = { BackgroundMotionPreferences.setEnabled(context, it) },
         costItem = PerformanceCosts.Item.BACKGROUND_MOTION)
     if (!settings.enabled) return
+    val blockReason = rememberBackgroundMotionBlockReason(listen = true)
+    if (blockReason != null) {
+        val hint = when (blockReason) {
+            BackgroundMotionBlockReason.POWER_SAVE -> "系统当前开启了省电模式，动态效果与轮播已暂停"
+            BackgroundMotionBlockReason.ANIMATIONS_DISABLED -> "系统当前关闭了动画（移除动画或动画时长为 0），动态效果与轮播已暂停"
+        }
+        Text(
+            hint,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier
+                .padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
+                .testTag("background-motion-blocked-hint"),
+        )
+    }
     // 效果要看动画才分得清，留四张小卡，按选中的速度动：一排同时看出怎么动、多快。
     // 速度只差快慢，原来三张大卡动作一样、占一整排（用户 11-13：好多按钮没用），改成一排三个字。
     Column(Modifier.settingsSearchAnchor("动态效果").fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),

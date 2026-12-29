@@ -1,0 +1,59 @@
+# 引擎小测试：候选去重、固定词、表情位置、长句词库、学习记录。在普通 Linux 上编 librime 直接跑，约三分钟，不需要 NDK 和手机。
+# android-compile：同一份引擎用安卓的编译器编一遍（arm64，只编不跑）。2026-12-25 有一行 Linux 编得过、安卓编不过，
+# 主机测试和单元测试都过，安装包却编不出来，几个小时没人知道。
+name: Engine Tests
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, claude/autodev]
+    paths:
+      - 'patches/cyime-librime.patch'
+      - 'app/src/main/jni/librime'
+      - 'app/src/main/jni/librime_jni/**'
+      - 'app/src/main/jni/librime-t9/**'
+      - 'app/src/main/jni/cmake/OctagramT9.patch'
+      - 'app/src/main/jni/cyime_rime/**'
+      - '.github/workflows/engine-tests.yml'
+
+jobs:
+  engine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: git submodule update --init --depth 1 app/src/main/jni/librime app/src/main/jni/librime-octagram
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake ninja-build g++ pkg-config libboost-dev libboost-regex-dev libleveldb-dev libyaml-cpp-dev libmarisa-dev libopencc-dev
+      - run: sh app/src/main/jni/librime_jni/test/run.sh
+      - run: |
+          git -C app/src/main/jni/librime submodule update --init --depth 1 deps/googletest
+          bash app/src/main/jni/librime-t9/run_t9_tests.sh
+
+  android-compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with: { submodules: recursive }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17', cache: gradle }
+      - uses: android-actions/setup-android@v4
+        with: { packages: platform-tools }
+      - run: sdkmanager "ndk;29.0.14206865" "build-tools;36.0.0"
+      - uses: actions/cache@v6
+        with:
+          path: |
+            app/src/main/jni/onnxruntime
+            app/src/main/jniLibs/**/libonnxruntime.so
+          key: native-${{ runner.os }}-${{ hashFiles('app/build-logic/tasks-native.gradle.kts') }}
+          restore-keys: |
+            native-${{ runner.os }}-
+      - run: |
+          chmod +x gradlew
+          ./gradlew downloadOnnx --no-daemon
+          CYIME_ABI=arm64-v8a ./gradlew ':app:buildCMakeDebug[arm64-v8a]' -I scripts/emulator-release-abi.gradle --no-daemon

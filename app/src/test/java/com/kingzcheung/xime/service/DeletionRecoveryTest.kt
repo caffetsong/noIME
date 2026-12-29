@@ -1,5 +1,7 @@
 package com.kingzcheung.xime.service
 
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -82,5 +84,96 @@ class DeletionRecoveryTest {
         assertSame(second, normal.withoutDeletionRecovery(first).associationCandidates)
         val composing = state.copy(associationCandidates = emptyList(), isComposing = true, inputText = "ni", candidates = listOf("你"))
         assertEquals(composing.copy(deletionRecovery = emptyList()), composing.withoutDeletionRecovery(first))
+    }
+
+    @Test fun qqNoSuggestionsChatBoxIsNotBlockedBySecretEditorGate() {
+        val qqChat = EditorInfo().apply {
+            packageName = "com.tencent.mobileqq"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        }
+        assertFalse(EditorInfoClassifier.isSecretEditor(qqChat))
+
+        val password = EditorInfo().apply {
+            packageName = "com.tencent.mobileqq"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        assertTrue(EditorInfoClassifier.isSecretEditor(password))
+
+        val terminal = EditorInfo().apply {
+            inputType = InputType.TYPE_NULL
+        }
+        assertTrue(EditorInfoClassifier.isSecretEditor(terminal))
+    }
+
+    @Test fun sameFieldRestartPreservesDeletionRecoveryOnlyWhenRemainingContextMatches() {
+        val homophones = listOf("好", "浩", "豪")
+        assertTrue(
+            DeletionRecovery.keepAcrossSameFieldRestart(
+                sameField = true,
+                secretOrTerminal = false,
+                selStart = 1,
+                selEnd = 1,
+                previousRecovery = homophones,
+                committedBeforeDelete = "你",
+                liveTextBeforeCursor = "你",
+            )
+        )
+        // 清空输入框、光标移走、有选区、换输入框、秘密框均不保留
+        assertFalse(
+            DeletionRecovery.keepAcrossSameFieldRestart(
+                sameField = true,
+                secretOrTerminal = false,
+                selStart = 0,
+                selEnd = 0,
+                previousRecovery = homophones,
+                committedBeforeDelete = "你",
+                liveTextBeforeCursor = "",
+            )
+        )
+        assertFalse(
+            DeletionRecovery.keepAcrossSameFieldRestart(
+                sameField = true,
+                secretOrTerminal = false,
+                selStart = 2,
+                selEnd = 2,
+                previousRecovery = homophones,
+                committedBeforeDelete = "我你",
+                liveTextBeforeCursor = "他你",
+            )
+        )
+        assertFalse(
+            DeletionRecovery.keepAcrossSameFieldRestart(
+                sameField = true,
+                secretOrTerminal = false,
+                selStart = 0,
+                selEnd = 1,
+                previousRecovery = homophones,
+                committedBeforeDelete = "你",
+                liveTextBeforeCursor = "你",
+            )
+        )
+        assertFalse(
+            DeletionRecovery.keepAcrossSameFieldRestart(
+                sameField = false,
+                secretOrTerminal = false,
+                selStart = 1,
+                selEnd = 1,
+                previousRecovery = homophones,
+                committedBeforeDelete = "你",
+                liveTextBeforeCursor = "你",
+            )
+        )
+        assertFalse(
+            DeletionRecovery.keepAcrossSameFieldRestart(
+                sameField = true,
+                secretOrTerminal = true,
+                selStart = 1,
+                selEnd = 1,
+                previousRecovery = homophones,
+                committedBeforeDelete = "你",
+                liveTextBeforeCursor = "你",
+            )
+        )
     }
 }

@@ -199,7 +199,13 @@ fun DoublePinyinSettingsContent(onBack: () -> Unit) {
                                     modifier = Modifier.testTag("double-pinyin-semicolon-on-shift:${scheme.id}"),
                                     onCheckedChange = { keyboardPrefs.copy(doublePinyinSemicolonOnShift = it).save(context) })
                             }
-                            if (scheme.usesSemicolon) SemicolonOnShiftLegend(keyboardPrefs.doublePinyinSemicolonOnShift)
+                            if (scheme.usesSemicolon) {
+                                SemicolonOnShiftLegend(keyboardPrefs.doublePinyinSemicolonOnShift)
+                                SettingsJumpText("未放到 Shift 键时，26 键默认开启「键盘布局 › 26 键」中的中排显示分号键。",
+                                    jumps = listOf("键盘布局 › 26 键"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                             Row {
                                 if (custom) TextButton(onClick = { edit(scheme) }, enabled = !busy) { Text("编辑") }
                                 // 乱序十七的普通声母也换了键，键位表编辑器只能改翘舌声母和韵母，复制出来就不是它了。

@@ -93,6 +93,24 @@ class HardwareToolbarGeometryTest {
         org.junit.Assert.assertTrue(covered.x in g.minX..g.maxX && covered.y in g.minY..g.maxY)
     }
 
+    // 他 12-16：平板分屏，Obsidian 正文只占半屏。工具条在底部、光标在第 4 行，工具条不该被挤到正文上面去。
+    @Test fun tallEditorsOnlyAvoidTheTypingLine() {
+        val note = com.kingzcheung.xime.service.HardwareCursorAnchor(430f, 330f, 1380f, 1180f)     // 分屏里的笔记正文：半屏宽、几乎整屏高
+        val caret = com.kingzcheung.xime.service.HardwareCursorAnchor(500f, 350f, 502f, 390f)      // 正在打字的第 4 行
+        val area = hardwareToolbarAvoidArea(note, caret, 2000f, 1250f, 36f)!!
+        assertEquals(350f, area.top)
+        assertEquals(390f, area.bottom)
+        val g = hardwareToolbarGeometry(2000, 1250, 466, 64, 16)
+        val bottom = g.offset(HardwareToolbarPosition())
+        val exclusion = HardwareCandidateExclusion(area.left.toInt(), area.top.toInt(), area.right.toInt(), area.bottom.toInt())
+        assertEquals(bottom, avoidHardwareEditor(g, bottom, 466, 64, exclusion, 24))
+        // 矮的聊天框照旧整个避开。
+        val chat = com.kingzcheung.xime.service.HardwareCursorAnchor(1410f, 950f, 1980f, 1090f)
+        assertEquals(chat, hardwareToolbarAvoidArea(chat, com.kingzcheung.xime.service.HardwareCursorAnchor(1430f, 990f, 1432f, 1030f), 2000f, 1250f, 36f))
+        // 不知道光标时退回整个输入框。
+        assertEquals(note, hardwareToolbarAvoidArea(note, null, 2000f, 1250f, 36f))
+    }
+
     @Test fun bottomDockOnlyNearTheBottomCentreAndCornersStayOnTheSides() {
         val geometry = hardwareToolbarGeometry(900, 600, 232, 56, 8)
         val middle = (geometry.minX + geometry.maxX) / 2

@@ -21,9 +21,11 @@ SOURCES = ["app/data/rime_ice_8105_weights.tsv.gz", "app/data/rime_ice_base_weig
 OUTPUT = ROOT / "app/src/main/assets/glide_pinyin.txt"
 WORDS = ROOT / "app/src/main/assets/glide_pinyin_words.txt"
 REMOVED = ROOT / "app/data/cyime_removed_words.txt.gz"
+RESTORED = ROOT / "app/data/cyime_restored_words.tsv"
 EXTRA = ROOT / "tools/glide_lab/glide_pinyin_extra.txt"
 LIMIT = 30000
 FLOOR_RANK = 10000
+PLACE_WEIGHT = 4000  # 地级市这一档；县名、日常词权重低，划出来多半是误划
 MAX_SYLLABLES = 4
 CODE = re.compile(r"^[a-z]+( [a-z]+)*$")
 
@@ -61,6 +63,17 @@ def main() -> None:
                     readings[parts[0]] = (parts[1], int(parts[2]))
                 if parts[0] not in removed and (parts[1] not in labels or int(parts[2]) > labels[parts[1]][1]):
                     labels[parts[1]] = (parts[0], int(parts[2]))
+    # 雾凇删掉或压到最低的地名（常州、连云港）：和补充词一样不占名额，按构建时提到的权重排；念错的读法不收。
+    places: dict[str, int] = {}
+    for line in RESTORED.read_text(encoding="utf-8").splitlines():
+        if line.startswith("#"):
+            continue
+        word, code, weight = line.split("\t")
+        if int(weight) < PLACE_WEIGHT or len(code.split(" ")) > MAX_SYLLABLES or readings.get(word, (code, 0))[0] != code:
+            continue
+        places[code] = int(weight)
+        if int(weight) > labels.get(code, ("", 0))[1]:
+            labels[code] = (word, int(weight))
     ranked = [code for code, _ in sorted(weights.items(), key=lambda item: (-item[1], item[0]))]
     extra = {word: code or readings.get(word, ("",))[0] for word, code in extra_words().items()}
     missing = [word for word, code in extra.items() if code not in weights]
@@ -70,7 +83,9 @@ def main() -> None:
     boosted = dict(weights)
     for code in extra.values():
         boosted[code] = max(boosted[code], floor)
-    extra = set(extra.values())
+    for code, weight in places.items():
+        boosted[code] = max(boosted.get(code, 0), weight)
+    extra = set(extra.values()) | set(places)
     chosen = sorted(set(ranked[:LIMIT]) | extra, key=lambda code: (-boosted[code], code))
     picked = set(chosen)
     chosen += [code for code in ranked[LIMIT:] if " " not in code and code not in picked]

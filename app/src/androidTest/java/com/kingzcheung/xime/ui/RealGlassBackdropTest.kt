@@ -146,6 +146,7 @@ class RealGlassBackdropTest {
                 "keyboard_height_dp$suffix" to height,
                 bottomPaddingFixtureKey(landscape) to 0,
                 "keyboard_opacity$suffix" to 1f,
+                "floating_keyboard_opacity$suffix" to 1f,
                 "floating_width_dp$suffix" to (screenWidthDp * .65f).roundToInt().coerceIn(200, 400),
                 "floating_height_dp$suffix" to 260,
                 "floating_offset_x$suffix" to 0,

@@ -42,9 +42,16 @@ internal object KeyboardHeightProfiles {
         val stored = SettingsPreferences.getPrefsPublic(context).getInt(floatingKey(landscape), 0)
         // 已存高度可能是拖到方形吸附点的值，低于默认下限也要原样保留；默认值仍用默认范围。
         if (stored > 0) return stored.coerceIn(floatingStoredHeightBounds(hostHeightDp, landscape))
-        return SettingsPreferences.getDefaultKeyboardHeightDp(context, landscape)
-            .coerceIn(floatingResizeHeightBounds(hostHeightDp, landscape))
+        return defaultFloating(context, landscape, hostHeightDp)
     }
+
+    /**
+     * 没调过时开悬浮的高度。悬浮调节里点「重置」也回到它（G7，他 12-08「开启悬浮键盘时的尺寸和点击重置后的尺寸不一致，
+     * 按开启悬浮的尺寸作为默认尺寸」）：原来重置按 160dp 的已存下限夹，开悬浮按 244dp 的默认下限夹，矮屏上重置后更矮。
+     */
+    fun defaultFloating(context: Context, landscape: Boolean, hostHeightDp: Int): Int =
+        SettingsPreferences.getDefaultKeyboardHeightDp(context, landscape)
+            .coerceIn(floatingResizeHeightBounds(hostHeightDp, landscape))
 
     fun selected(context: Context, floating: Boolean, landscape: Boolean, hostHeightDp: Int): Int =
         if (floating) floating(context, landscape, hostHeightDp) else fixed(context, landscape)

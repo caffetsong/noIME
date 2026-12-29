@@ -17,6 +17,18 @@ object CtrlShortcuts {
 
     fun label(letter: Char): String? = labels[letter.lowercaseChar()]
 
+    /** Ctrl 拖动悬停气泡展示：[action] 为常用中文功能名（无常用名时 null），[combo] 为快捷键名（如 Ctrl+C、Ctrl+↵）。 */
+    data class ShortcutPreview(val action: String?, val combo: String)
+
+    fun preview(ctrl: Char): ShortcutPreview = when (ctrl) {
+        ENTER -> ShortcutPreview("发送", "Ctrl+Enter")
+        BACKSPACE -> ShortcutPreview("删词", "Ctrl+Del")
+        else -> {
+            val lower = ctrl.lowercaseChar()
+            ShortcutPreview(label(lower), "Ctrl+${lower.uppercaseChar()}")
+        }
+    }
+
     /**
      * 九键按住 !@# 当 Ctrl（用户 11-03）：数字键按这张表发 Ctrl+字母，键面写这个字母的用途。
      * 1 关闭 2 刷新 3 重做 / 4 全选 5 剪切 6 查找 / 7 撤销 8 复制 9 粘贴；0 键不算。

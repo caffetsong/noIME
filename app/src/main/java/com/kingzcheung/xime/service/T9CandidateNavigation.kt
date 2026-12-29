@@ -88,10 +88,11 @@ internal fun CandidateState.highlightedT9Reading(): String? {
  * 屏上显示的编码，空格、回车和符号上屏都以它为准（用户 10-27：屏上任何地方都不能和高亮候选不一致）。
  * 「下一项」换了高亮时，换成高亮候选的拼音；没换高亮就是引擎给的 [CandidateState.preeditText]。
  */
-fun CandidateState.shownPreedit(profile: InputProfile): String {
+fun CandidateState.shownPreedit(profile: InputProfile, apostropheSeparator: Boolean = false): String {
     if (profile.layout.kind != LayoutKind.T9 ||
         !usesT9CandidateNavigation(profile) || !isComposing || highlightedCandidateIndex == 0) return preeditText
-    return t9PreeditWithReading(preeditText, highlightedT9Reading() ?: return preeditText) ?: preeditText
+    return t9PreeditWithReading(preeditText, highlightedT9Reading() ?: return preeditText,
+        defaultSeparator = if (apostropheSeparator) '\'' else ' ') ?: preeditText
 }
 
 /** 回车、符号可能紧跟最后一次拂动，显示帧还少一个字母。显式切换高亮时仍尊重选中的读音。 */
@@ -132,7 +133,7 @@ private val T9_DIGIT = mapOf('a' to '2', 'b' to '2', 'c' to '2', 'd' to '3', 'e'
  * 把 [preedit] 里候选用掉的那段换成它的读音 [reading]，前面已选的汉字和后面没用掉的编码不动。
  * 读音的按键和编码开头相同（同键不同音，如 pen/ren）就按字母数替换；简拼等对不上时按音节数替换。
  */
-internal fun t9PreeditWithReading(preedit: String, reading: String): String? {
+internal fun t9PreeditWithReading(preedit: String, reading: String, defaultSeparator: Char = ' '): String? {
     val start = preedit.indexOfFirst { it.lowercaseChar() in T9_DIGIT }
     if (start < 0) return null
     val prefix = preedit.substring(0, start)
@@ -155,10 +156,10 @@ internal fun t9PreeditWithReading(preedit: String, reading: String): String? {
     return buildString {
         append(prefix)
         syllables.forEachIndexed { i, syllable ->
-            if (i > 0) append(breaks.getOrNull(i - 1) ?: ' ')
+            if (i > 0) append(if (defaultSeparator == '\'') '\'' else (breaks.getOrNull(i - 1) ?: ' '))
             append(syllable)
         }
-        if (rest.isNotEmpty() && rest.first() != ' ' && rest.first() != '\'') append(' ')
+        if (rest.isNotEmpty() && rest.first() != ' ' && rest.first() != '\'') append(defaultSeparator)
         append(rest)
     }
 }

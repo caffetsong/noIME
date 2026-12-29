@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -27,6 +28,7 @@ import com.kingzcheung.xime.settings.CellDictionaryState
 import com.kingzcheung.xime.settings.InstalledCellDictionary
 import com.kingzcheung.xime.ui.settings.CellDictionarySettingsPanel
 import com.kingzcheung.xime.ui.settings.DictionarySettingsContent
+import com.kingzcheung.xime.ui.settings.PhraseEditDialog
 import com.kingzcheung.xime.ui.theme.KeyboardThemes
 import com.kingzcheung.xime.ui.theme.XimeTheme
 import com.kingzcheung.xime.viewmodel.CellDictionaryUiState
@@ -123,5 +125,68 @@ class DictionaryPageRenderTest {
             rule.onAllNodesWithText("删掉的候选")[0].performClick()
             shot("removed-$theme")
         }
+    }
+
+    @Test fun phraseDialogShowsPinyinDictionaryOptionAndValidatesReading() {
+        val word = mutableStateOf("张小明")
+        val code = mutableStateOf("zxm")
+        val addToPinyin = mutableStateOf(true)
+        val pinyin = mutableStateOf("zhang xiao ming")
+        val dark = mutableStateOf(false)
+        rule.setContent {
+            XimeTheme(darkTheme = dark.value) {
+                PhraseEditDialog(
+                    title = "添加短语",
+                    word = word.value,
+                    code = code.value,
+                    weight = "",
+                    place = "",
+                    addToPinyin = addToPinyin.value,
+                    pinyin = pinyin.value,
+                    pinyinLoading = false,
+                    onWordChange = { word.value = it },
+                    onCodeChange = { code.value = it },
+                    onWeightChange = {},
+                    onPlaceChange = {},
+                    onAddToPinyinChange = { addToPinyin.value = it },
+                    onPinyinChange = { pinyin.value = it },
+                    onConfirm = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        rule.onNodeWithTag("phrase-add-to-pinyin").assertExists()
+        rule.onNodeWithTag("phrase-pinyin-input").assertExists()
+        rule.onNodeWithTag("phrase-save-button").assertIsEnabled()
+
+        System.getenv("CYIME_RENDER_OUT")?.takeIf { it.isNotEmpty() }?.let { out ->
+            File(out).mkdirs()
+            for (theme in listOf("light", "dark")) {
+                rule.runOnIdle { dark.value = theme == "dark" }
+                rule.waitForIdle()
+                rule.runOnIdle {
+                    val dialogView = android.view.inspector.WindowInspector.getGlobalWindowViews().last()
+                    val bitmap = Bitmap.createBitmap(dialogView.width, dialogView.height, Bitmap.Config.ARGB_8888)
+                    dialogView.draw(android.graphics.Canvas(bitmap))
+                    File(out, "phrase-pinyin-dialog-$theme.png").outputStream().use {
+                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+                    }
+                }
+            }
+        }
+
+        // Invalid reading blocks Save while switch is on; turning switch off re-enables Save.
+        rule.runOnIdle { pinyin.value = "zxm" }
+        rule.onNodeWithTag("phrase-save-button").assertIsNotEnabled()
+        rule.runOnIdle { addToPinyin.value = false }
+        rule.onNodeWithTag("phrase-save-button").assertIsEnabled()
+        // A character the dictionary has no reading for must not keep the phrase itself from being saved.
+        rule.runOnIdle { pinyin.value = ""; addToPinyin.value = true }
+        rule.onNodeWithTag("phrase-save-button").assertIsEnabled()
+
+        // Non-Hanzi phrases hide the Pinyin switch entirely.
+        rule.runOnIdle { word.value = "user@example.com"; addToPinyin.value = true }
+        rule.onNodeWithTag("phrase-add-to-pinyin").assertDoesNotExist()
+        rule.onNodeWithTag("phrase-save-button").assertIsEnabled()
     }
 }

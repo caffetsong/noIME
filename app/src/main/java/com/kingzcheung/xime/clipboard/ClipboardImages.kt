@@ -44,7 +44,7 @@ data class ClipboardImageBoardSnapshot(
 /** Copied images stay local; the optional gallery feed contains screenshots, and the newest few photos only when asked. */
 class ClipboardImages internal constructor(
     private val context: Context,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + clipboardFailures),
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     companion object {
@@ -102,6 +102,7 @@ class ClipboardImages internal constructor(
     val pasteFailure = _pasteFailure.asStateFlow()
     fun reportPasteFailure(image: ClipboardImage, packageName: String) { _pasteFailure.value = ImagePasteFailure(image, packageName) }
     fun clearPasteFailure() { _pasteFailure.value = null }
+    @Volatile var onLocalImageCaptured: ((ClipboardImage, ByteArray) -> Unit)? = null
     private var history = emptyList<ClipboardImage>()
     private var media = emptyList<ClipboardImage>()
     private var mediaSizes = emptyMap<String, Long>()
@@ -216,6 +217,12 @@ class ClipboardImages internal constructor(
                         kept = image.isKeptImage(pinnedKeys(), history))
                     save()
                     publish()
+                }
+                onLocalImageCaptured?.let { callback ->
+                    val file = cachedFile(image)?.takeIf { it.isFile && it.length() in 1..(8L * 1024 * 1024) }
+                    if (file != null) runCatching { file.readBytes() }.getOrNull()?.let { bytes ->
+                        callback(image.copy(timestamp = timestamp), bytes)
+                    }
                 }
             }.onFailure {
                 previewState.failed(key)
@@ -350,6 +357,51 @@ class ClipboardImages internal constructor(
 
     private fun cachedFile(image: ClipboardImage): File? =
         Uri.parse(image.uri).lastPathSegment?.let { File(directory, it) }
+
+    /** Saves a verified synced image received from a paired device or encrypted WebDAV relay without triggering local-copy echo. */
+    suspend fun saveReceivedImage(
+        bytes: ByteArray,
+        mimeType: String,
+        expectedHash: String,
+        timestamp: Long = now(),
+    ): ClipboardImage? = withContext(Dispatchers.IO) {
+        if (bytes.isEmpty() || bytes.size > 8 * 1024 * 1024) return@withContext null
+        if (mimeType != "image/png" && mimeType != "image/jpeg" && mimeType != "image/webp") return@withContext null
+        val actualHash = MessageDigest.getInstance("SHA-256").digest(bytes).toHex()
+        if (actualHash != expectedHash) return@withContext null
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth !in 1..16384 || bounds.outHeight !in 1..16384) return@withContext null
+
+        mutex.withLock {
+            directory.mkdirs()
+            findSameContent(actualHash, bytes.size.toLong())?.let { same ->
+                val reused = same.copy(timestamp = timestamp, sha256 = actualHash)
+                hidden = hidden - reused.uri
+                prefs.edit().putStringSet("hidden_images", hidden).apply()
+                history = retainHistory(listOf(reused) + history.filterNot { it.uri == same.uri })
+                save()
+                publish()
+                return@withLock reused
+            }
+            val extension = when (mimeType) { "image/jpeg" -> "jpg"; "image/webp" -> "webp"; else -> "png" }
+            val file = File(directory, "${UUID.randomUUID()}.$extension")
+            try {
+                file.writeBytes(bytes)
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file).toString()
+                val cached = ClipboardImage(uri, mimeType, timestamp, label = "图片", source = "cyime-sync", sha256 = actualHash)
+                history = retainHistory(listOf(cached) + history)
+                reclaimUnreferenced()
+                evictOverBudget(keep = setOf(file.name))
+                save()
+                publish()
+                cached
+            } catch (e: Exception) {
+                file.delete()
+                null
+            }
+        }
+    }
 
     /** A history copy with the same bytes. Old records without a hash are hashed only when the size matches. */
     private fun findSameContent(hash: String, size: Long): ClipboardImage? = history.firstOrNull { item ->

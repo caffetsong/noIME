@@ -26,7 +26,7 @@ SOURCE_PATHS = ["app/src/main", "app/build.gradle.kts", "app/build-logic",
                 "gradlew", "gradlew.bat", ".gitmodules", ".gitattributes", "scripts", "tools"]
 HELPERS = {"scripts/auto-deliver.py", "scripts/test_auto_deliver.py"}
 GRADLE_ARGS = ["--max-workers=1", "--no-parallel", "--no-daemon", "--console=plain",
-               "-Dorg.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8",
+               "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8",
                "-Pkotlin.compiler.execution.strategy=in-process"]
 
 class DeliveryError(RuntimeError):
@@ -667,6 +667,17 @@ class Delivery:
             elif status != "not-run":
                 raise DeliveryError("Missing/invalid layout gate status; not claiming unexecuted tests passed.")
 
+    def require_p0_gate(self, artifacts):
+        """发版前 P0 门禁（scripts/p0_gate.py）：同一提交跑过且全过，要发的每个安装包都在测试设备上冒烟过。没有跳过开关。"""
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("cyime_p0_gate", Path(__file__).with_name("p0_gate.py"))
+        gate = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(gate)
+        try:
+            gate.check_receipt(self.root, self.commit, artifacts)
+        except gate.GateError as exc:
+            raise DeliveryError(f"P0 门禁：{exc}") from None
+
     def check_remote_tag(self):
         refs = self.git("ls-remote", "origin", f"refs/tags/{self.version}", f"refs/tags/{self.version}^{{}}")
         values = [line.split() for line in refs.splitlines() if line.strip()]
@@ -678,6 +689,7 @@ class Delivery:
     def publish(self, artifacts):
         self.stage("PUBLISH")
         self.publication_gate([a["edition"] for a in artifacts])
+        self.require_p0_gate(artifacts)
         self.check_remote_tag()
         info = self.release_info()
         if info is None:

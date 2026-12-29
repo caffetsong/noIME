@@ -19,6 +19,7 @@ data class SmartPredictionUiState(
     val isInitialized: Boolean = false,
     val cacheSize: Int = 0,
     val observations: Long = 0,
+    val phrasePairs: Int = 0,
     val profileSize: Int = 0,
     val learningStatus: String = "",
     val isSaving: Boolean = false,
@@ -54,7 +55,7 @@ class SmartPredictionSettingsViewModel(application: Application) : AndroidViewMo
     private suspend fun updateLearningCounts() {
         val data = withContext(Dispatchers.IO) { AssociationManager.learningData(context) }
         _uiState.update { it.copy(cacheSize = data.uniqueSequences, observations = data.observations,
-            profileSize = data.continuations.size) }
+            phrasePairs = data.phrases.size, profileSize = data.continuations.size) }
     }
 
     /** 操作自己要换成功提示时写这里（比如导入的是文字文件），null 用 learningOperation 的默认提示。 */

@@ -11,7 +11,7 @@ icon: "应"
 description: 复制对方的消息，再点键盘菜单里的「AI 回复」，给出几条回复，点一条发到输入框。可选讯飞星火 X2 或自己的 OpenAI 兼容接口，密钥只存在手机里。
 
 # 插件版本
-version: 0.9.1
+version: 0.10.0
 
 # 插件分类：tool 工具类（多开）
 type: tool
@@ -20,8 +20,8 @@ activation: multi
 # 入口脚本
 entry: main.lua
 
-# 宿主最低版本要求（工具栏按钮与工具面板契约）
-minHostVersion: 1.15.37
+# 宿主最低版本要求（共用的 AI 接口模块 require("cyime_ai") 从 1.16.12 起才有）
+minHostVersion: 1.16.12
 
 # 工具栏入口：点击打开该插件的通用面板
 toolbarButtons:

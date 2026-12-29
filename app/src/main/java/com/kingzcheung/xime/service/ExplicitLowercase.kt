@@ -7,6 +7,7 @@ package com.kingzcheung.xime.service
 internal object ExplicitLowercase {
     private const val TTL_MS = 1000L
     @Volatile private var pending: Pair<String, Long>? = null
+    @Volatile private var wordPendingAt: Long? = null
 
     fun mark(letter: String, now: Long = android.os.SystemClock.uptimeMillis()) {
         pending = if (letter.length == 1 && letter[0].isLowerCase()) letter to now else null
@@ -20,5 +21,16 @@ internal object ExplicitLowercase {
         val (letter, at) = pending ?: return false
         pending = null
         return letter == key && now - at in 0..TTL_MS
+    }
+
+    /** 用户在句首点 Shift 取消自动大写后滑行出词：这一笔不按句首自动大写。 */
+    fun markWord(now: Long = android.os.SystemClock.uptimeMillis()) {
+        wordPendingAt = now
+    }
+
+    fun consumeWord(now: Long = android.os.SystemClock.uptimeMillis()): Boolean {
+        val at = wordPendingAt ?: return false
+        wordPendingAt = null
+        return now - at in 0..TTL_MS
     }
 }

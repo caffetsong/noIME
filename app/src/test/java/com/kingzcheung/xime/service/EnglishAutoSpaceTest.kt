@@ -30,12 +30,22 @@ class EnglishAutoSpaceTest {
     }
 
     @Test fun nextKeyRules() {
-        // 紧接着的空格不重复；句末标点挪到空格前面；右括号去掉空格；其他键照常。
+        // 紧接着的空格不重复；句末标点删掉词后空格，仅当「标点后自动加空格」开启时在标点后补空格；右括号去掉空格；其他键照常。
         assertEquals("", EnglishAutoSpace.replacementFor("space"))
-        for (p in listOf(".", ",", "?", "!", ":", ";")) assertEquals("$p ", EnglishAutoSpace.replacementFor(p))
-        for (p in listOf(")", "]", "}")) assertEquals(p, EnglishAutoSpace.replacementFor(p))
-        for (k in listOf("a", "A", "1", "(", "'", "\"", "-", "@", "，", "。", "enter", "delete", "ime_switch"))
+        assertEquals("", EnglishAutoSpace.replacementFor("space", punctuationSpace = true))
+        for (p in listOf(".", ",", "?", "!", ":", ";")) {
+            assertEquals("标点后自动加空格关闭时不应补空格: $p", p, EnglishAutoSpace.replacementFor(p))
+            assertEquals("标点后自动加空格关闭时不应补空格: $p", p, EnglishAutoSpace.replacementFor(p, punctuationSpace = false))
+            assertEquals("标点后自动加空格开启时应保留标点后空格: $p", "$p ", EnglishAutoSpace.replacementFor(p, punctuationSpace = true))
+        }
+        for (p in listOf(")", "]", "}")) {
+            assertEquals(p, EnglishAutoSpace.replacementFor(p))
+            assertEquals(p, EnglishAutoSpace.replacementFor(p, punctuationSpace = true))
+        }
+        for (k in listOf("a", "A", "1", "(", "'", "\"", "-", "@", "，", "。", "enter", "delete", "ime_switch")) {
             assertNull(k, EnglishAutoSpace.replacementFor(k))
+            assertNull(k, EnglishAutoSpace.replacementFor(k, punctuationSpace = true))
+        }
     }
 
     @Test fun pageSwitchKeysKeepTheAutoSpaceForTheSymbolTypedNext() {
@@ -80,10 +90,11 @@ class EnglishAutoSpaceTest {
     }
 
     @Test fun punctuationSpaceArmsWithThePunctuation() {
-        // 补的空格交给同一套“下一个键”规则：光标前应是“标点+空格”。
+        // 补的空格交给同一套“下一个键”规则：光标前应是“标点+空格”；连打标点只在开着「标点后自动加空格」时保留尾部空格。
         val autoSpace = EnglishAutoSpace()
         autoSpace.arm(",")
         assertEquals(", ", autoSpace.take())
-        assertEquals(". ", EnglishAutoSpace.replacementFor("."))
+        assertEquals(". ", EnglishAutoSpace.replacementFor(".", punctuationSpace = true))
+        assertEquals(".", EnglishAutoSpace.replacementFor(".", punctuationSpace = false))
     }
 }

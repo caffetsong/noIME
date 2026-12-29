@@ -12,8 +12,9 @@
       "build_type": "release",
       "dev_tools": true,
       "offline_models": false,
-      "t9_model": "@best_private",
-      "private_gloss": true,
+      "t9_model": "@best_public",
+      "t9_rerank": "@best_public",
+      "private_gloss": false,
       "cylm": false,
       "exclude_dicts": [],
       "install": true,
@@ -23,6 +24,7 @@
       "build_type": "release",
       "offline_models": false,
       "t9_model": null,
+      "t9_rerank": null,
       "exclude_dicts": [],
       "install": false
     },
@@ -31,6 +33,7 @@
       "offline_models": true,
       "offline_ids": ["ochwpro", "sensevoice-multilingual-int8", "speaker-campplus-zh", "translate-zh-en", "translate-en-zh"],
       "t9_model": "@best_public",
+      "t9_rerank": "@best_public",
       "exclude_dicts": [],
       "install": false
     },
@@ -40,6 +43,7 @@
       "audience": "elder",
       "offline_ids": ["ochwpro", "paraformer-zh-en-int8", "sensevoice-multilingual-int8", "speaker-campplus-zh"],
       "t9_model": "@best_private",
+      "t9_rerank": "@best_public",
       "exclude_dicts": [],
       "install": false
     },
@@ -49,6 +53,7 @@
       "audience": "friend",
       "offline_ids": ["ochwpro", "paraformer-zh-en-int8", "sensevoice-multilingual-int8", "speaker-campplus-zh"],
       "t9_model": "@best_public",
+      "t9_rerank": "@best_public",
       "exclude_dicts": [],
       "install": false
     }

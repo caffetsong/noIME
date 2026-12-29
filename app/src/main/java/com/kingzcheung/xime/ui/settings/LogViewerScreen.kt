@@ -340,11 +340,7 @@ private fun LogFilesList(
             }
         } else {
             item {
-                Text(
-                    text = "日志文件 (${logFiles.size})",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                SettingsGroupTitle("日志文件 (${logFiles.size})")
             }
             
             items(logFiles) { file ->

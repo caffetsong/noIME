@@ -42,6 +42,11 @@ class T9ReportedRegressionTest {
             try { context.assets.open("rime/$name").use { i -> File(fixture, name).outputStream().use { i.copyTo(it) } } }
             catch (_: java.io.FileNotFoundException) { }
         }
+        // The shipped sentence model (rime/t9_ngram.lm and the pause rerank beside it) ranks these cases in the app;
+        // the fixture used to take only the manifest's files, so the cases ran without it (12-14 emulator).
+        File(user).listFiles()?.filter { it.isFile && (it.name.startsWith("t9_ngram") || it.name.startsWith("t9_rerank")) }
+            ?.forEach { source -> File(fixture, source.name).outputStream().use { o -> source.inputStream().use { it.copyTo(o) } } }
+        assertTrue("整句模型不在 ${'$'}user：测试包要像正式包一样带 t9_ngram.lm", File(fixture, "t9_ngram.lm").isFile)
         File(fixture, "default.custom.yaml").writeText("patch:\n  schema_list:\n    - schema: t9_pinyin\n    - schema: rime_ice\n")
         val baseline = InstrumentationRegistry.getArguments().getString("t9_baseline") == "true"
         val learned = InstrumentationRegistry.getArguments().getString("t9_learned") == "true"
@@ -180,7 +185,9 @@ class T9ReportedRegressionTest {
             lockedReadings = emptyList()
             // Check before engine destruction resets the scorer lifecycle.
             if (!baseline && InstrumentationRegistry.getArguments().getString("t9_cases", "").isEmpty())
-                assertEquals("grammar=ready;sentence=ready", engine.t9ScoringStatus())
+                // The nine-key grammar model (.gram) is retired (CandidateModelCatalog: 已停用) and no edition ships it; the
+                // sentence model is checked above, where the fixture is made.
+                assertFalse(engine.t9ScoringStatus(), engine.t9ScoringStatus().contains("sentence=unavailable"))
             // Long-press delete forgets learning only: a dictionary word without a learning
             // record stays in place (result 2), and a stale revision is rejected (result 0).
             input("6364986743663")

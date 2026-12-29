@@ -26,6 +26,10 @@ data class CustomKeyboardLayout(
     val mergedGroups: List<String> = rows.flatten().filter { it.length > 1 }
     /** Four staggered rows of single letters (6/7/6/7, Typewise): a honeycomb, not the ten-unit frame. */
     val honeycomb: Boolean get() = rows.map { it.size } == HONEYCOMB_ROWS
+    /** Five rows of single letters (4/6/6/6/4, ClearFlow): 5×6 ortholinear center grid flanked by sidebars. */
+    val clearFlow: Boolean get() = rows.map { it.size } == CLEARFLOW_ROWS
+    /** Non-QWERTY geometric grids (Typewise honeycomb or ClearFlow 5×6) without a 10/9/7 reference frame. */
+    val specialGrid: Boolean get() = honeycomb || clearFlow
 
     // 功能键只存宽度，不写进字母行，避免改变方案、编码和合并键。
     fun supportsSideKey(key: String) = isSideKey(key) && rows.size == 3
@@ -52,7 +56,7 @@ data class CustomKeyboardLayout(
 
     fun valid(): Boolean {
         if (name.isBlank() || name.length > 32) return false
-        if (honeycomb) return (id in BuiltinLetterLayouts.ids || id.matches(Regex("custom_pinyin_[a-f0-9]{32}"))) &&
+        if (specialGrid) return (id in BuiltinLetterLayouts.ids || id.matches(Regex("custom_pinyin_[a-f0-9]{32}"))) &&
             rows.flatten().all { it.length == 1 && it[0] in 'a'..'z' } &&
             rows.flatten().joinToString("").toSet() == ('a'..'z').toSet()
         // 内置排列（QWJRTK、Cyletix10、Colemak）是起点，按键可以像自定义布局一样调整（方案由当前排列生成）。
@@ -68,7 +72,7 @@ data class CustomKeyboardLayout(
     fun typingRows(): List<List<String>> = rows.map { row -> row.filterNot { it == EMPTY_SLOT } }
     fun hasSemicolon() = rows.any { ";" in it }
     private fun hasExtraSlot() = hasSemicolon() || rows.any { EMPTY_SLOT in it }
-    fun withSpareSlot(): CustomKeyboardLayout = if (hasExtraSlot() || honeycomb) this else
+    fun withSpareSlot(): CustomKeyboardLayout = if (hasExtraSlot() || specialGrid) this else
         copy(rows = rows.mapIndexed { index, row -> if (index == 1) row + EMPTY_SLOT else row })
     fun setSemicolonEnabled(enabled: Boolean): CustomKeyboardLayout {
         val layout = withSpareSlot()
@@ -87,8 +91,8 @@ data class CustomKeyboardLayout(
         hasExtraSlot() -> listOf(BASE[0], BASE[1] + ";", BASE[2])
         else -> BASE
     }
-    /** A honeycomb has no QWERTY position to compare with, so no letter counts as moved. */
-    fun movedLetters(): Set<Char> = if (honeycomb) emptySet() else rows.zip(referenceRows()).flatMap { (row, original) ->
+    /** Non-QWERTY geometric grids have no QWERTY position to compare with, so no letter counts as moved. */
+    fun movedLetters(): Set<Char> = if (specialGrid) emptySet() else rows.zip(referenceRows()).flatMap { (row, original) ->
         row.joinToString("").zip(original).filter { (letter, base) -> letter != base && letter in 'a'..'z' }.map { it.first }
     }.toSet()
     fun isRed(letter: Char): Boolean = letter.lowercaseChar().let {
@@ -131,7 +135,7 @@ data class CustomKeyboardLayout(
      * 拿分号键占掉的那一格，26 个字母各占一格不落空，分号键自己不带角标。不在这个布局里的键、分号键返回 null。
      */
     fun positionLetter(key: String): String? {
-        if (honeycomb) return key.takeIf { it.length == 1 && rows.any { row -> key in row } }
+        if (specialGrid) return key.takeIf { it.length == 1 && rows.any { row -> key in row } }
         val reference = referenceRows()
         val slots = buildMap<String, Char> {
             rows.forEachIndexed { rowIndex, row ->
@@ -156,8 +160,8 @@ data class CustomKeyboardLayout(
             row.forEach { key ->
                 if (key == EMPTY_SLOT) { column++; return@forEach }
                 val source = base[key.first().toString()] ?: KeyGestureConfig()
-                // Swipes keep their physical position; a honeycomb has none to keep, so each letter keeps its own.
-                val hint = if (honeycomb) source.swipeUp else base[referenceRows()[rowIndex][column].toString()]?.swipeUp
+                // Swipes keep their physical position; non-QWERTY geometric grids have none to keep, so each letter keeps its own.
+                val hint = if (specialGrid) source.swipeUp else base[referenceRows()[rowIndex][column].toString()]?.swipeUp
                 result[key] = source.copy(
                     tap = GestureDef(label = key, value = key.first().toString()), swipeUp = hint,
                     longPress = if (key.length == 1) source.longPress else mergedLongPress(key, base)
@@ -186,7 +190,8 @@ data class CustomKeyboardLayout(
                 ?: error("中文26键缺少拼写器配置")
             check(speller.value.contains("  algebra:")) { "中文26键缺少编码规则" }
             val exact = MergedLetterSpelling(mergedGroups, MergedLetterSpelling.reservedKeys(speller.value))
-            val rules = typoRulesAsFuzz(speller.value).replaceFirst("speller:",
+            // 少见的儿化词（头儿 tour）只给一键一个字母的键盘，合并键上会盖过有人这类常用词，同 14 键。
+            val rules = typoRulesAsFuzz(speller.value).replace("abbrev/^[-=](.+)\$/", "abbrev/^-(.+)\$/").replaceFirst("speller:",
                 "speller:\n  cyime_exact_letters: \"${exact.aliases}\"")
             // 最长全拼音节六个字母（如 zhuang），同一音节可以混用点按和精确字母。
             val exactRules = exact.derives(0..5).joinToString("") { "    - \"$it\"\n" }
@@ -196,9 +201,49 @@ data class CustomKeyboardLayout(
             val letters = "abcdefghijklmnopqrstuvwxyz"
             text = text.replace("cyime_particle_shortcuts:/common\n  alphabet: $letters",
                 "cyime_particle_shortcuts:/common\n  alphabet: ${encode(letters)}")
+            // 自建合并键全拼不查 26 键纠错棱镜，只跑停顿整句重排（F3），并对齐合并键束宽与学习占比。
+            text = text
+                .replace(Regex("(?m)^    - cyime_omission[ \\t]*\\n"), "")
+                .replace(Regex("(?m)^    - cyime_letter_swap[ \\t]*\\n"), "")
+                .replace(Regex("(?m)^cyime_edit_schema:.*\\n"), "")
+                .replace(Regex("(?m)^cyime_omission_schema:.*$"), "cyime_omission_schema: \"\"")
+                .replace(Regex("(?m)^  sentence_beam: \\d+$"), "  sentence_beam: 16")
+                .replace(Regex("(?m)^  learned_evidence_share: [0-9.]+$"), "  learned_evidence_share: 0")
+            if (!text.contains("cyime_rare_merged_keys:")) {
+                text = text.trimEnd() + "\ncyime_rare_merged_keys: true\n"
+            }
+            englishSchemaId?.let { text = withLayoutEnglish(text, it) }
+            text = refineOnly(text)
         }
         return text
     }
+
+    /**
+     * 英文词（雾凇 melt_eng）在这个布局上的拼写表方案（#1005、#730 评论）。合并键点按只送键上第一个字母：io、jk 合并时
+     * ok 打出来是 ij、hello 是 helli，雾凇的英文拼写只认原字母，这些词出不来；14 键有自己按合并键编好的英文表。
+     * 没有合并键时 null（26 个字母各有一键，只是位置不同，照样对得上）。
+     */
+    val englishSchemaId: String? get() = if (mergedGroups.isNotEmpty()) ENGLISH_PREFIX + id else null
+
+    /**
+     * 只给本布局编英文拼写表、不是输入方式的方案（同 melt_eng 列在依赖里）：词表还是 melt_eng，拼写是雾凇英文的规则
+     * 再加本布局的合并键派生（同中文 [mergedRules]），点按的代表字母和长按选的另一个字母都认。
+     */
+    fun englishSchema(): String? = englishSchemaId?.let { schemaId ->
+        "# CyIME 生成：自建布局 ${JSONObject.quote(name)} 的英文词拼写表，改布局时重写，不要手改。\n" +
+            "schema:\n  schema_id: $schemaId\n  name: ${JSONObject.quote("$name English")}\n  version: \"1\"\n" +
+            "speller:\n  alphabet: zyxwvutsrqponmlkjihgfedcbaZYXWVUTSRQPONMLKJIHGFEDCBA\n  delimiter: \" '\"\n" +
+            "  algebra:\n    __include: melt_eng.schema:/algebra_rime_ice\n    __append:\n" +
+            mergedGroups.joinToString("") { "      - derive/[${it.drop(1)}]/${it[0]}/\n" } +
+            "translator:\n  dictionary: melt_eng\n  prism: $schemaId\n"
+    }
+
+    /**
+     * 主方案里的英文翻译器改查 [prism]，并把它列进依赖让部署编出来。和 14 键英文一样不补全：合并键上几个键
+     * 对得上的长词很多（geren 补出 greenland），只给拼全了的词（ij → ok，giid → good）。找不到这两处时原样不动。
+     */
+    internal fun withLayoutEnglish(text: String, prism: String): String =
+        rewireLayoutEnglish(text, prism)
     /**
      * 合并键的拼写规则：每组派生一条，把组里其他字母换成代表字母（键上第一个字母，点按送的就是它），原拼写保留。
      * 点按打出的全是代表字母，和原来整表 xlit 一样；长按气泡选的另一个字母（如 we 键的 e）也照原拼音认，
@@ -220,7 +265,34 @@ data class CustomKeyboardLayout(
     }
 
     companion object {
+        /**
+         * 合并键布局停一下只整理（整句重排、单打一个词看前文），不补漏键、打反：26 键的纠错索引按每键一个字母编，
+         * 合并键送的是代表字母，对不上。补查方案写成空名，引擎就只整理（同 14 键双拼，见 pauseRefines）。
+         */
+        internal fun refineOnly(text: String): String {
+            val rest = text.replace(Regex("(?m)^cyime_edit_schema:.*\\r?\\n"), "")
+            val line = Regex("(?m)^cyime_omission_schema:[^\\r\\n]*")
+            return if (line.containsMatchIn(rest)) rest.replace(line, "cyime_omission_schema: \"\"")
+                else rest.trimEnd() + "\n\ncyime_omission_schema: \"\"\n"
+        }
+
         const val EMPTY_SLOT = "_"
+        /** 自建合并键布局的英文拼写表方案名前缀（[englishSchemaId]），只给部署编表用，不在方案列表里。 */
+        const val ENGLISH_PREFIX = "cyime_layout_eng_"
+
+        /**
+         * 主方案（全拼或双拼自建合并键布局）里的英文翻译器改查 [prism]，并把它列进依赖让部署编出来（F8）。
+         */
+        internal fun rewireLayoutEnglish(text: String, prism: String): String {
+            val section = Regex("(?ms)^melt_eng:[ \\t]*\\r?\\n.*?(?=^[a-zA-Z_][a-zA-Z_0-9]*:|\\z)")
+            val block = section.find(text) ?: return text
+            if (!Regex("(?m)^  dependencies:[ \\t]*\\r?\\n").containsMatchIn(text)) return text
+            val body = block.value.substringAfter('\n').replace(Regex("(?m)^  (?:prism|enable_completion):.*\\r?\\n"), "")
+            val rewired = text.replaceRange(block.range,
+                "melt_eng:\n  prism: $prism\n  enable_completion: false\n$body")
+            if (Regex("(?m)^    - ${Regex.escape(prism)}[ \\t]*\\r?$").containsMatchIn(rewired)) return rewired
+            return rewired.replaceFirst(Regex("(?m)^  dependencies:[ \\t]*\\r?\\n"), "  dependencies:\n    - $prism\n")
+        }
         const val SHIFT = "@shift"
         const val DELETE = "@delete"
         const val MIN_SIDE_WIDTH = 0.8f
@@ -233,6 +305,7 @@ data class CustomKeyboardLayout(
         /** 1.15.19 及以前生成的整表替换规则（字母表 → 代表字母），初始化时换成 [mergedRules]。 */
         fun legacyRule(layout: CustomKeyboardLayout) = "    - xlit/abcdefghijklmnopqrstuvwxyz/${layout.encode("abcdefghijklmnopqrstuvwxyz")}/\n"
         val HONEYCOMB_ROWS = listOf(6, 7, 6, 7)
+        val CLEARFLOW_ROWS = listOf(4, 6, 6, 6, 4)
         val BASE = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
         fun fresh() = CustomKeyboardLayout("custom_pinyin_" + UUID.randomUUID().toString().replace("-", ""), "我的布局", BASE.map { it.map(Char::toString) })
     }
@@ -297,6 +370,13 @@ object CustomKeyboardLayouts {
             .put("widths", JSONObject().apply { layout.widths.forEach { (key, width) -> put(key, width.toDouble()) } })) }
         writeAtomically(File(context.filesDir, "custom-keyboard-layouts.json"), array.toString())
     }
+    /** 布局的英文拼写表方案（[CustomKeyboardLayout.englishSchema]）；拆回没有合并键时删掉旧的。内容没变不重写。 */
+    private fun writeEnglishSchema(dir: File, layout: CustomKeyboardLayout) {
+        val file = File(dir, "${CustomKeyboardLayout.ENGLISH_PREFIX}${layout.id}.schema.yaml")
+        val text = layout.englishSchema() ?: run { file.delete(); return }
+        if (file.takeIf { it.isFile }?.readText() != text) writeAtomically(file, text)
+    }
+
     private fun writeAtomically(file: File, content: String) {
         val pending = File(file.parentFile, file.name + ".pending")
         try {
@@ -319,6 +399,7 @@ object CustomKeyboardLayouts {
             val schema = File(dir, "${layout.id}.schema.yaml")
             val previous = schema.takeIf { it.isFile }?.readText()
             try {
+                writeEnglishSchema(dir, layout)
                 writeAtomically(schema, layout.schema(base.readText()))
                 persist(context, updated)
             } catch (e: Exception) {
@@ -359,6 +440,8 @@ object CustomKeyboardLayouts {
             for (id in BuiltinLetterLayouts.ids + saved.keys) {
                 val file = File(dir, "$id.schema.yaml")
                 if (!file.isFile) continue
+                // 主方案下面会改查这张英文拼写表，先写好（升级上来的布局也补上，#1005）。
+                saved[id]?.takeIf { it.valid() }?.let { writeEnglishSchema(dir, it) }
                 val old = file.readText()
                 val updated = refreshedSchema(base, old, saved[id]) ?: continue
                 if (updated == old) continue
@@ -384,6 +467,9 @@ object CustomKeyboardLayouts {
                     .replaceFirst(Regex("^translator:\\r?\\n"), "translator:\n  enable_correction: true\n  cyime_neighbor_correction: true\n")
                 updated = updated.replaceRange(section.range, translator)
             }
+            // 中文 26 键换成了商店里的版本时，布局的方案不跟着重新生成（refreshedSchema），旧文件里的纠错索引在这里拿掉。
+            if (layout.mergedGroups.isNotEmpty() && Regex("(?m)^cyime_(?:omission|edit)_schema:").containsMatchIn(updated))
+                updated = CustomKeyboardLayout.refineOnly(updated)
             if (updated == old) continue
             val backup = File(context.filesDir, "rime-upgrade-backups/neighbor-correction/${file.name}")
             if (!backup.exists()) { backup.parentFile!!.mkdirs(); writeAtomically(backup, old) }
@@ -399,16 +485,30 @@ object CustomKeyboardLayouts {
             val previous = schema.takeIf { it.isFile }?.readText()
             // Remove only the schema we own; user dictionaries and learned data are retained.
             check(!schema.exists() || schema.delete()) { "无法删除布局配置" }
+            File(schema.parentFile, "${CustomKeyboardLayout.ENGLISH_PREFIX}$id.schema.yaml").delete()
             try { persist(context, old.filterNot { it.id == id }) }
             catch (e: Exception) { if (previous != null) writeAtomically(schema, previous); throw e }
             cached = old.filterNot { it.id == id }
         }
         CustomLayoutSymbols.clear(context, id)
+        LetterLayouts.clearIfUsing(context, id)
         // 删掉双拼在这个布局上的版本；正在用时换回那个双拼方案的 26 键。
         DoublePinyinSchemes.syncLayouts(context)
-        if (SettingsPreferences.getCurrentSchema(context) == id) SettingsPreferences.setCurrentSchema(context, "rime_ice")
+        if (SettingsPreferences.getCurrentSchema(context) == id) {
+            SettingsPreferences.setCurrentSchema(context, "rime_ice")
+            InputModes.selectProfile(context, "rime_ice")
+        }
         SchemaManager.setEnabledSchemas(context, (remaining + "rime_ice").distinct())
         notifyChanged(context)
+    }
+
+    /** 快速重命名自建布局（不改变按键排列），同步重写其 .schema.yaml 并通知部署。 */
+    fun rename(context: Context, id: String, newName: String) {
+        val trimmed = newName.trim()
+        require(trimmed.length in 1..32) { "布局名称需为 1 至 32 个字" }
+        val existing = load(context).firstOrNull { it.id == id } ?: error("未找到该自定义布局")
+        if (existing.name == trimmed) return
+        save(context, existing.copy(name = trimmed))
     }
     /** 布局管理里的「滑动精确选字母」：存开关、重写导入方案的布局版本，再按改布局一样通知部署。在后台线程调用。 */
     fun setImportedExactSwipe(context: Context, on: Boolean) {

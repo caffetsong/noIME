@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -12,19 +13,54 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import com.kingzcheung.xime.ui.i18n.UiToast
 import java.lang.ref.WeakReference
 
 /** Only bridges Android permission/settings focus. Camera and review UI belong to the IME. */
 class DocumentOcrActivity : ComponentActivity() {
     companion object {
+        private const val EXTRA_RETURN_TO_HOST = "return_to_host"
         private var pending = false
         private var pickingImage = false
         private var host: WeakReference<DocumentOcrActivity>? = null
+        @Volatile
+        private var lastExternalHostPackage: String? = null
+        @Volatile
+        private var activeReturnHostPackage: String? = null
+
+        fun noteExternalHostPackage(packageName: String?, ownPackage: String) {
+            if (!packageName.isNullOrBlank() && packageName != ownPackage) {
+                lastExternalHostPackage = packageName
+            }
+        }
+
+        fun isHostActive(): Boolean = host?.get()?.let { !it.isFinishing && !it.isDestroyed } == true
+
+        fun hasExternalReturnHost(): Boolean = host?.get()?.let {
+            !it.isFinishing && !it.isDestroyed && it.intent.getBooleanExtra(EXTRA_RETURN_TO_HOST, false)
+        } == true
+
+        fun externalReturnPackage(): String? = if (hasExternalReturnHost()) activeReturnHostPackage else null
+
         fun takePending(): Boolean = if (pickingImage) false else pending.also { pending = false }
-        fun finishHost() { host?.get()?.finish(); host = null; OcrGallerySelection.uri.value = null }
-        fun finishHiddenHost() { if (!pending && !pickingImage) finishHost() }
+        fun finishHost() {
+            host?.get()?.finish(); host = null
+            activeReturnHostPackage = null
+            OcrGallerySelection.uri.value = null; OcrGallerySelection.unreadSince = null
+        }
+        fun finishHiddenHost() {
+            if (pending || pickingImage) return
+            val current = host?.get()
+            if (current != null && !current.isFinishing &&
+                OcrGallerySelection.waitsForReturn(SystemClock.elapsedRealtime(), current.hasWindowFocus())) {
+                current.opened = false   // 弹窗关掉、焦点回来时再弹键盘（onWindowFocusChanged）
+                return
+            }
+            finishHost()
+        }
         fun open(context: Context) {
             OcrGallerySelection.uri.value = null
+            activeReturnHostPackage = null
             context.startActivity(Intent(context, DocumentOcrActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
         fun requestCamera(context: Context) {
@@ -36,8 +72,11 @@ class DocumentOcrActivity : ComponentActivity() {
             pending = true
             pickingImage = true
             host?.get()?.let { it.openGallery(); return }
+            activeReturnHostPackage = lastExternalHostPackage
             context.startActivity(Intent(context, DocumentOcrActivity::class.java)
-                .putExtra("pick_image", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                .putExtra("pick_image", true)
+                .putExtra(EXTRA_RETURN_TO_HOST, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
     private var editor: EditText? = null
@@ -52,7 +91,10 @@ class DocumentOcrActivity : ComponentActivity() {
     }
     private val gallery = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         pickingImage = false
-        if (uri != null) OcrGallerySelection.uri.value = uri
+        if (uri != null) {
+            OcrGallerySelection.unreadSince = SystemClock.elapsedRealtime()
+            OcrGallerySelection.uri.value = uri
+        }
         galleryReturned = true
         // A restored Activity/process must also return to OCR, including picker cancellation.
         // Keep the request alive until window focus allows showKeyboard() to run.
@@ -60,7 +102,7 @@ class DocumentOcrActivity : ComponentActivity() {
         showKeyboard()
     }
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
-        if (!allowed) Toast.makeText(this, "未允许相机，可稍后重试", Toast.LENGTH_SHORT).show()
+        if (!allowed) UiToast.makeText(this, "未允许相机，可稍后重试", Toast.LENGTH_SHORT).show()
         if (intent.getBooleanExtra("permission_only", false)) { pending = true; finish() }
         else showKeyboard()
     }
@@ -119,7 +161,10 @@ class DocumentOcrActivity : ComponentActivity() {
             pickingImage = false
             pending = false
         }
-        if (host?.get() === this) host = null
+        if (host?.get() === this) {
+            host = null
+            activeReturnHostPackage = null
+        }
         super.onDestroy()
     }
 }

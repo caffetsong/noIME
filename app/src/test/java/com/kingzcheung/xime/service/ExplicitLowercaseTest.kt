@@ -23,4 +23,12 @@ class ExplicitLowercaseTest {
         ExplicitLowercase.mark("A", now = 100)
         assertFalse(ExplicitLowercase.consume("A", now = 150))
     }
+
+    @Test fun `marked lowercase word skips auto capital once within a second`() {
+        ExplicitLowercase.markWord(now = 1_000)
+        assertTrue(ExplicitLowercase.consumeWord(now = 1_400))
+        assertFalse(ExplicitLowercase.consumeWord(now = 1_450))
+        ExplicitLowercase.markWord(now = 2_000)
+        assertFalse(ExplicitLowercase.consumeWord(now = 3_500))
+    }
 }

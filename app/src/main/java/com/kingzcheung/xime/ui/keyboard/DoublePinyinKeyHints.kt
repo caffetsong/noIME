@@ -42,11 +42,27 @@ internal val LocalDoublePinyinKeyHints = staticCompositionLocalOf<Map<Char, Doub
 /** 韵母按键上的写法：v 写作 ü（lü、lüe），与常见双拼键位图、双拼方案页一致。 */
 internal fun doublePinyinFinalLabel(final: String) = final.replace('v', 'ü')
 
-internal fun doublePinyinKeyHints(scheme: DoublePinyinScheme): Map<Char, DoublePinyinKeyHint> =
-    scheme.keyLabels().mapNotNull { (key, labels) ->
+internal fun doublePinyinKeyHints(
+    scheme: DoublePinyinScheme,
+    semicolonOnL: Boolean = false,
+): Map<Char, DoublePinyinKeyHint> {
+    val base = scheme.keyLabels().mapNotNull { (key, labels) ->
         val finals = labels.second.map(::doublePinyinFinalLabel).filter { it != key.toString() }
         if (labels.first == null && finals.isEmpty()) null else key to DoublePinyinKeyHint(labels.first, finals)
     }.toMap()
+    return if (semicolonOnL && scheme.usesSemicolon) base.withSemicolonOnL() else base
+}
+
+/**
+ * 没有分号键的键盘（14 键、自建合并键布局）：ing 在分号上的方案（微软双拼）把分号并到 L 键上打
+ * （DoublePinyinScheme.k14Schema、layoutSchema 的 semicolonOnL），提示也写到 L 键上，接在 L 自己的韵母后面（GitHub #1259：
+ * 14 键微软双拼不知道 ing 在哪）。没有分号提示的方案原样返回。
+ */
+internal fun Map<Char, DoublePinyinKeyHint>.withSemicolonOnL(): Map<Char, DoublePinyinKeyHint> {
+    val semicolon = get(';') ?: return this
+    val l = get('l')
+    return (this - ';') + ('l' to DoublePinyinKeyHint(l?.initial ?: semicolon.initial, (l?.finals.orEmpty() + semicolon.finals).distinct()))
+}
 
 /**
  * 这个键的提示，大小写都认。单个字母（或微软双拼的分号）键取它自己的；合并键（14 键的 qw、自建布局的 as）把键上每个字母的
@@ -141,6 +157,49 @@ internal fun cornerTextEm(text: String?): Float = text.orEmpty().sumOf { c ->
     }
 }.toFloat()
 
+/** 同排各键共用的三层高度与字母字号：只看键高、角标字号、字母原字号和系统字号，不随单键韵母个数抖动（#1255）。 */
+internal data class DoublePinyinCornerBands(
+    val bandSp: Float,
+    val topBandDp: Float,
+    val bottomBandDp: Float,
+    val letterSp: Float,
+    val letterOffsetDp: Float,
+)
+
+internal fun uniformDoublePinyinCornerBands(
+    heightDp: Float,
+    hintSp: Float,
+    labelSp: Float,
+    fontScale: Float,
+    minLines: Int = 2,
+): DoublePinyinCornerBands? {
+    val fs = fontScale.coerceAtLeast(0.1f)
+    if (heightDp <= 0f) return null
+    var sp = hintSp
+    while (true) {
+        val topBand = TOP_PADDING_DP + sp * 1.2f * fs
+        val minBottom = BOTTOM_PADDING_DP + minLines * MIN_FONT_SP * LINE_HEIGHT_EM * fs
+        val maxBottom = maxOf(minBottom, BOTTOM_PADDING_DP + 2 * sp * LINE_HEIGHT_EM * fs)
+        val bottomBand = (heightDp * 0.34f).coerceIn(minBottom, maxBottom)
+        val middle = heightDp - topBand - bottomBand - 2 * LETTER_CLEARANCE_DP
+        val letterSp = minOf(labelSp, middle / (1.2f * fs))
+        if (letterSp >= MIN_LETTER_SP) {
+            return DoublePinyinCornerBands(sp, topBand, bottomBand, letterSp, (topBand - bottomBand) / 2f)
+        }
+        if (sp - 0.5f < MIN_FONT_SP - 0.001f) return null
+        sp -= 0.5f
+    }
+}
+
+/** 即使某一个键在极矮键高上退回只画键位提示，字母字号也与同排其他带角标键保持一致（#1255）。 */
+internal fun uniformDoublePinyinCornerLetterSp(
+    heightDp: Float,
+    hintSp: Float,
+    labelSp: Float,
+    fontScale: Float,
+): Float? = (uniformDoublePinyinCornerBands(heightDp, hintSp, labelSp, fontScale, minLines = 2)
+    ?: uniformDoublePinyinCornerBands(heightDp, hintSp, labelSp, fontScale, minLines = 1))?.letterSp
+
 /**
  * 算「和角标一起显示」的三层排法；这个键帽放不下（最小字号也会重叠）时返回 null，调用方退回只画键位提示、不画角标。
  * [upLabel]、[downLabel] 是键面上实际要写的角标（已截短），[hintSp] 是角标字号，[labelSp] 是字母原字号。
@@ -149,40 +208,30 @@ internal fun fitDoublePinyinWithCorners(
     initial: String?, finals: List<String>, upLabel: String?, downLabel: String?,
     widthDp: Float, heightDp: Float, hintSp: Float, labelSp: Float, fontScale: Float,
 ): DoublePinyinCornerLayout? {
-    // 键矮的时候（开着数字行，字母行只剩原来的 4/4.8 高）角标和键位提示先一起缩小，缩到 6sp 还放不下才退回只画键位提示。
-    // 以前按原字号一试放不下就退回，手机上开了数字行，所有键的角标都没了（11-30 群友：关掉数字行就正常）。
-    var sp = hintSp
-    while (true) {
-        fitDoublePinyinWithCornersAt(initial, finals, upLabel, downLabel, widthDp, heightDp, sp, labelSp, fontScale)
-            ?.let { return it }
-        if (sp - 0.5f < MIN_FONT_SP - 0.001f) return null
-        sp -= 0.5f
-    }
+    // 优先按同排统一的两行下层高度计算，保证一排里所有键（含 k、l、s 等双韵母键）的字母字号与高度完全一致（#1255）。
+    // 只有极矮键（如开数字行的 38dp）放不下两行韵母时，才退回一行统一高度供单韵母键显示角标。
+    val bands = uniformDoublePinyinCornerBands(heightDp, hintSp, labelSp, fontScale, minLines = 2)
+        ?: uniformDoublePinyinCornerBands(heightDp, hintSp, labelSp, fontScale, minLines = 1)
+        ?: return null
+    return fitDoublePinyinWithCornersInBands(initial, finals, upLabel, downLabel, widthDp, bands, fontScale)
 }
 
-private fun fitDoublePinyinWithCornersAt(
+private fun fitDoublePinyinWithCornersInBands(
     initial: String?, finals: List<String>, upLabel: String?, downLabel: String?,
-    widthDp: Float, heightDp: Float, hintSp: Float, labelSp: Float, fontScale: Float,
+    widthDp: Float, bands: DoublePinyinCornerBands, fontScale: Float,
 ): DoublePinyinCornerLayout? {
     val fs = fontScale.coerceAtLeast(0.1f)
     val inner = widthDp - 2 * CORNER_SIDE_PADDING_DP
-    if (inner <= 0f || heightDp <= 0f) return null
+    if (inner <= 0f) return null
+    val hintSp = bands.bandSp
+    val topBand = bands.topBandDp
+    val bottomBand = bands.bottomBandDp
     // 上层：声母 + 上角标并排，宽度不够时两个一起缩小。
     val topEm = cornerTextEm(initial) + cornerTextEm(upLabel)
     val topGap = if (!initial.isNullOrEmpty() && !upLabel.isNullOrEmpty()) CORNER_GAP_DP else 0f
     val topSp = if (topEm <= 0f) hintSp else minOf(hintSp, (inner - topGap) / (topEm * fs))
     if (topSp < MIN_FONT_SP) return null
-    val topBand = TOP_PADDING_DP + hintSp * 1.2f * fs
-    // 下层：至少放得下最小字号的韵母（一行排得下就留一行，否则两行），至多两行原字号。
-    val downEmAtMin = cornerTextEm(downLabel)
-    val oneLineWidth = inner - if (downEmAtMin > 0f) downEmAtMin * MIN_FONT_SP * fs + CORNER_GAP_DP else 0f
-    val minLines = if (finals.isEmpty() || cornerTextEm(finals.joinToString(" ")) * MIN_FONT_SP * fs <= oneLineWidth) 1 else 2
-    val bottomBand = (heightDp * 0.34f).coerceIn(BOTTOM_PADDING_DP + minLines * MIN_FONT_SP * LINE_HEIGHT_EM * fs,
-        maxOf(BOTTOM_PADDING_DP + minLines * MIN_FONT_SP * LINE_HEIGHT_EM * fs, BOTTOM_PADDING_DP + 2 * hintSp * LINE_HEIGHT_EM * fs))
-    val middle = heightDp - topBand - bottomBand - 2 * LETTER_CLEARANCE_DP
-    val letterSp = minOf(labelSp, middle / (1.2f * fs))
-    if (letterSp < MIN_LETTER_SP) return null
-    // 下角标先按角标字号，韵母放不下时下角标一起缩，最小 6sp。
+    // 下层：下角标先按角标字号，韵母放不下时下角标一起缩，最小 6sp。
     val downEm = cornerTextEm(downLabel)
     val maxDownSp = minOf(hintSp, (bottomBand - BOTTOM_PADDING_DP) / (1.2f * fs))
     var downSp = maxDownSp
@@ -195,7 +244,7 @@ private fun fitDoublePinyinWithCornersAt(
         val fits = if (fit == null) downWidth <= inner + 0.01f else finalsWidth > 0f &&
             fit.lines.all { cornerTextEm(it) * fit.fontSp * fs <= finalsWidth + 0.01f } &&
             fit.heightDp <= bottomBand + 0.01f
-        if (fits) return DoublePinyinCornerLayout(topSp, topBand, letterSp, (topBand - bottomBand) / 2f, fit,
+        if (fits) return DoublePinyinCornerLayout(topSp, topBand, bands.letterSp, bands.letterOffsetDp, fit,
             finalsAtEnd = downEm > 0f && fit != null, downSp = if (downEm > 0f) downSp else hintSp, bottomBandDp = bottomBand)
         if (downEm <= 0f) return null
         downSp -= 0.5f

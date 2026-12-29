@@ -9,7 +9,61 @@ data class LetterKeyRect(val x: Float, val y: Float, val width: Float, val heigh
  * 键帽不是字母、方案按别的键码拼写的键盘（注音）：[code] 把键帽换成方案键码（不参与纠错的键给 null），
  * [encode] 把量好的键码位置编成交给引擎的邻键表。这些键不进 LetterGeometry.snapshot（滑行只认 26 个字母）。
  */
-class SpellingKeyGeometry(val code: (String) -> Char?, val encode: (Map<Char, LetterKeyRect>) -> String)
+class SpellingKeyGeometry(
+    val code: (String) -> Char?,
+    val encode: (Map<Char, LetterKeyRect>) -> String,
+    /** 一个键上有几个字母的键盘（14 键）：按键上的字母组（"qw"）给键码；没有或给 null 时按键帽 [code]。 */
+    val codeOfGroup: ((String) -> Char?)? = null,
+    /** 这种键盘的键位也给按键落点用（14 键）；没有时不交落点。 */
+    val touchKeys: LiveMergedKeys? = null,
+)
+
+/**
+ * 14 键的键码，和引擎一致：两个字母的键是第一个字母的大写（qw → Q），单独的 l、m 是小写。不是 14 键的组给 null。
+ */
+fun fourteenKeyCode(group: String): Char? {
+    val g = group.lowercase()
+    return when {
+        g in com.kingzcheung.xime.rime.MergedLetterInput.groups -> g[0].uppercaseChar()
+        g == "l" || g == "m" -> g[0]
+        else -> null
+    }
+}
+
+/** 14 键的 14 个键码（QETUOADGJZCB 和 l、m）。 */
+/** 九键拼音的八个字母键（数字 2–9）。 */
+val NINE_KEY_CODES: Set<Char> = ('2'..'9').toSet()
+
+/**
+ * 九键（12-14 起）：数字键 2–9 在屏幕上的实际位置量出邻键表，和 26 键、14 键同一个公式（[encodeKeyNeighbors]）。
+ * 方案里写死的 3×3 表（t9_pinyin translator/cyime_merged_key_neighbors）只在键盘没交键位时用。八个键都量到才交，
+ * 位置变了重交；键盘只在「九键打字时纠错」开着时登记，关着时交空的，所以引擎照旧由这个开关决定纠不纠。
+ */
+class NineKeyNeighbors(private val touchKeys: LiveMergedKeys? = null, private val publish: (String) -> Unit) {
+    private val keys = mutableMapOf<Char, LetterKeyRect>()
+    fun place(digit: Char, rect: LetterKeyRect) {
+        if (digit !in NINE_KEY_CODES) return
+        if (keys.put(digit, rect) != rect && keys.size == NINE_KEY_CODES.size) {
+            touchKeys?.publish(keys)
+            publish(encodeKeyNeighbors(keys.toMap(), NINE_KEY_CODES, ";"))
+        }
+    }
+}
+
+val FOURTEEN_KEY_CODES: Set<Char> =
+    com.kingzcheung.xime.rime.MergedLetterInput.groups.mapTo(sortedSetOf()) { it[0].uppercaseChar() } + setOf('l', 'm')
+
+/**
+ * 14 键的邻键按屏幕上量出来的键位算（12-14 他：「所有布局、所有键位都按实际距离」），和 26 键、注音同一个 [encodeKeyNeighbors]：
+ * 分体、换了键宽、折叠屏都按实际键位。引擎（librime NearSearchCorrector.RefreshNeighbors）有量出来的表时用它，
+ * 方案里写死的 cyime_merged_key_neighbors 只在没量到（实体键盘、还没画出来）时用。
+ */
+val FOURTEEN_KEY_NEIGHBORS = SpellingKeyGeometry(
+    code = { null },
+    encode = { keys -> encodeKeyNeighbors(keys, FOURTEEN_KEY_CODES, ";") },
+    codeOfGroup = ::fourteenKeyCode,
+    touchKeys = LiveMergedKeys.fourteen,
+)
 
 fun encodeLetterNeighbors(keys: Map<Char, LetterKeyRect>): String =
     encodeKeyNeighbors(keys, ('a'..'z').toSet(), ";")

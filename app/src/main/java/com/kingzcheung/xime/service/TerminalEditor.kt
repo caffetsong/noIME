@@ -21,11 +21,21 @@ internal object TerminalEditor {
     @Volatile var active: Boolean = false
         internal set
 
-    /** 「编码显示在输入框」在终端里改到候选栏显示；只影响这个输入框，用户的设置不变。 */
+    /**
+     * 远程桌面的画面输入框（[EditorInfoClassifier.isRemoteScreenEditor]）：打的字转给对面，框里只有一段占位字。
+     * 不是终端（联想、学习照旧），但同样不能写组合区、不能自己移光标，光标只能靠方向键让对面去移（#732、#893）。
+     */
+    @Volatile var remoteScreen: Boolean = false
+        internal set
+
+    /** 组合区里的编码、语音临时结果会被直接发走的输入框。 */
+    val noComposing: Boolean get() = active || remoteScreen
+
+    /** 「编码显示在输入框」在终端、远程桌面里改到候选栏显示；只影响这个输入框，用户的设置不变。 */
     fun inputTextLocation(context: Context): String = inputTextLocation { SettingsPreferences.getInputTextLocation(context) }
 
     inline fun inputTextLocation(preferred: () -> String): String =
-        if (active) SettingsPreferences.INPUT_TEXT_CANDIDATE_BAR else preferred()
+        if (noComposing) SettingsPreferences.INPUT_TEXT_CANDIDATE_BAR else preferred()
 
     /** 发 [times] 次按下/抬起；每次都发出去才算一步。 */
     fun sendKeys(ic: InputConnection, keyCode: Int, times: Int = 1, onStep: () -> Unit = {}) {
@@ -47,12 +57,20 @@ internal object TerminalEditor {
     /**
      * #772：声明成 TYPE_NULL、其实是普通文本框的输入框（抖音直播间评论框的报告：编辑面板的全选、选择没反应，
      * 按住 !@# 的 Ctrl+A 能全选——只有终端分支会让这两条路结果不同）。真终端（Termux、ConnectBot）的连接读不出
-     * 文字（getExtractedText 是 null）；读得出文字的是文本框，全选和选择按普通输入框做。别的动作照旧按终端。
+     * 文字（getExtractedText 是 null）；读得出文字的是文本框。只认 TYPE_NULL：Termius 那种按包名认的终端不动。
      */
-    fun selectsLikeTextBox(action: String, inputType: Int, ic: InputConnection): Boolean {
-        if (action != "select_all" && !action.startsWith("select_")) return false
+    fun readableTextBox(inputType: Int, ic: InputConnection): Boolean {
         if (inputType and InputType.TYPE_MASK_CLASS != InputType.TYPE_NULL) return false
         return runCatching { ic.getExtractedText(ExtractedTextRequest(), 0)?.text != null }.getOrDefault(false)
+    }
+
+    /**
+     * 编辑面板的动作在 [readableTextBox] 里按普通输入框做：全选、选择（#772），还有移光标的方向键、行首行尾（#403）——
+     * 这类框收到文末的右键会把焦点交给别的控件、收起键盘，按普通输入框走才有到头就停的判断。粘贴、复制、撤销照旧按终端。
+     */
+    fun editsLikeTextBox(action: String, inputType: Int, ic: InputConnection): Boolean {
+        if (action != "select_all" && !action.startsWith("select_") && keyForEditingAction(action) == null) return false
+        return readableTextBox(inputType, ic)
     }
 
     /** 编辑面板与手势里的光标动作在终端里对应的按键；选择类动作终端没有选区，按普通移动处理。 */

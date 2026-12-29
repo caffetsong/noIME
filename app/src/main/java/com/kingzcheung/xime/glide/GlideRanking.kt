@@ -49,7 +49,8 @@ internal object GlideRanking {
             val raw = scores[index]
             val same = GlideDecoder.collapseRepeats(candidate.word) == primaryShape
             val score = if (!raw.isNaN() && !same && raw > cap) cap else raw
-            val gap = if (score.isNaN()) maxGap else (cap - score).coerceIn(0.0, maxGap)
+            val nanGap = if (same) 0.0 else diffShapeMaxGap.coerceAtMost(maxGap)
+            val gap = if (score.isNaN()) nanGap else (cap - score).coerceIn(0.0, maxGap)
             candidate.copy(cost = candidate.cost + (weight * gap).toFloat())
         }
         return ranked.sortedWith(compareBy<GlideCandidate> { it.cost }.thenBy { it.word })

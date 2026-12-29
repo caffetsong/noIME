@@ -23,10 +23,15 @@ internal data class HardwareCandidatePresentation(
      * page is shown as consecutive windows; paging moves through them before turning the engine page.
      * [step] is how many of them the row actually shows in full: the rest of the page still lies ahead.
      */
-    fun window(start: Int, step: Int = HARDWARE_PAGE_SIZE): HardwareCandidatePresentation {
+    fun window(
+        start: Int,
+        step: Int = HARDWARE_PAGE_SIZE,
+        balanceTail: Boolean = true,
+    ): HardwareCandidatePresentation {
         val stride = step.coerceIn(1, HARDWARE_PAGE_SIZE)
         if (association || (start == 0 && words.size <= stride)) return this
-        val size = hardwareWindowSize(words.size - start, stride)
+        val remaining = (words.size - start).coerceAtLeast(0)
+        val size = if (balanceTail) hardwareWindowSize(remaining, stride) else remaining.coerceAtMost(stride)
         return copy(words = words.drop(start).take(size),
             comments = comments.drop(start).take(size),
             hasPreviousPage = start > 0 || hasPreviousPage,
@@ -67,4 +72,24 @@ internal fun hardwareCandidatePresentation(
         listOf(state.pendingEnglishText) + state.associationCandidates
     else state.associationCandidates
     return HardwareCandidatePresentation(words.take(associationLimit.coerceAtLeast(0)), association = true)
+}
+
+/**
+ * 连接实体键盘时，若当前界面根本没有激活真实可编辑输入框（`EditorInfo == null`、`InputConnection == null`
+ * 或 `inputType` 为 `TYPE_NULL` 且宿主未带 `SHOW_EXPLICIT` 主动唤出键盘），输入法不弹出工具条也不拦截实体按键，
+ * 直接将按键透传给宿主应用做键盘操作；应用显式请求输入法或内部搜索/翻译框除外。
+ */
+internal fun isHardwareNoEditorPassthrough(
+    hasHardwareKeyboard: Boolean,
+    inputType: Int,
+    hasEditorInfo: Boolean,
+    hasInputConnection: Boolean,
+    isInputViewShown: Boolean,
+    explicitShow: Boolean,
+    internalTarget: Boolean,
+): Boolean {
+    if (!hasHardwareKeyboard || internalTarget) return false
+    if (!hasEditorInfo || !hasInputConnection) return true
+    if ((inputType and android.text.InputType.TYPE_MASK_CLASS) != android.text.InputType.TYPE_NULL) return false
+    return !isInputViewShown && !explicitShow
 }

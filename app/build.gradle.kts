@@ -26,10 +26,27 @@ apply(from = "build-logic/tasks-char-coverage.gradle.kts")
 apply(from = "build-logic/tasks-t9-grammar.gradle.kts")
 apply(from = "build-logic/tasks-rime-manifest.gradle.kts")
 
+// 安装包里只带每个插件目录里写的当前版本（G9b）；旧版本还在 store/plugins/packages 里给商店下载，不进 APK。
 val preparePluginMarket by tasks.registering(Sync::class) {
-    from(rootProject.file("store/plugins")) { into("plugin-market") }
+    val store = rootProject.file("store/plugins")
+    val index = store.resolve("index.yaml")
+    inputs.file(index)
+    from(store) {
+        into("plugin-market")
+        val current = currentPluginPackages(index.readText())
+        include("index.yaml")
+        include(current.map { "packages/$it" })
+    }
     into(layout.buildDirectory.dir("generated/plugin-market-assets"))
 }
+
+/** index.yaml 里每个插件 currentVersion 对应的包文件名（packages/ 下）。 */
+fun currentPluginPackages(index: String): List<String> =
+    index.split(Regex("""(?m)^- id: """)).drop(1).mapNotNull { block ->
+        val current = Regex("""(?m)^\s*currentVersion:\s*'?([^'\s]+)'?""").find(block)?.groupValues?.get(1) ?: return@mapNotNull null
+        Regex("""packages/([^/\s]+\.xipk)""").findAll(block).map { it.groupValues[1] }
+            .firstOrNull { it.endsWith("-$current.xipk") }
+    }
 tasks.named("preBuild").configure { dependsOn(preparePluginMarket) }
 
 // 关于 › 更新内容：发 Release 用的 docs/<x.y.z>.md 一起打进安装包，看说明不联网。
@@ -64,6 +81,17 @@ val keystorePropertiesFile = rootProject.file("app/keystore.properties")
 val keystoreProperties = Properties()
 if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(keystorePropertiesFile.inputStream())
+}
+
+val qnnSdkDir: String? = run {
+    val localPropsFile = rootProject.file("local.properties")
+    val localProps = Properties()
+    if (localPropsFile.isFile) {
+        localPropsFile.inputStream().use(localProps::load)
+    }
+    (localProps.getProperty("qnn.sdk.dir") ?: System.getenv("QNN_SDK_ROOT"))
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() && File(it, "include/QNN/QnnInterface.h").isFile }
 }
 
 android {
@@ -110,8 +138,8 @@ android {
         // 按发布批次定号：兼容修复升 PATCH，兼容功能升 MINOR 并归零 PATCH。
         // 不兼容变更升 MAJOR；日常编辑不逐次升号。完整规则见 docs/packaging.md。
         // versionCode 是独立递增的交付序号；同批普通版与内置版共用。
-        versionCode = 20261610
-        versionName = "1.16.9"
+        versionCode = 20261665
+        versionName = "1.16.14"
 
 
         // Isolated Compose rendering on a local x86 emulator; ordinary device tests keep the full app.
@@ -121,6 +149,13 @@ android {
         // NDK 配置
         ndk {
             abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+        }
+        if (qnnSdkDir != null) {
+            externalNativeBuild {
+                cmake {
+                    arguments += "-DQNN_SDK_ROOT=${qnnSdkDir.replace('\\', '/')}"
+                }
+            }
         }
 
         // 构建信息
@@ -219,12 +254,24 @@ android {
 
     // 打包配置
     packaging {
+        dex {
+            // minSdk 28 默认将 classes*.dex 不压缩存入 APK（约 16.3 MiB），开启压缩后轻量版与完整版均立减约 10–11 MB。
+            useLegacyPackaging = true
+        }
         jniLibs {
             useLegacyPackaging = true
             // tasks-native.gradle.kts extracts this same 1.28.0 runtime for C++ consumers.
             // The Java OCR binding contributes an identical copy plus onnxruntime4j_jni.
             pickFirsts.add("**/libonnxruntime.so")
             pickFirsts.add("**/libc++_shared.so")
+        }
+        resources {
+            // 剔除未使用的 Apache Commons Beider-Morse 语音规则表与协程调试元数据。
+            excludes += setOf(
+                "org/apache/commons/codec/language/bm/**",
+                "DebugProbesKt.bin",
+                "kotlin-tooling-metadata.json",
+            )
         }
     }
     // 九键长句重排已停用（t9_pinyin.schema.yaml），两种包都不再带这个模型；源文件只留给电脑回放对照。

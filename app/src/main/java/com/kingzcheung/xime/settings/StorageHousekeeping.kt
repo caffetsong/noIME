@@ -29,7 +29,7 @@ object StorageHousekeeping {
     private val MODEL_PREVIOUS = Regex("^\\.(.+)-$UUID\\.previous$")
     /** ModelDownloader / installLocal / installBundled 在 models/ 里的暂存目录。 */
     private val MODEL_STAGING = Regex("^\\.(?:download|import|bundle)-.+-$UUID$")
-    /** installCandidateModel 发布前的临时链接；源文件仍在 models/，删掉不丢数据。 */
+    /** installCandidateModel 发布前的临时链接（源文件仍在 models/，删掉不丢数据），和单文件导入写到一半的（[SchemaManager.replaceFile]）。 */
     private val RUNTIME_INSTALLING = Regex("^\\..+\\.$UUID\\.installing$")
     /** 不再使用的模型：智能联想 11-02 起只用内置 n-gram 联想表，以前下载或从安装包取出的联想模型一并删掉。 */
     internal val RETIRED_MODELS = setOf("predictive-text-base", "predictive-text-small")
@@ -121,7 +121,9 @@ object StorageHousekeeping {
             File(cacheDir, "ocr-frames").listFiles { file -> file.isFile }.orEmpty() +
             modelsDir.listFiles { file -> MODEL_PREVIOUS.matches(file.name) || MODEL_STAGING.matches(file.name) ||
                 file.name in RETIRED_MODELS }.orEmpty() +
-            rimeDir.listFiles { file -> file.isFile && RUNTIME_INSTALLING.matches(file.name) }.orEmpty()
+            listOf(rimeDir, File(rimeDir, "fonts"), File(rimeDir, "themes")).flatMap { dir ->
+                dir.listFiles { file -> file.isFile && RUNTIME_INSTALLING.matches(file.name) }.orEmpty().toList()
+            }
 
     /** 返回腾出的字节数。被挪开的旧模型若原位置已空（替换中途被杀），放回原处而不是删除。 */
     fun removeLeftovers(files: List<File>): Long {

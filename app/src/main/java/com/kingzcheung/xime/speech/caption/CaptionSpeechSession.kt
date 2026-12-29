@@ -24,6 +24,8 @@ internal class CaptionSpeechSession(
     private val listener: Listener,
     private val minimumPauseMs: Int = 400,
     private val refineTimeoutMs: Long = 8000,
+    /** 「二次校正」开着时的大模型校正；null = 不校正。 */
+    private val corrector: CaptionCorrector? = null,
 ) : ResidentSession {
     interface Listener {
         fun onSegment(id: Long, text: String, startMs: Long, endMs: Long, boundary: SpeechBoundary, confirmed: Boolean, event: String)
@@ -289,9 +291,23 @@ internal class CaptionSpeechSession(
         }
     }
 
+    // 等二次校正的句子音频，定稿发出时取走（句子被拆给两个人时不校正）。
+    private val correctionAudio = java.util.concurrent.ConcurrentHashMap<Long, FloatArray>()
+
+    /** A whole sentence's final text goes out; with 「二次校正」 on it is then queued for the large model. */
+    private fun emitWhole(id: Long, text: String, startMs: Long, endMs: Long, boundary: SpeechBoundary, event: String) {
+        listener.onSegment(id, text, startMs, endMs, boundary, true, event)
+        val audio = correctionAudio.remove(id) ?: return
+        // A refinement backlog already timed this sentence out: the phone is behind, do not add work.
+        if (corrector == null || event == "timeout" || abandoned.get()) return
+        corrector.submit(audio, text, System.nanoTime() / 1_000_000L) { better ->
+            if (!abandoned.get()) listener.onSegment(id, better, startMs, endMs, boundary, true, CaptionCorrector.EVENT)
+        }
+    }
+
     /** Final text arrives (refinement or its fallback): emit now if the label is known, else hold it briefly. */
     private fun deliverFinal(id: Long, final: Final) {
-        if (tracker == null) { listener.onSegment(id, final.text, final.startMs, final.endMs, final.boundary, true, final.event); return }
+        if (tracker == null) { emitWhole(id, final.text, final.startMs, final.endMs, final.boundary, final.event); return }
         val label = synchronized(join) { firstLabels.remove(id) ?: run { finals[id] = final; null } }
         if (label != null) { emitFinal(id, final, label); return }
         // The speaker worker has already queued this sentence's windows; behind them, label it with what
@@ -302,11 +318,11 @@ internal class CaptionSpeechSession(
             speaker.execute {
                 if (!abandoned.get()) tracker.labelNow(id).let { if (it.isNotEmpty()) publish(it) }
                 val held = synchronized(join) { finals.remove(id) } ?: return@execute
-                listener.onSegment(id, held.text, held.startMs, held.endMs, held.boundary, true, held.event)
+                emitWhole(id, held.text, held.startMs, held.endMs, held.boundary, held.event)
             }
         } catch (_: RejectedExecutionException) {
             val held = synchronized(join) { finals.remove(id) } ?: return
-            listener.onSegment(id, held.text, held.startMs, held.endMs, held.boundary, true, held.event)
+            emitWhole(id, held.text, held.startMs, held.endMs, held.boundary, held.event)
         }
     }
 
@@ -319,10 +335,11 @@ internal class CaptionSpeechSession(
         val runs = steadyRuns(label.runs, final.endMs)
         val pieces = if (runs.size > 1) mergeShortPieces(splitByTime(final, runs)) else emptyList()
         if (pieces.size <= 1) {
-            listener.onSegment(id, final.text, final.startMs, final.endMs, final.boundary, true, final.event)
+            emitWhole(id, final.text, final.startMs, final.endMs, final.boundary, final.event)
             listener.onSpeaker(id, label.speakerId, true)
             return
         }
+        correctionAudio.remove(id)
         pieces.forEachIndexed { k, (speakerId, from, to, text) ->
             val pieceId = if (k == 0) id else SPLIT_BASE + id * 16 + k
             listener.onSegment(pieceId, text, from, to, final.boundary, true, if (k == 0) final.event else "")
@@ -379,6 +396,10 @@ internal class CaptionSpeechSession(
                 speaker.execute { if (!abandoned.get()) { publish(tracker.recluster()); publish(tracker.addSegment(id, startMs, endMs)) } }
             } catch (_: RejectedExecutionException) { }
         }
+        if (corrector != null) {
+            if (correctionAudio.size > 8) correctionAudio.clear() // finals never came back for these
+            correctionAudio[id] = samples
+        }
         val needsRefine = engine.hasRefinement || !engine.isStreaming
         if (!needsRefine) deliverFinal(id, Final(preview, emptyArray(), FloatArray(0), startMs, endMs, boundary, ""))
         if (needsRefine) {
@@ -388,7 +409,8 @@ internal class CaptionSpeechSession(
                     if (abandoned.get()) return@execute
                     try {
                         check(System.nanoTime() < deadline) { "离线识别积压" }
-                        val rich = engine.refineRich(samples)
+                        // 有流式预览时第二遍与预览逐处融合（与听写同一个判定模型），不整句替换。
+                        val rich = engine.refineRichAgainst(samples, preview) ?: engine.refineRich(samples)
                         val refined = cleanCaptionText(rich.text, rich.language)
                         val event = captionEvent(rich.event)
                         val text = chooseFinal(preview, refined, chineseOnly = engine.lockedChinese)
@@ -429,6 +451,8 @@ internal class CaptionSpeechSession(
         tracker?.let { t -> try { speaker.execute { publish(t.settle()) } } catch (_: RejectedExecutionException) { } }
         speaker.shutdown()
         speaker.awaitTermination(remaining(), TimeUnit.NANOSECONDS)
+        // The last sentence's correction finishes if it fits in what is left of the wait, else it is dropped.
+        corrector?.shutdown(clear = false, waitMs = TimeUnit.NANOSECONDS.toMillis(remaining()))
         abandoned.set(true)
         return ""
     }
@@ -438,16 +462,19 @@ internal class CaptionSpeechSession(
         synchronized(lifecycle) { accepting = false; audio.queue.clear(); audio.shutdown() }
         refinement.queue.clear(); refinement.shutdown()
         speaker.queue.clear(); speaker.shutdown()
+        corrector?.shutdown(clear = true)
     }
 
     override fun awaitIdle() {
         while (!audio.awaitTermination(1, TimeUnit.SECONDS)) { }
         while (!refinement.awaitTermination(1, TimeUnit.SECONDS)) { }
         while (!speaker.awaitTermination(1, TimeUnit.SECONDS)) { }
+        corrector?.let { c -> c.shutdown(clear = false); while (!c.awaitTermination(1_000L)) { } }
         engine.reset()
     }
 
-    override val isIdle: Boolean get() = audio.isTerminated && refinement.isTerminated && speaker.isTerminated
+    override val isIdle: Boolean get() = audio.isTerminated && refinement.isTerminated && speaker.isTerminated &&
+        (corrector?.isTerminated ?: true)
 }
 
 internal object CaptionSpeakers { const val SINGLE = 0 }
@@ -519,8 +546,8 @@ private const val PREVIEW_STEP = 9600
 private const val PROBE_HOP_MS = 250L
 
 /**
- * Two-pass choice per sentence. SenseVoice normally wins (CER 7.6 % vs 15.1 % on FLEURS), but when
- * it returns far fewer characters than the streaming pass heard, it dropped speech: keep the preview.
+ * 坏结果检测（不是选哪个模型）：第二遍（已与预览逐处融合，[LocalSpeechEngine.refineRichAgainst]）换了文字系统，
+ * 或字数不到预览的一半（丢了一截话），这一句留预览。其余用第二遍的结果。
  */
 internal fun chooseFinal(preview: String, refined: String, chineseOnly: Boolean = true): String {
     // Chinese captions: a second pass in another script (kana, Hangul…) never replaces the Mandarin preview.

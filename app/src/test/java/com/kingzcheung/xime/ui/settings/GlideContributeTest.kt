@@ -79,6 +79,29 @@ class GlideContributeTest {
         assertTrue(long.getJSONArray("points").length() <= 256)
     }
 
+    @Test fun sentenceSamplesCarryTheTextAndMorePoints() {
+        // 整句题（第 2 版格式）：多一个 text，点数最多 512；不带 text 的还是第 1 版，字段不变。
+        val row = GlideSampleRecorder.sample(stroke("qwerty", qwerty, 'x', 'i', steps = 900), "xiabanshunluqunakuaidi",
+            id = "y", text = "下班顺路去拿快递")!!
+        val o = JSONObject(row)
+        assertEquals(setOf("target", "layout", "id", "points", "aspect", "text"), o.keys().asSequence().toSet())
+        assertEquals("下班顺路去拿快递", o.getString("text"))
+        assertTrue(o.getJSONArray("points").length() in 257..512)
+        assertTrue(GlideSampleRecorder.isSentence(row))
+        assertFalse(GlideSampleRecorder.isSentence(GlideSampleRecorder.sample(stroke("qwerty", qwerty, 'h', 'o'), "hello")!!))
+    }
+
+    @Test fun sentenceDeckReadsTheBundledSentences() {
+        val lines = File("src/main/assets/${ContributePromptDeck.SENTENCE_ASSET}").readLines()
+        val deck = ContributePromptDeck.sentenceGlide(lines.asSequence(), seed = 1L)
+        assertTrue("整句题至少 150 道", deck.size >= 150)
+        for (p in deck) {
+            assertTrue(p.letters, p.letters.all { it in 'a'..'z' } && p.letters.length <= 64)
+            assertTrue(p.label, p.label.length >= 5 && p.label.all { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.HAN })
+        }
+        assertEquals(deck.map { it.letters }.toSet(), ContributePromptDeck.sentenceGlide(lines.asSequence(), seed = 2L).map { it.letters }.toSet())
+    }
+
     @Test fun nothingIsRecordedWithoutThePage() {
         GlideSampleRecorder.listener = null
         GlideSampleRecorder.record("qwerty", qwerty, floatArrayOf(1f), floatArrayOf(1f), longArrayOf(1L))
@@ -153,7 +176,7 @@ class GlideContributeTest {
         val english = GlideContributeMode.English.deck(context)
         val chinese = GlideContributeMode.Chinese.deck(context)
         val nine = GlideContributeMode.Nine.deck(context)
-        assertTrue(english.size > 1000 && chinese.size > 1000)
+        assertTrue(english.size > 1000 && chinese.size >= 100 && nine.size > 1000)
         assertTrue(english.all { it.label.isEmpty() } && chinese.all { it.label.isNotEmpty() })
         assertNotEquals(chinese.take(20), nine.take(20))
         rule.setContent { MaterialTheme { GlideContributeScreen(onBack = {}, upload = { _, _ -> }) } }

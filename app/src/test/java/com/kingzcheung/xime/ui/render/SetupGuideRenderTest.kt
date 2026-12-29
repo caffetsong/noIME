@@ -1,5 +1,7 @@
 package com.kingzcheung.xime.ui.render
 
+import com.kingzcheung.xime.ui.keyboard.KeySlide
+import com.kingzcheung.xime.ui.keyboard.KeySlides
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
@@ -324,6 +326,45 @@ class SetupGuideRenderTest {
         rule.onNodeWithTag("setup-more-punctuation:true").assertDoesNotExist()
         // 没给跳转（如测试、以后别处复用）就不列那几行。
         rule.onNodeWithTag("setup-more-open:clipboard_sync").assertDoesNotExist()
+    }
+
+    /**
+     * 12-13 他：新手页选了左边取消键没生效。候选栏右侧是「经典」时左边不画「‹」：页面不问这题，写明在右边 × 取消；
+     * 角标符号关着、键盘手写开着时也不问角标方式（选了不生效）。页面问不问照 SetupMore.shown，门禁测试按同一张表查生效。
+     */
+    @Test fun moreSkipsQuestionsThatWouldNotTakeEffect() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        KeyboardThemes.initFromConfig(context)
+        var facts by mutableStateOf(SetupMoreFacts(moreNow, candidateRightKey = com.kingzcheung.xime.settings.CandidateRightKey.CLOSE,
+            cornerSymbolInput = false))
+        rule.setContent {
+            XimeTheme(darkTheme = false) {
+                Box(Modifier.width(400.dp).fillMaxHeight()) {
+                    SetupMoreContent(facts, moreNow, result = null, onAnswers = {}, onBack = {}, onSkip = {}, onApply = {}, onDone = {})
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("setup-more-cancel:true").assertDoesNotExist()
+        rule.onNodeWithTag("setup-more-cancel-classic").assertExists()
+        rule.onNodeWithTag("setup-more-corner:SWIPE").assertDoesNotExist()
+        rule.onNodeWithTag("setup-more-corner-long-press").assertDoesNotExist()
+        // 开着输入角标的键盘上下滑都给了键上手写、九键拂动（英文键盘不开角标）：角标方式不问，写明角标临时只长按。
+        facts = SetupMoreFacts(moreNow, candidateRightKey = com.kingzcheung.xime.settings.CandidateRightKey.HIDE,
+            keySlides = KeySlides(setOf(KeySlide.CORNER, KeySlide.HANDWRITING), setOf(KeySlide.CORNER, KeySlide.HANDWRITING),
+                setOf(KeySlide.CORNER, KeySlide.KEY_LETTERS), emptySet()))
+        rule.waitForIdle()
+        rule.onNodeWithTag("setup-more-cancel:true").assertExists()
+        rule.onNodeWithTag("setup-more-cancel-classic").assertDoesNotExist()
+        rule.onNodeWithTag("setup-more-corner:SWIPE").assertDoesNotExist()
+        rule.onNodeWithTag("setup-more-corner-long-press").assertExists()
+        // 键盘手写只占中文字母键盘，别的键盘还用角标：照常问（不再全局锁成长按）。
+        facts = SetupMoreFacts(moreNow, keySlides = KeySlides.single(chineseLetters = KeySlide.HANDWRITING))
+        rule.waitForIdle()
+        rule.onNodeWithTag("setup-more-corner:SWIPE").assertExists()
+        facts = SetupMoreFacts(moreNow)
+        rule.waitForIdle()
+        rule.onNodeWithTag("setup-more-corner:SWIPE").assertExists()
     }
 
     @Test fun renderSetupMore() {

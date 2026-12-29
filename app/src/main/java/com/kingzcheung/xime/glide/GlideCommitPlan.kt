@@ -31,7 +31,8 @@ fun planGlideCommit(
 ): GlideCommitPlan {
     fun shown(word: String, case: (String) -> String) = case(contractions?.display(word) ?: word)
     fun offer(word: String, case: (String) -> String) = contractions?.offer(word)?.let(case)
-    if (previous != null && lm != null && previous.candidates.isNotEmpty()) {
+    val lowConfidence = candidates.firstOrNull()?.confidence?.let { it < LOW_CONFIDENCE_PAIR_REWRITE_FLOOR } == true
+    if (!lowConfidence && previous != null && lm != null && previous.candidates.isNotEmpty()) {
         val choices = rankGlideChoices(lm, before, previous.candidates, candidates)
         val best = choices.first()
         val head = shown(best.previous!!, previous.case)
@@ -58,3 +59,5 @@ fun glideContextWord(textBefore: String): String? =
         ?.replace("'", "")?.replace("’", "")?.lowercase()
 
 private const val MAX_ALTERNATIVES = 5
+/** 仅靠宽松兜底勉强捞回的极低置信度轨迹禁止回改上一笔已上屏的英文词，仅展示多候选供一键替换。 */
+private const val LOW_CONFIDENCE_PAIR_REWRITE_FLOOR = 0.34f

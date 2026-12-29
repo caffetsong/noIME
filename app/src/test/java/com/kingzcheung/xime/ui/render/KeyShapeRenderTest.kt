@@ -21,8 +21,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -34,21 +36,31 @@ import com.kingzcheung.xime.settings.TypewiseLayout
 import com.kingzcheung.xime.ui.keyboard.EditKeyboardLayout
 import com.kingzcheung.xime.ui.keyboard.KeyboardCallbacks
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
+import com.kingzcheung.xime.ui.keyboard.KeyboardKeyColors
 import com.kingzcheung.xime.ui.keyboard.KeyboardLayoutScreen
 import com.kingzcheung.xime.ui.keyboard.KeyboardLayoutState
+import com.kingzcheung.xime.ui.keyboard.KeyboardView
+import com.kingzcheung.xime.ui.keyboard.LocalDeleteKeyColors
+import com.kingzcheung.xime.ui.keyboard.LocalEnterKeyColors
 import com.kingzcheung.xime.ui.keyboard.LocalKeyCornerRadius
 import com.kingzcheung.xime.ui.keyboard.LocalKeyboardExplicitWidth
 import com.kingzcheung.xime.ui.keyboard.LocalKeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.SymbolKeyboardLayout
 import com.kingzcheung.xime.ui.keyboard.legibleForTheme
+import com.kingzcheung.xime.service.CandidateState
 import com.kingzcheung.xime.ui.settings.KeyShapePicker
+import com.kingzcheung.xime.ui.settings.ThemeKeyboardPreview
 import com.kingzcheung.xime.ui.settings.VisualStylePicker
+import com.kingzcheung.xime.ui.theme.FlatThemes
 import com.kingzcheung.xime.ui.theme.KeyShape
 import com.kingzcheung.xime.ui.theme.KeyShapes
 import com.kingzcheung.xime.ui.theme.KeyboardThemes
 import com.kingzcheung.xime.ui.theme.LocalKeyboardPalette
+import com.kingzcheung.xime.ui.theme.LocalThemeLook
+import com.kingzcheung.xime.ui.theme.ThemeLooks
 import com.kingzcheung.xime.ui.theme.VisualStyle
 import com.kingzcheung.xime.ui.theme.VisualStyles
+import com.kingzcheung.xime.ui.theme.XimeTheme
 import com.kingzcheung.xime.ui.theme.keyboardBackground
 import com.kingzcheung.xime.ui.theme.resolveKeyboardPalette
 import com.kingzcheung.xime.viewmodel.KeyboardUiState
@@ -78,6 +90,7 @@ class KeyShapeRenderTest {
     @After fun reset() {
         KeyShapes.current = KeyShape.ROUNDED
         VisualStyles.current = VisualStyle.ORIGINAL
+        ThemeLooks.current = null
     }
 
     private val layouts = listOf("26", "14", "t9", "typewise", "num", "common", "symbol", "edit")
@@ -95,6 +108,9 @@ class KeyShapeRenderTest {
     @Test fun renderCoolThemes() = renderKeyShapes(themes.take(5), styles = false)
     @Test fun renderWarmThemes() = renderKeyShapes(themes.drop(5), styles = false)
     @Test fun renderVisualStyles() = renderKeyShapes(emptyList(), styles = true)
+    /** 12-15 扁平主题试做：两套扁平主题自带圆角、无阴影、加粗字母。 */
+    @Test fun renderFlatThemes() = renderKeyShapes(listOf(com.kingzcheung.xime.ui.theme.FlatThemes.SAGE_ID,
+        com.kingzcheung.xime.ui.theme.FlatThemes.AMBER_ID), styles = false)
 
     private fun renderKeyShapes(group: List<String>, styles: Boolean) {
         val out = System.getenv("CYIME_RENDER_OUT")
@@ -120,10 +136,23 @@ class KeyShapeRenderTest {
             val config = FrostedGlassConfig.defaults(dark, enabled = glass).legibleForTheme(theme, dark)
             val kbKey = KeysConfigHelper.getKeyboardKeyConfig()
             val kbShadow = KeysConfigHelper.getKeyboardShadow()
+            val scheme = KeyboardThemes.getRenderingScheme(theme)
             // KeyboardView provides the key radius around every layout and overlay; do the same here.
-            CompositionLocalProvider(LocalKeyboardExplicitWidth provides true, LocalKeyboardPalette provides palette,
+            CompositionLocalProvider(
+                LocalKeyboardExplicitWidth provides true,
+                LocalKeyboardPalette provides palette,
+                LocalThemeLook provides scheme.look,
+                LocalEnterKeyColors provides KeyboardKeyColors(
+                    KeyboardThemes.getEnterKeyColor(theme, dark),
+                    KeyboardThemes.getEnterKeyTextColor(theme, dark),
+                ),
+                LocalDeleteKeyColors provides KeyboardKeyColors(
+                    KeyboardThemes.getDeleteKeyColor(theme, dark),
+                    KeyboardThemes.getDeleteKeyTextColor(theme, dark),
+                ),
                 LocalKeyCornerRadius provides kbKey.cornerRadius.dp,
-                LocalKeyboardInputPreferences provides KeyboardInputPreferences(frostedGlass = config)) {
+                LocalKeyboardInputPreferences provides KeyboardInputPreferences(frostedGlass = config),
+            ) {
                 MaterialTheme {
                     Box(Modifier.requiredSize(400.dp, 280.dp).testTag("shape-body")
                         // 玻璃时垫一块彩色宿主，看得出键帽透出的边。
@@ -236,6 +265,282 @@ class KeyShapeRenderTest {
             val crop = Bitmap.createBitmap(full, bounds.left.toInt().coerceAtLeast(0), bounds.top.toInt().coerceAtLeast(0),
                 bounds.width.toInt().coerceAtMost(full.width), bounds.height.toInt().coerceAtMost(full.height))
             File(dir, "picker-$t-${shape.id}.png").outputStream().use { crop.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
+    /** 设计主题完整键盘（含工具栏、候选栏、浮动拼音泡、14/26 键）与预览面板实染图输出，用于与参考图逐项并排核对。 */
+    @Test fun renderDesignThemeShowcase() {
+        val out = System.getenv("CYIME_RENDER_OUT")
+        assumeTrue(!out.isNullOrEmpty())
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        KeysConfigHelper.loadConfig(app)
+        KeyboardThemes.reload(app)
+        KeysConfigHelper.applyLetterLayouts()
+        com.kingzcheung.xime.ui.keyboard.AppFonts.initialize(app)
+        val vm = KeyboardViewModel(app)
+        val mockT9 = org.mockito.kotlin.mock<T9InputController> {
+            on { leftPanelState } doReturn T9InputController.LeftPanelState.IDLE
+            on { firstOptions } doReturn emptyList()
+        }
+        KeyboardViewModel::class.java.getDeclaredField("retainedT9Controller").apply {
+            isAccessible = true
+            set(vm, mockT9)
+        }
+        var themeId by mutableStateOf(FlatThemes.SAGE_ID)
+        var dark by mutableStateOf(false)
+        var schema by mutableStateOf("pinyin_14jian")
+        var upper by mutableStateOf(true)
+        var spaceZero by mutableStateOf(false)
+        var composing by mutableStateOf(false)
+        var previewMode by mutableStateOf(false)
+        var cardGridMode by mutableStateOf(false)
+        var effectPreviewMode by mutableStateOf(false)
+        var rev by mutableStateOf(0)
+
+        val candState = mutableStateOf(CandidateState())
+        rule.setContent {
+            @Suppress("UNUSED_EXPRESSION") rev
+            val scheme = KeyboardThemes.getRenderingScheme(themeId)
+            val prefs = KeyboardInputPreferences(
+                frostedGlass = FrostedGlassConfig.defaults(dark, enabled = false),
+                uppercaseKeyLabels = upper,
+                chineseUppercaseKeyLabels = upper,
+                swipeUpHints = true,
+                swipeDownHints = true,
+                t9SpaceSwipeUpZero = spaceZero,
+                t9MergeZeroIntoEnter = spaceZero,
+            )
+            XimeTheme(darkTheme = dark, themeId = themeId) {
+                CompositionLocalProvider(
+                    LocalThemeLook provides scheme.look,
+                    LocalKeyboardInputPreferences provides prefs,
+                ) {
+                    if (effectPreviewMode) {
+                        Box(
+                            Modifier
+                                .requiredWidth(380.dp)
+                                .testTag("design-shot")
+                                .background(MaterialTheme.colorScheme.surface)
+                                .padding(14.dp),
+                        ) {
+                            com.kingzcheung.xime.ui.settings.KeyEffectThemedMiniPreview(
+                                com.kingzcheung.xime.viewmodel.KeyEffectUiState(
+                                    keyHighlightEnabled = true,
+                                    keyGlowEnabled = true,
+                                    keyAnimationEnabled = true,
+                                    gapLight = com.kingzcheung.xime.settings.KeyGapLightConfig(enabled = true),
+                                ),
+                            )
+                        }
+                    } else if (cardGridMode) {
+                        androidx.compose.foundation.layout.Row(
+                            Modifier
+                                .requiredWidth(380.dp)
+                                .testTag("design-shot")
+                                .background(Color(0xFF141418))
+                                .padding(12.dp),
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+                        ) {
+                            for (id in listOf("lavender_purple", FlatThemes.SAGE_ID, FlatThemes.AMBER_ID)) {
+                                val cardTheme = KeyboardThemes.getThemeById(id)
+                                com.kingzcheung.xime.ui.settings.KeyboardThemeCard(
+                                    theme = cardTheme,
+                                    glass = com.kingzcheung.xime.settings.FrostedGlassPreferences.readProfiles(app),
+                                    isSelected = id == FlatThemes.SAGE_ID,
+                                    onClick = {},
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    } else if (previewMode) {
+                        Box(Modifier.requiredSize(380.dp, 240.dp).testTag("design-shot")) {
+                            ThemeKeyboardPreview(scheme, isDark = dark, modifier = Modifier.requiredSize(380.dp, 240.dp))
+                        }
+                    } else {
+                        Box(
+                            Modifier
+                                .requiredSize(390.dp, 290.dp)
+                                .testTag("design-shot")
+                                .keyboardBackground(scheme.keyboardBackground, dark, KeyboardThemes.getKeyboardBackgroundColor(themeId, dark), prefs.frostedGlass)
+                        ) {
+                            KeyboardView(
+                                viewModel = vm,
+                                state = KeyboardUiState(
+                                    currentSchemaId = schema,
+                                    themeId = themeId,
+                                    isDarkTheme = dark,
+                                    enterKeyText = "回车",
+                                    keyboardWidthDp = 390,
+                                    keyboardHeightDp = 290,
+                                ),
+                                callbacks = KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {}),
+                                modifier = Modifier.requiredSize(390.dp, 290.dp),
+                                candidateState = candState,
+                                previewLetterLayout = true,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        val dir = File(out!!).apply { mkdirs() }
+        fun capture(fileName: String) {
+            rule.waitForIdle()
+            val bounds = rule.onNodeWithTag("design-shot", true).fetchSemanticsNode().boundsInRoot
+            val root = rule.activity.window.decorView
+            val full = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+            rule.runOnIdle { root.draw(Canvas(full)) }
+            val crop = Bitmap.createBitmap(
+                full,
+                bounds.left.toInt().coerceAtLeast(0),
+                bounds.top.toInt().coerceAtLeast(0),
+                bounds.width.toInt().coerceAtMost(full.width),
+                bounds.height.toInt().coerceAtMost(full.height),
+            )
+            File(dir, fileName).outputStream().use { crop.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            if (crop !== full) crop.recycle()
+            full.recycle()
+        }
+
+        // 1) 柔光·鼠尾草（14 键空闲工具栏 + 26 键，浅色主验收 & 深色配套，及主题预览卡）
+        KeyboardInputPreferences.read(app, false).copy(
+            uppercaseKeyLabels = true,
+            chineseUppercaseKeyLabels = true,
+        ).save(app)
+        try {
+            for ((d, suffix) in listOf(false to "light", true to "dark")) {
+                for ((sc, scName) in listOf("pinyin_14jian" to "14key", "rime_ice" to "26key", "t9_pinyin" to "t9")) {
+                    KeysConfigHelper.setActiveKeyboardSchema(sc)
+                    SettingsPreferences.getPrefsPublic(app).edit().putString("keyboard_theme", FlatThemes.SAGE_ID).commit()
+                    ThemeLooks.select(FlatThemes.SAGE_ID)
+                    rule.runOnIdle {
+                        effectPreviewMode = false; previewMode = false; cardGridMode = false; themeId = FlatThemes.SAGE_ID; dark = d; schema = sc; upper = true
+                        composing = false; candState.value = CandidateState()
+                        vm.resetKeyboard(false, sc); rev++
+                    }
+                    capture("sage-$suffix-$scName.png")
+                }
+                rule.runOnIdle { previewMode = true; cardGridMode = false; themeId = FlatThemes.SAGE_ID; dark = d; rev++ }
+                capture("sage-$suffix-preview.png")
+            }
+
+            // 2) 几何·琥珀（26 键打字候选胶囊态 & 空闲态，深色主验收 & 浅色配套，及主题预览卡）
+            for ((d, suffix) in listOf(true to "dark", false to "light")) {
+                KeysConfigHelper.setActiveKeyboardSchema("rime_ice")
+                SettingsPreferences.getPrefsPublic(app).edit().putString("keyboard_theme", FlatThemes.AMBER_ID).commit()
+                ThemeLooks.select(FlatThemes.AMBER_ID)
+                rule.runOnIdle {
+                    previewMode = false; cardGridMode = false; themeId = FlatThemes.AMBER_ID; dark = d; schema = "rime_ice"; upper = true
+                    candState.value = CandidateState(
+                        isComposing = true,
+                        inputText = "hajimi",
+                        preeditText = "ha ji mi",
+                        candidates = listOf("哈基米", "哈", "😄", "铪", "虾", "🦐"),
+                        hasNextPage = true,
+                    )
+                    vm.resetKeyboard(false, "rime_ice"); rev++
+                }
+                capture("amber-$suffix-composing.png")
+                rule.runOnIdle {
+                    candState.value = CandidateState()
+                    rev++
+                }
+                capture("amber-$suffix-idle.png")
+                rule.runOnIdle { previewMode = true; cardGridMode = false; themeId = FlatThemes.AMBER_ID; dark = d; rev++ }
+                capture("amber-$suffix-preview.png")
+            }
+
+            // 3) 默认小写字母模式下的实染核对（确保用户未开大写开关时几何字形与鼠尾草圆体同样成立）+ 主题卡片缩略图
+            KeyboardInputPreferences.read(app, false).copy(
+                uppercaseKeyLabels = false,
+                chineseUppercaseKeyLabels = false,
+            ).save(app)
+            KeysConfigHelper.setActiveKeyboardSchema("pinyin_14jian")
+            SettingsPreferences.getPrefsPublic(app).edit().putString("keyboard_theme", FlatThemes.SAGE_ID).commit()
+            ThemeLooks.select(FlatThemes.SAGE_ID)
+            rule.runOnIdle {
+                previewMode = false; cardGridMode = false; themeId = FlatThemes.SAGE_ID; dark = false
+                schema = "pinyin_14jian"; upper = false; candState.value = CandidateState()
+                vm.resetKeyboard(false, "pinyin_14jian"); rev++
+            }
+            capture("sage-light-14key-lowercase.png")
+
+            KeysConfigHelper.setActiveKeyboardSchema("rime_ice")
+            SettingsPreferences.getPrefsPublic(app).edit().putString("keyboard_theme", FlatThemes.AMBER_ID).commit()
+            ThemeLooks.select(FlatThemes.AMBER_ID)
+            rule.runOnIdle {
+                previewMode = false; cardGridMode = false; themeId = FlatThemes.AMBER_ID; dark = true
+                schema = "rime_ice"; upper = false; candState.value = CandidateState()
+                vm.resetKeyboard(false, "rime_ice"); rev++
+            }
+            capture("amber-dark-lowercase.png")
+
+            rule.runOnIdle {
+                previewMode = false; cardGridMode = true; dark = true; rev++
+            }
+            capture("theme-cards-tier.png")
+
+            // 柔光·鼠尾草九键开启「空格上滑输入 0 + 去掉 0 键回车加高」，核对胶囊空格右上角 0 不被半圆边遮挡
+            KeysConfigHelper.setActiveKeyboardSchema("t9_pinyin")
+            SettingsPreferences.getPrefsPublic(app).edit()
+                .putString("keyboard_theme", FlatThemes.SAGE_ID)
+                .putBoolean(KeyboardInputPreferences.T9_SPACE_UP_ZERO_KEY, true)
+                .putBoolean(KeyboardInputPreferences.T9_MERGE_ZERO_ENTER_KEY, true)
+                .commit()
+            ThemeLooks.select(FlatThemes.SAGE_ID)
+            rule.runOnIdle {
+                effectPreviewMode = false; previewMode = false; cardGridMode = false
+                themeId = FlatThemes.SAGE_ID; dark = false; schema = "t9_pinyin"; upper = true; spaceZero = true
+                candState.value = CandidateState()
+                vm.resetKeyboard(false, "t9_pinyin"); rev++
+            }
+            capture("sage-light-t9-space-zero.png")
+            SettingsPreferences.getPrefsPublic(app).edit()
+                .putBoolean(KeyboardInputPreferences.T9_SPACE_UP_ZERO_KEY, false)
+                .putBoolean(KeyboardInputPreferences.T9_MERGE_ZERO_ENTER_KEY, false)
+                .commit()
+            rule.runOnIdle { spaceZero = false }
+
+            // 柔光·鼠尾草浅色「按键效果」迷你预览：长按 W 键 240ms 捕获浅色炫光 + 圆角长按进度轮廓
+            SettingsPreferences.getPrefsPublic(app).edit().putString("keyboard_theme", FlatThemes.SAGE_ID).commit()
+            ThemeLooks.select(FlatThemes.SAGE_ID)
+            rule.runOnIdle {
+                effectPreviewMode = true; previewMode = false; cardGridMode = false
+                themeId = FlatThemes.SAGE_ID; dark = false; rev++
+            }
+            rule.waitForIdle()
+            rule.mainClock.autoAdvance = false
+            val wNode = rule.onNode(hasText("W"), useUnmergedTree = true)
+            wNode.performTouchInput { down(center) }
+            rule.mainClock.advanceTimeBy(240L)
+            rule.waitForIdle()
+            capture("sage-light-keyeffect-hold.png")
+            wNode.performTouchInput { up() }
+            rule.mainClock.advanceTimeBy(120L)
+            rule.mainClock.autoAdvance = true
+            rule.runOnIdle { effectPreviewMode = false; rev++ }
+
+            // 4) 交流群反馈核对：柔和蓝 26 键角标大小 100%（默认）vs 130%（接近 Gboard 清晰大角标）
+            KeysConfigHelper.setActiveKeyboardSchema("rime_ice")
+            SettingsPreferences.getPrefsPublic(app).edit().putString("keyboard_theme", "soft_blue").commit()
+            ThemeLooks.select("soft_blue")
+            for ((scale, label) in listOf(1.0f to "100", 1.30f to "130")) {
+                KeyboardInputPreferences.read(app, false).copy(
+                    uppercaseKeyLabels = false,
+                    chineseUppercaseKeyLabels = false,
+                ).withCornerHintScale(scale).save(app)
+                rule.runOnIdle {
+                    previewMode = false; cardGridMode = false; themeId = "soft_blue"; dark = false
+                    schema = "rime_ice"; upper = false; candState.value = CandidateState()
+                    vm.resetKeyboard(false, "rime_ice"); rev++
+                }
+                capture("corner-scale-$label.png")
+            }
+        } finally {
+            KeyboardInputPreferences.read(app, false).copy(
+                uppercaseKeyLabels = false,
+                chineseUppercaseKeyLabels = false,
+            ).withCornerHintScale(1f).save(app)
         }
     }
 

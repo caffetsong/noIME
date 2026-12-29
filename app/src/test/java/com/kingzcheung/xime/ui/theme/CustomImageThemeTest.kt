@@ -138,18 +138,22 @@ class CustomImageThemeTest {
         assertNull(CustomImageTheme.build(context, themes))
     }
 
-    /** 遮罩没调过时与原来一样 72%；浅色、深色各自存，超出 0~90% 的值收回范围里。 */
-    @Test fun veilDefaultsToTheOldStrengthAndIsStoredPerAppearance() {
+    /** 遮罩未调过时默认浅色 30%、深色 70%；浅色、深色各自存，支持恢复默认，超出 0~90% 的值收回范围里。 */
+    @Test fun veilDefaultsToPresetStrengthAndIsStoredPerAppearance() {
         choose("mint_green")
         val untouched = CustomImageTheme.build(context, themes)!!.keyboardBackground!!
-        assertEquals(0.72f, untouched.overlayAlpha!!, 1e-6f)
-        assertEquals(0.72f, untouched.overlayAlphaDark!!, 1e-6f)
+        assertEquals(0.30f, untouched.overlayAlpha!!, 1e-6f)
+        assertEquals(0.70f, untouched.overlayAlphaDark!!, 1e-6f)
 
-        CustomImageTheme.setVeil(context, dark = false, value = 0.3f)
+        CustomImageTheme.setVeil(context, dark = false, value = 0.45f)
         CustomImageTheme.setVeil(context, dark = true, value = 0.55f)
         val tuned = CustomImageTheme.build(context, themes)!!.keyboardBackground!!
-        assertEquals(0.3f, tuned.overlayAlpha!!, 1e-6f)
+        assertEquals(0.45f, tuned.overlayAlpha!!, 1e-6f)
         assertEquals(0.55f, tuned.overlayAlphaDark!!, 1e-6f)
+
+        CustomImageTheme.resetVeil(context)
+        assertEquals(0.30f, CustomImageTheme.veil(context, dark = false), 1e-6f)
+        assertEquals(0.70f, CustomImageTheme.veil(context, dark = true), 1e-6f)
 
         CustomImageTheme.setVeil(context, dark = false, value = -1f)
         CustomImageTheme.setVeil(context, dark = true, value = 2f)

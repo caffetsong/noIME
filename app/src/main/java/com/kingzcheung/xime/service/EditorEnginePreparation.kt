@@ -19,9 +19,18 @@ internal fun prepareEditorEngine(
 internal fun canShowClipboardSuggestions(composing: Boolean, pendingEnglish: String, inputPending: Boolean) =
     !composing && pendingEnglish.isEmpty() && !inputPending
 
-/** 实体键盘 Ctrl+V（带不带 Shift 都算）交给应用粘贴；按住不放的重复不是又一次粘贴，Alt、Win 组合另有用处。 */
-internal fun isHardwarePasteShortcut(keyCode: Int, ctrl: Boolean, alt: Boolean, meta: Boolean, repeatCount: Int) =
-    keyCode == android.view.KeyEvent.KEYCODE_V && ctrl && !alt && !meta && repeatCount == 0
+/** 实体键盘 Ctrl+V（带不带 Shift 都算）或 Shift+Insert 交给应用粘贴；按住不放的重复不是又一次粘贴，Alt、Win 组合另有用处。 */
+internal fun isHardwarePasteShortcut(
+    keyCode: Int,
+    ctrl: Boolean,
+    alt: Boolean,
+    meta: Boolean,
+    repeatCount: Int,
+    shift: Boolean = false,
+) = repeatCount == 0 && !alt && !meta && (
+    (keyCode == android.view.KeyEvent.KEYCODE_V && ctrl) ||
+        (keyCode == android.view.KeyEvent.KEYCODE_INSERT && shift && !ctrl)
+)
 
 /**
  * 没接实体键盘时收到带 Ctrl / Alt / Meta 的按键：是手势工具、自动化、无障碍服务注入的 Ctrl+C / V / A / X / Z 这类编辑快捷键

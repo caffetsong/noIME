@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tarfile
 import urllib.request
+import time
 import uuid
 import zipfile
 
@@ -53,8 +54,16 @@ def download(url, path, expected=None):
     temporary = path.with_name(path.name + ".download-" + uuid.uuid4().hex)
     try:
         print("DOWNLOAD " + url, file=sys.stderr, flush=True)
-        with urllib.request.urlopen(url, timeout=120) as response, temporary.open("wb") as output:
-            shutil.copyfileobj(response, output)
+        for attempt in range(1, 6):  # GitHub 的下载时不时回 503、429（和 tasks-chinese.gradle.kts 的 chineseConnect 一样，最多五次）
+            try:
+                with urllib.request.urlopen(url, timeout=120) as response, temporary.open("wb") as output:
+                    shutil.copyfileobj(response, output)
+                break
+            except OSError as error:  # HTTPError, URLError, a dropped connection, a time-out
+                if attempt == 5 or 400 <= getattr(error, "code", 500) < 500 and error.code != 429:
+                    raise
+                print(f"DOWNLOAD again: {error}", file=sys.stderr, flush=True)
+                time.sleep(4 << (attempt - 1))
         if expected is not None and sha(temporary) != expected:
             raise ValueError("Downloaded hash mismatch: " + url)
         temporary.replace(path)
@@ -238,7 +247,8 @@ def build(args):
     adapter_hashes = {name: sha(HERE / name) for name in ("build_host.py", "host_tail.cmake", "android/log.h", "FindBoost.cmake",
                                                          "host_replay_jni.cc")}
     build_id = hashlib.sha256(json.dumps({"source": identity, "adapters": adapter_hashes,
-                                        "dependencies": dependency_identity}, sort_keys=True).encode()).hexdigest()[:20]
+                                        "dependencies": dependency_identity,
+                                        **({"sanitize": args.sanitize} if args.sanitize else {})}, sort_keys=True).encode()).hexdigest()[:20]
     directory = cache / "builds" / build_id
     directory.mkdir(parents=True, exist_ok=True)
     adapters = directory / "host-adapters"
@@ -257,6 +267,15 @@ def build(args):
                  "-DHOST_ORT_LIBRARY=" + str(tools["onnx"]), "-DBUILD_TESTING=OFF", "-DBUILD_TEST=OFF",
                  # Host-only per-key work counters; Android builds leave this OFF.
                  "-DCYIME_T9_WORK_COUNTERS=ON"]
+    if args.sanitize:
+        # -O1 keeps stacks readable; _GLIBCXX_ASSERTIONS also stops at out-of-range operator[] and front() of empty containers.
+        # vptr would want the type information of LevelDB, which is built without. Lua (the only C here) leaves coroutines by
+        # longjmp, which fills up the thread checker's own stack: it is not instrumented there.
+        checks = {"address": "-fsanitize=address,undefined -fno-sanitize=vptr", "thread": "-fsanitize=thread"}[args.sanitize]
+        common = "-fno-omit-frame-pointer -g1 -D_GLIBCXX_ASSERTIONS -DCYIME_SECOND_IN_BACKGROUND "
+        configure += ["-DCMAKE_CXX_FLAGS=" + common + checks,
+                      "-DCMAKE_C_FLAGS=" + common + ("" if args.sanitize == "thread" else checks)]
+        configure += [f"-DCMAKE_{language}_FLAGS_RELEASE=-O1 -DNDEBUG" for language in ("C", "CXX")]
     compile_args = [tools["cmake"], "--build", directory, "--target", "rime_jni", "--parallel", "2"]
     manifest = {"format_version": 1, "status": "building", "backend": "linux-x86_64-production-jni",
                 "source_repo": str(repo), "source_root": str(source), "source_sha256": identity,
@@ -299,6 +318,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, required=True)
     parser.add_argument("--cache", type=Path, required=True)
+    parser.add_argument("--sanitize", choices=("address", "thread"),
+                        help="instrumented engine for memory_check.sh: address = ASan + UBSan, thread = TSan")
     args = parser.parse_args(argv)
     try:
         print(json.dumps(build(args), sort_keys=True), flush=True)

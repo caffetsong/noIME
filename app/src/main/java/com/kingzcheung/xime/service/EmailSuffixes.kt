@@ -12,10 +12,13 @@ internal object EmailSuffixes {
     /** 读光标前多少个字：够放下邮箱名和后缀，也不少于联想上下文（25）。 */
     const val CONTEXT_LENGTH = 64
 
-    /** 国内常用的在前。 */
+    /**
+     * 国内常用的在前。符号面板「@」页也从这里取（SymbolData），两处一份名单（#863：以前面板 15 个、候选栏 10 个）。
+     */
     val DOMAINS = listOf(
         "qq.com", "163.com", "gmail.com", "126.com", "outlook.com",
         "foxmail.com", "icloud.com", "hotmail.com", "sina.com", "yahoo.com",
+        "vip.qq.com", "139.com", "yeah.net", "aliyun.com", "sohu.com",
     )
 
     // 邮箱名（字母、数字和 . _ % + -）+ @（中文符号面板给全角 ＠）+ 已经打了的一段后缀，都在光标前的最后。

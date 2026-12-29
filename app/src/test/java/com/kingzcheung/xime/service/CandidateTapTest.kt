@@ -33,6 +33,35 @@ class CandidateTapTest {
         assertNull(old.updatedTapIndex(moved.copy(engineRevision = 9), 0, false, 8))
     }
 
+    @Test fun lettersStillQueuedWhenTheFingerLandedKeepTheTappedWord() {
+        // #1125 #1228：看着「ni」的候选点「你」，这时「h」还在排队；轮到点击时候选已经是「nih」的。
+        val ahead = old.copy(candidates = listOf("你好", "你会", "你", "泥"),
+            candidateComments = listOf("ni hao", "ni hui", "ni", "ni"), inputText = "nih", engineRevision = 8)
+        assertEquals(2, old.typedAheadTapIndex(ahead, 0, false))
+        assertEquals(3, old.typedAheadTapIndex(ahead, 1, false))
+        // 点的词在新候选里没有：不选，不拿同一格的别的词顶替。
+        assertNull(old.typedAheadTapIndex(ahead, 2, false))
+        // 退格、换成别的编码、同一编码、读音不同、有两个一样的：都不算接着打。
+        assertNull(ahead.typedAheadTapIndex(old, 2, false))
+        assertNull(old.typedAheadTapIndex(ahead.copy(inputText = "na"), 0, false))
+        assertNull(old.typedAheadTapIndex(moved, 0, false))
+        assertNull(old.typedAheadTapIndex(ahead.copy(candidateComments = List(4) { "ni hao" }), 0, false))
+        assertNull(old.typedAheadTapIndex(ahead.copy(candidates = List(4) { "你" }, candidateComments = List(4) { "ni" }), 0, false))
+        // 剪贴板、插件等不是引擎候选的不接。
+        assertNull(old.copy(isShowingRecentClipboard = true).typedAheadTapIndex(ahead, 0, false))
+        assertNull(old.copy(isComposing = false).typedAheadTapIndex(ahead, 0, false))
+        // 严格的那条（空格、删除用）不放宽。
+        assertNull(old.updatedTapIndex(ahead, 0, false, null))
+    }
+
+    @Test fun expandedRowsFollowLettersTypedAhead() {
+        val expanded = old.copy(expandedCandidates = listOf(RimeCandidate("你", "ni"), RimeCandidate("腻", "ni")))
+        val ahead = expanded.copy(inputText = "nih", engineRevision = 9, expandedCandidates =
+            listOf(RimeCandidate("你好", "ni hao"), RimeCandidate("你", "ni"), RimeCandidate("腻", "ni")))
+        assertEquals(2, expanded.typedAheadTapIndex(ahead, 1, true))
+        assertNull(expanded.typedAheadTapIndex(ahead.copy(expandedCandidates = emptyList()), 1, true))
+    }
+
     @Test fun changingOnlyOtherRowsKeepsAnUnchangedFirstChoice() {
         val other = old.copy(candidates = listOf("你", "泥", "妮"))
         assertEquals(0, old.updatedTapIndex(other, 0, false, null))

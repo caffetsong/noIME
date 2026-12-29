@@ -74,18 +74,58 @@ internal fun KeyGestureActions.withGlideCornerMenu(
     val commitLower = onDown
     val top = upper?.takeIf { it.isNotBlank() && commitUpper != null }
     val bottom = lower?.takeIf { it.isNotBlank() && commitLower != null && it != top }
-    if (top == null && longPressItems.isNotEmpty()) return this
-    val items = listOfNotNull(top, bottom)
-    if (items.isEmpty()) return this
+    // 西班牙、德语等外语键盘的变音键故意不传 upper、且没有大小写居中列表，保持原有变音菜单不动。
+    if (top == null && longPressItems.isNotEmpty() && longPressCenterItems.isEmpty()) return this
+    val corners = listOfNotNull(top, bottom)
+    if (corners.isEmpty()) return this
+    val existingItems = longPressItems
+    val existingSelect = onLongPressSelect
+    val items = (corners + existingItems).distinct()
+    val center = (corners + longPressCenterItems).distinct()
     val pick: (String) -> Unit = { chosen ->
-        if (top != null && chosen == top) commitUpper?.invoke(top) else commitLower?.invoke(bottom.orEmpty())
+        when {
+            top != null && chosen == top -> commitUpper?.invoke(top)
+            bottom != null && chosen == bottom -> commitLower?.invoke(bottom)
+            else -> existingSelect?.invoke(chosen)
+        }
     }
     return copy(
         onUp = null, blockUpSwipe = true, onDown = null, blockDownSwipe = true,
         longPressTimeoutMillis = timeoutMillis,
         longPressItems = if (items.size > 1) items else emptyList(),
+        longPressCenterItems = if (items.size > 1) center else emptyList(),
         onLongPressSelect = if (items.size > 1) pick else null,
         onLongPress = if (items.size > 1) null else ({ pick(items.single()) }),
         longPressBubbleText = items.singleOrNull(),
+    )
+}
+
+/**
+ * 未开 26 键滑行但开启「滑动＋字母气泡」时：保留上下滑输入角标，同时在长按气泡末尾附上上下角标符号，
+ * 默认项仍是点按得不到的大小写字母（松手不挪出大写），往里滑也能选上、下角标符号。
+ */
+internal fun KeyGestureActions.withLetterBubbleCorners(
+    upper: String?, lower: String?,
+): KeyGestureActions {
+    if (onLongPress != null || longPressDrawableIds.isNotEmpty() || longPressItems.isEmpty()) return this
+    if (upper == null && longPressCenterItems.isEmpty()) return this
+    val commitUpper = onUp
+    val commitLower = onDown
+    val top = upper?.takeIf { it.isNotBlank() && commitUpper != null }
+    val bottom = lower?.takeIf { it.isNotBlank() && commitLower != null && it != top }
+    val corners = listOfNotNull(top, bottom)
+    if (corners.isEmpty()) return this
+    val existingSelect = onLongPressSelect
+    val items = (longPressItems + corners).distinct()
+    val pick: (String) -> Unit = { chosen ->
+        when {
+            top != null && chosen == top -> commitUpper?.invoke(top)
+            bottom != null && chosen == bottom -> commitLower?.invoke(bottom)
+            else -> existingSelect?.invoke(chosen)
+        }
+    }
+    return copy(
+        longPressItems = items,
+        onLongPressSelect = pick,
     )
 }

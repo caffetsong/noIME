@@ -11,6 +11,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kingzcheung.xime.ui.theme.LocalKeyboardPalette
@@ -40,22 +41,36 @@ internal fun Modifier.pressableKeyFill(
     background: Color,
     foreground: Color,
     highlighted: Boolean,
+    directFill: Boolean = false,
+    alwaysHighlight: (() -> Boolean)? = null,
     held: () -> Boolean,
 ): Modifier {
     val preferences = LocalKeyboardInputPreferences.current
     val glass = preferences.frostedGlass
-    val opacity = glassFunctionKeyScale(background)
-    val depth = glassFunctionKeyDepth(background)
-    val normal = frostedKeyColor(background, foreground, glass,
-        legacyStateColor = if (highlighted) background.copy(alpha = 0.8f) else background,
-        highlighted = highlighted, opacityScale = opacity, functionDepth = depth)
-    if (!preferences.keyHighlightEnabled) return this.background(normal)
-    val down = frostedKeyColor(background, foreground, glass, pressed = true,
-        highlighted = highlighted, opacityScale = opacity, functionDepth = depth)
+    val normal = if (directFill) background else {
+        val opacity = glassFunctionKeyScale(background)
+        val depth = glassFunctionKeyDepth(background)
+        frostedKeyColor(background, foreground, glass,
+            legacyStateColor = if (highlighted) background.copy(alpha = 0.8f) else background,
+            highlighted = highlighted, opacityScale = opacity, functionDepth = depth)
+    }
     val accent = LocalKeyboardPalette.current?.accent ?: MaterialTheme.colorScheme.primary
     val radius = LocalKeyCornerRadius.current
+    if (!preferences.keyHighlightEnabled) {
+        if (alwaysHighlight == null) return this.background(normal)
+        return drawBehind {
+            drawRect(normal)
+            if (alwaysHighlight()) drawHeldHighlight(accent, radius)
+        }
+    }
+    val down = if (directFill) lerp(background, foreground.copy(alpha = background.alpha), PRESSED_KEY_TINT) else {
+        val opacity = glassFunctionKeyScale(background)
+        val depth = glassFunctionKeyDepth(background)
+        frostedKeyColor(background, foreground, glass, pressed = true,
+            highlighted = highlighted, opacityScale = opacity, functionDepth = depth)
+    }
     return drawBehind {
-        if (held()) {
+        if (held() || alwaysHighlight?.invoke() == true) {
             drawRect(down)
             drawHeldHighlight(accent, radius)
         } else drawRect(normal)

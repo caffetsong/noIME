@@ -154,6 +154,16 @@ internal class LiveToolBar(private val service: XimeInputMethodService) {
         ToolPanelEditTextHolder.editText?.setText("")
     }
 
+    /**
+     * 应用重设了同一个输入框（TextView.setText 会重启输入；聊天软件点发送清空多半这样，12-13 群友：每发一条栏就关了）：
+     * 栏照旧开着、拿着输入。框空了按发送处理（[hostCleared]）；重启带出来的光标回执不当作用户点了输入框。
+     */
+    fun hostRestarted(empty: Boolean) {
+        if (!isOpen()) return
+        lastWriteAt = SystemClock.uptimeMillis()
+        if (empty) hostCleared()
+    }
+
     /** 关栏：写进去的留下，没出来的不再写。 */
     fun close() {
         cancel()

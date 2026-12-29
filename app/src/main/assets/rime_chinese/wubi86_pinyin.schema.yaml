@@ -1,0 +1,140 @@
+# Rime schema settings
+# encoding: utf-8
+
+schema:
+  schema_id: wubi86_pinyin
+  name: "五笔拼音"
+  version: "0.9-cyime1"
+  author:
+    - 发明人 王永民先生
+  description: |
+    五笔拼音依赖于简体拼音方案，因此不能删除拼音方案!
+  dependencies:
+    - pinyin_simp
+
+switches:
+  - name: full_shape
+    states: [ 半角, 全角 ]
+  - name: extended_charset
+    states: [ 常用, 扩展 ]
+  - name: ascii_punct
+    reset: 0
+    states: [ 。，, ．， ]
+
+engine:
+  processors:
+    - ascii_composer
+    - recognizer
+    - key_binder
+    - lua_processor@*cyime_wubi_topup  # 打满 4 码接着打、拼不成拼音时先上屏五笔首选（#590）
+    - speller
+    - punctuator
+    - selector
+    - navigator
+    - express_editor
+  segmentors:
+    - ascii_segmentor
+    - matcher
+    - abc_segmentor
+    - punct_segmentor
+    - fallback_segmentor
+  translators:
+    - punct_translator
+    - reverse_lookup_translator
+    - table_translator
+    - lua_translator@*uuid
+  filters:
+    # 设置 › 中文输入 › 中文输出 的几项（时间日期、表情、符号名、化学式、繁体输出）五笔也要生效（12-14：设置写什么就做到什么，
+    # 同笔画、仓颉、九键）。表按简体词查，放在转繁体之前。
+    # 日文汉字、韩文汉字、粤语字（设置 › 中文输入，默认关）：五笔码表里也有（沢 伝 佢 …约 700 个），关着时不出，同仓颉、笔画，见 lua/cyime_char_lists.lua。
+    - lua_filter@*cyime_char_lists
+    - cyime_datetime
+    - simplifier@cyime_emoji_all
+    - simplifier@emoji
+    - simplifier@cyime_symbols
+    - simplifier@cyime_chemistry
+    # 打希腊字母名出希腊字母（默认关）：拼音那半边打 xita 第 3 个候选是 θ Θ，同 26 键、14 键，见 lua/cyime_greek_letters.lua。
+    - lua_filter@*cyime_greek_letters
+    - simplifier@traditionalize
+    - simplifier@traditionalize_user
+    - uniquifier
+
+speller:
+  alphabet: "abcdefghijklmnopqrstuvwxyz"
+  delimiter: " '"
+  auto_select: false
+  auto_select_unique_candidate: false
+
+translator:
+  dictionary: wubi86
+  enable_charset_filter: true
+  enable_completion: true
+  enable_sentence: false
+  enable_user_dict: true
+  enable_encoder: true
+  encode_commit_history: true
+  max_phrase_length: 10
+  disable_user_dict_for_patterns:
+    - "^z.*$"
+
+# 输入的编码同时进行拼音反查，实现五笔与拼音的混输
+abc_segmentor:
+  extra_tags:
+    - reverse_lookup
+
+reverse_lookup:
+  dictionary: pinyin_simp
+  # overwrite_comment: false
+  tips: "〔拼音〕"
+  preedit_format:
+    - xform/([nl])v/$1ü/
+    - xform/([nl])ue/$1üe/
+    - xform/([jqxy])v/$1u/
+
+
+punctuator:
+  import_preset: default
+  __include: cyime_punctuator:/punctuator
+
+key_binder:
+  import_preset: default
+
+recognizer:
+  import_preset: default
+
+menu:
+  page_size: 5
+
+# 中文输出（设置 › 中文输入 › 中文输出）：表与 26 键、九键、笔画共用 opencc 下的表；输入法按键前按设置写选项（ImeSessionController）。
+emoji:
+  option_name: emoji
+  opencc_config: emoji.json
+  inherit_comment: false
+
+cyime_emoji_all:
+  option_name: cyime_emoji_all
+  opencc_config: cyime_emoji_all.json
+  inherit_comment: false
+
+cyime_symbols:
+  option_name: cyime_symbol_names
+  opencc_config: cyime_symbols.json
+  inherit_comment: false
+
+cyime_chemistry:
+  option_name: cyime_chemical_formulas
+  opencc_config: cyime_chemistry.json
+  inherit_comment: false
+
+traditionalize:
+  option_name: traditionalization
+  opencc_config: cyime_s2tw.json
+  tips: none
+  excluded_types: [user_table]
+
+traditionalize_user:
+  option_name: traditionalization
+  opencc_config: cyime_s2tw_user.json
+  tips: none
+  excluded_types: [simplified]
+

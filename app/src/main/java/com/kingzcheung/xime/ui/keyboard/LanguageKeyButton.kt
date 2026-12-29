@@ -64,6 +64,7 @@ import androidx.compose.ui.layout.positionOnScreen
 import com.kingzcheung.xime.ui.theme.VisualStyles
 import com.kingzcheung.xime.ui.theme.LocalKeyboardPalette
 import com.kingzcheung.xime.ui.theme.MaterialLevel
+import com.kingzcheung.xime.ui.theme.liquidGlassEdge
 import com.kingzcheung.xime.ui.theme.visualMaterial
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
@@ -94,25 +95,41 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import com.kingzcheung.xime.platform.AndroidPlatform
 
+/**
+ * 按住滑动时手指指着哪种语言：只有手指在列表里才算指着，滑出列表（上下左右哪边都一样）就什么都不指。
+ * 12-14（他说工具栏列表「下滑了之后我松手…不能取消…滑到别的地方也没法取消」，语言键同一个规矩）：
+ * 原来进过列表以后横着滑出去留着上一行、竖着滑出去算第一/最后一行，松手就换了语言，没法反悔，撤掉。
+ * 列表长要往下翻：手指停在列表上下边以内那一条（20dp）就会自己滚，见 LanguageKeyButton。
+ */
 internal fun languageMenuSelection(
     schemas: List<SchemaInfo>,
     pointer: Offset,
     viewport: Rect,
     scrollOffset: Int,
     rowHeight: Float,
-    previousSelection: String? = null,
 ): String? {
     if (schemas.isEmpty() || rowHeight <= 0f || !rowHeight.isFinite() ||
         viewport.width <= 0f || viewport.height <= 0f ||
         !pointer.x.isFinite() || !pointer.y.isFinite()) return null
-    val previous = previousSelection?.takeIf { id -> schemas.any { it.schemaId == id } }
-    // 尚未进入菜单时，原地松手仍只是关闭菜单。选中过后越界不能退回当前语言。
-    if (!viewport.contains(pointer) && previous == null) return null
-    if (pointer.x < viewport.left || pointer.x >= viewport.right) return previous
-    val y = pointer.y.coerceIn(viewport.top, Math.nextDown(viewport.bottom))
-    val index = ((y - viewport.top + scrollOffset.coerceAtLeast(0)) / rowHeight).toInt()
+    if (!viewport.contains(pointer)) return null
+    val index = ((pointer.y - viewport.top + scrollOffset.coerceAtLeast(0)) / rowHeight).toInt()
         .coerceIn(0, schemas.lastIndex)
     return schemas[index].schemaId
+}
+
+/** 按住语言键弹出列表后松手怎么办。 */
+internal sealed interface LanguageMenuRelease {
+    data class Choose(val schemaId: String) : LanguageMenuRelease
+    /** 还没滑进过列表就松手：菜单留着，再点一项（用户 10-24 定）。点菜单外、按返回都能关。 */
+    data object KeepOpen : LanguageMenuRelease
+    /** 进过列表又滑出去松手：什么都不换，菜单关掉（12-14）。 */
+    data object Cancel : LanguageMenuRelease
+}
+
+internal fun languageMenuRelease(selected: String?, entered: Boolean): LanguageMenuRelease = when {
+    selected != null -> LanguageMenuRelease.Choose(selected)
+    entered -> LanguageMenuRelease.Cancel
+    else -> LanguageMenuRelease.KeepOpen
 }
 
 /** 统一语言键：点按切换英文、长按选语言；不接受方案定义的文字预览和滑动菜单。 */
@@ -204,7 +221,9 @@ fun LanguageKeyButton(
         }
         while (menuOpen) {
             if (scroll.scrollBy(delta) == 0f) break
-            selectedId = languageMenuSelection(menuSchemas, pointer, viewport, scroll.value, rowHeight, selectedId)
+            selectedId = languageMenuSelection(menuSchemas, pointer, viewport, scroll.value, rowHeight)
+            // 滑出列表了：不再滚，松手是取消。
+            if (selectedId == null) break
             delay(30L)
         }
     }
@@ -225,39 +244,42 @@ fun LanguageKeyButton(
         switchSchema?.invoke(id)
     }
     // 常驻菜单时键盘被收起，下次弹出不再残留上次的菜单。
+    // 返回键先收起菜单（12-14）：弹窗不抢焦点，返回键只到输入法服务，服务看 KeyboardPopupBack。
+    // 按住时按返回：这次按压剩下的事件吃掉，松手不换语言、也不算点了语言键。
+    val backDismissed = remember { booleanArrayOf(false) }
     DisposableEffect(view, menuOpen) {
         if (!menuOpen) return@DisposableEffect onDispose { }
         val stop = watchWindowHidden(view) { closeMenu() }
-        onDispose { stop() }
+        val unregisterBack = KeyboardPopupBack.register {
+            backDismissed[0] = true
+            closeMenu()
+        }
+        onDispose {
+            stop()
+            unregisterBack()
+        }
     }
     val keyboardPanel = panelBounds.takeIf { it.width > 0f && it.height > 0f } ?: fallbackBounds
     // 弹窗盖住整块面板；菜单长出键盘时弹窗跟着往上伸到菜单顶。
     val menuPanel = if (menuGeometry.bounds.top < keyboardPanel.top)
         keyboardPanel.copy(top = menuGeometry.bounds.top) else keyboardPanel
     val glass = LocalKeyboardInputPreferences.current.frostedGlass
-    val blurBehind = glass.enabled && glass.normalized().blurRadiusDp >= 1f && rememberLanguageMenuBlurAvailable()
+    // 记忆型调用不放在 && 后面（条件为假时跳过会让后面的 remember 槽位错位，见 XimeInputMethodService fillBlankAreas）。
+    val menuBlurAvailable = rememberFloatingGlassBlurAvailable()
+    val blurBehind = glass.enabled && glass.normalized().blurRadiusDp >= 1f && menuBlurAvailable
     // 玻璃下菜单和面板一样透出后面：菜单区域先叠一层实时模糊（盖在按键上面），再画半透明主题色。
     // 必须先于下面的 Popup 加入窗口，同类子窗口按加入顺序叠放。
     if (menuOpen && blurBehind) {
-        val blurRadiusPx = with(density) { glass.normalized().blurRadiusDp.dp.roundToPx() }
         val cornerPx = with(density) { CompactMenuStyle.CornerRadius.toPx() }
-        val blur = remember(view) {
-            com.kingzcheung.xime.service.ImeGlassBlurWindow(context, "language-menu",
-                android.view.WindowManager.LayoutParams.TYPE_APPLICATION_PANEL) { view.rootView }
-        }
-        val bounds = menuGeometry.bounds
-        val region = android.graphics.Rect(bounds.left.roundToInt(), bounds.top.roundToInt(),
-            bounds.right.roundToInt(), bounds.bottom.roundToInt())
-        DisposableEffect(blur) {
-            blur.configure(true, blurRadiusPx.coerceAtLeast(1), cornerPx)
-            blur.setRegion(region)
-            blur.setVisible(true)
-            onDispose { blur.dispose() }
-        }
-        SideEffect {
-            blur.configure(true, blurRadiusPx.coerceAtLeast(1), cornerPx)
-            blur.setRegion(region)
-        }
+        PopupGlassBlur(
+            role = "language-menu",
+            boundsInWindow = {
+                val b = menuGeometry.bounds
+                android.graphics.Rect(b.left.roundToInt(), b.top.roundToInt(), b.right.roundToInt(), b.bottom.roundToInt())
+            },
+            blurRadiusDp = glass.normalized().blurRadiusDp,
+            cornerRadiusPx = cornerPx,
+        )
     }
     Box(
         modifier.fillMaxWidth().fillMaxHeight()
@@ -272,6 +294,9 @@ fun LanguageKeyButton(
                     var chosenId: String? = null
                     var keepOpen = false
                     var pickerShown = false
+                    // 这次按住进过列表没有（指着过某一行）：进过再滑出去松手是取消，没进过松手是菜单留着。
+                    var entered = false
+                    backDismissed[0] = false
                     // 按在语言键上就不让键盘的滑动移光标接手，菜单弹出前后都一样。
                     suppressCursorMove.value = true
                     val menuJob = if (imePicker) scope.launch {
@@ -299,18 +324,21 @@ fun LanguageKeyButton(
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
                             if (change.isConsumed) break
-                            if (pickerShown) {
-                                // 选择框已弹出：吃掉这次按压剩下的事件，松手不再算一次点按（不切语言）。
+                            if (pickerShown || backDismissed[0]) {
+                                // 选择框已弹出 / 按返回收了菜单：吃掉这次按压剩下的事件，松手不再算一次点按（不切语言）。
                                 change.consume()
                                 if (!change.pressed) break
                             } else if (menuOpen) {
                                 change.consume()
                                 pointer = keyScreenPosition + change.position
-                                selectedId = languageMenuSelection(menuSchemas, pointer, viewport, scroll.value, currentRowHeight, selectedId)
+                                selectedId = languageMenuSelection(menuSchemas, pointer, viewport, scroll.value, currentRowHeight)
+                                if (selectedId != null) entered = true
                                 if (!change.pressed) {
-                                    chosenId = selectedId
-                                    // 菜单弹出后还没滑进列表就松手：菜单留着，再点一项选择（用户 10-24 定）。
-                                    keepOpen = chosenId == null
+                                    when (val release = languageMenuRelease(selectedId, entered)) {
+                                        is LanguageMenuRelease.Choose -> chosenId = release.schemaId
+                                        LanguageMenuRelease.KeepOpen -> keepOpen = true
+                                        LanguageMenuRelease.Cancel -> Unit
+                                    }
                                     break
                                 }
                             } else {
@@ -333,9 +361,12 @@ fun LanguageKeyButton(
                 }
             }
     ) {
+        val globeVector = com.kingzcheung.xime.ui.theme.ThemeIcons.globe(
+            com.kingzcheung.xime.ui.theme.currentThemeLook()?.iconStyle
+        ) ?: Icons.Default.Language
         SwipeableKeyButton(
             text = languageLabel ?: "语言切换",
-            icon = if (languageLabel == null) rememberVectorPainter(Icons.Default.Language) else null, onClick = onClick,
+            icon = if (languageLabel == null) rememberVectorPainter(globeVector) else null, onClick = onClick,
             backgroundColor = backgroundColor,
             textColor = if (icon != null) iconColor else textColor,
             modifier = Modifier.fillMaxSize().testTag("language-key-control"), layoutMode = ButtonLayout.STANDARD,
@@ -349,6 +380,7 @@ fun LanguageKeyButton(
             onLongPressSelect = null,
             shadowEnabled = shadowEnabled, shadowElevation = shadowElevation,
             shadowShapeRadius = shadowShapeRadius,
+            customHoldMillis = if (imePicker || hasMenu) (menuHoldSeconds * 1000).roundToLong() else null,
         )
         if (menuOpen) {
             // 弹窗铺满整块面板：常驻时点菜单外任何地方只关菜单，不会顺手打出下面的键。
@@ -439,29 +471,12 @@ private object WindowVisibilityListenerApi34 {
     }
 }
 
-/** 实时窗口模糊可用（Android 12 跨窗口模糊或 One UI 模糊）；省电模式等关掉时为否，菜单改用不透明底。 */
-@Composable
-private fun rememberLanguageMenuBlurAvailable(): Boolean {
-    val context = LocalContext.current
-    return remember(context) {
-        AndroidPlatform.windowBlur && runCatching {
-            context.getSystemService(android.view.WindowManager::class.java)?.isCrossWindowBlurEnabled == true ||
-                com.kingzcheung.xime.ui.theme.SamsungWindowBlur.usableFor(context)
-        }.getOrDefault(false)
-    }
-}
-
-/**
- * 语言菜单的底色和文字色。底色就是主题的字母键色，和菜单面板的格子、键盘上的按键是同一种键帽
- * （原来取字母键与功能键之间的色，玻璃上和面板格子看起来是两种东西，用户 11-09）；
- * 文字不够清楚时向黑/白调，不再退回 Material 白底。
- */
 internal data class LanguageMenuColors(val surface: Color, val text: Color, val secondary: Color, val accent: Color)
 
 /**
  * 不开玻璃或没有实时模糊时菜单不透明，盖住下面按键的字。
- * 玻璃且有模糊时，菜单按“玻璃面板上的一颗键帽”取透明度，和按键用同一条可读性规则：
- * 后面是纯白或纯黑页面，文字对比都不低于 4.5:1，不够就把透明度往不透明调。
+ * 玻璃且有模糊时，菜单采用跟随主题色调与用户透明度滑条的通透毛玻璃表面（不再叠乘按键+底板两层导致近乎全白/全灰不透明），
+ * 同时保证后面是纯白或纯黑页面时文字对比度均不低于 4.5:1。
  */
 internal fun languageMenuColors(
     palette: KeyboardPalette?, fallbackSurface: Color, fallbackText: Color, fallbackAccent: Color,
@@ -469,13 +484,21 @@ internal fun languageMenuColors(
 ): LanguageMenuColors {
     val opaque = palette?.key?.copy(alpha = 1f) ?: fallbackSurface.copy(alpha = 1f)
     val text = resolveFrostedTextSurface(opaque, palette?.text ?: fallbackText).text
+    val isDark = text.luminance() > 0.5f
     val surface = if (glass.enabled && blurBehind) {
-        // 目标比 4.5 稍高：sRGB 颜色按 8 位存，两次叠加的取整会把刚好达标的结果压到线下。
-        val legible = glass.legibleOver(opaque, listOf(opaque to text), GLASS_LABEL_CONTRAST + 0.1f)
-        frostedKeyColor(opaque, text, legible).compositeOver(opaque.copy(alpha = legible.normalized().backgroundOpacity))
+        val norm = glass.normalized()
+        val basePanel = (palette?.background ?: palette?.surface ?: opaque).copy(alpha = 1f)
+        val glassTint = if (isDark) {
+            lerp(basePanel, Color(0xFF222630), 0.28f)
+        } else {
+            lerp(basePanel, Color.White, 0.62f)
+        }
+        val desiredAlpha = (0.50f * norm.backgroundOpacity + 0.50f * norm.keyOpacity).coerceIn(0.24f, 0.92f)
+        raiseGlassAlphaForContrast(glassTint, text, desiredAlpha, GLASS_LABEL_CONTRAST + 0.08f, maxAlpha = 1f)
     } else opaque
     // 次要文字也不透明（玻璃上淡化的字会透出后面），只向底色靠一点。
-    return LanguageMenuColors(surface, text, lerp(text, opaque, 0.28f), palette?.accent ?: fallbackAccent)
+    val secondaryTarget = if (glass.enabled && blurBehind) surface.copy(alpha = 1f) else opaque
+    return LanguageMenuColors(surface, text, lerp(text, secondaryTarget, 0.28f), palette?.accent ?: fallbackAccent)
 }
 
 @Composable
@@ -495,25 +518,42 @@ internal fun LanguageMenuCard(
     val colors = languageMenuColors(LocalKeyboardPalette.current, MaterialTheme.colorScheme.surface,
         MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.primary, glass, blurBehind)
     val menuText = colors.text
+    val isDark = menuText.luminance() > 0.5f
     val accent = colors.accent
-    // 选中行：菜单底向强调色偏一点，再加强调色细边，玻璃开关都一样。
-    val selectedBackground = lerp(colors.surface, accent.copy(alpha = 1f), 0.22f)
-    // 半透明的玻璃菜单不投影：阴影会从半透明底下透上来，整块发灰发脏；边缘靠细边分开。
+    val liquid = glass.enabled && com.kingzcheung.xime.ui.theme.LiquidGlass.enabled(LocalContext.current)
+    // 选中行：玻璃模式下使用半透明高光胶囊保持通透感；非玻璃沿用实底混色。
+    val selectedBackground = if (glass.enabled && blurBehind) {
+        accent.copy(alpha = if (isDark) 0.28f else 0.20f)
+    } else {
+        lerp(colors.surface, accent.copy(alpha = 1f), 0.22f)
+    }
+    // 半透明的玻璃菜单不投影：阴影会从半透明底下透上来，整块发灰发脏；边缘靠细亮边分开。
     val translucent = colors.surface.alpha < 1f
+    val glassBorder = when {
+        !glass.enabled -> null
+        liquid -> if (!isDark) BorderStroke(0.5.dp, Color.Black.copy(alpha = 0.08f)) else null
+        else -> BorderStroke(0.85.dp, Color.White.copy(alpha = if (isDark) 0.24f else 0.68f))
+    }
     Surface(
         shape = CompactMenuStyle.Shape, tonalElevation = 0.dp,
         shadowElevation = if (translucent) 0.dp else CompactMenuStyle.Elevation,
         color = colors.surface,
         contentColor = menuText,
-        border = if (glass.enabled) BorderStroke(1.dp, menuText.copy(alpha = 0.14f)) else null,
+        border = glassBorder,
         modifier = modifier.width(width).height(height)
             // 只淡入不缩放：按住滑动选择按行的屏幕位置命中，缩放会让行位置在动画中偏移。
             .cyPopupEnter(scale = false)
             .testTag("language-menu"),
     ) {
         Column(Modifier
-            .then(if (glass.enabled) Modifier else Modifier.visualMaterial(
-                VisualStyles.current, CompactMenuStyle.CornerRadius, MaterialLevel.FLOATING)).padding(6.dp)) {
+            .then(
+                when {
+                    liquid -> Modifier.liquidGlassEdge(CompactMenuStyle.CornerRadius)
+                    glass.enabled -> Modifier
+                    else -> Modifier.visualMaterial(VisualStyles.current, CompactMenuStyle.CornerRadius, MaterialLevel.FLOATING)
+                }
+            )
+            .padding(6.dp)) {
             Box(Modifier.fillMaxWidth().height(28.dp), contentAlignment = Alignment.Center) {
                 Text("语言", fontSize = CompactMenuStyle.FontSize, lineHeight = CompactMenuStyle.LineHeight, textAlign = TextAlign.Center,
                     color = if (glass.enabled) colors.secondary else menuText)

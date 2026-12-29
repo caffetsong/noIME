@@ -280,9 +280,10 @@ class CaptionCaptureService : Service(), LifecycleOwner, SavedStateRegistryOwner
                 setContent {
                     CallCaptionBar(c, CallRoute.Speaker,
                         onDrag = { dy ->
-                            layout.y = (layout.y - dy).toInt().coerceAtLeast(0)
+                            CaptionBarWindow.dragBy(this@CaptionCaptureService, layout, dy, view.height)
                             runCatching { wm.updateViewLayout(view, layout) }
                         },
+                        onDragEnd = { CaptionBarWindow.saveY(this@CaptionCaptureService, floating = true, layout.y, view.height) },
                         onClose = { removeOverlay(); CaptionFloat.closed() },
                         floating = true,
                         onOpen = { CaptionActivity.open(this@CaptionCaptureService) },
@@ -302,6 +303,7 @@ class CaptionCaptureService : Service(), LifecycleOwner, SavedStateRegistryOwner
 
     private fun removeOverlay() {
         val view = overlay ?: return
+        overlayParams?.let { CaptionBarWindow.saveY(this, floating = true, it.y, view.height) }
         runCatching { (getSystemService(Context.WINDOW_SERVICE) as WindowManager).removeView(view) }
         overlay = null
         overlayParams = null
@@ -311,7 +313,9 @@ class CaptionCaptureService : Service(), LifecycleOwner, SavedStateRegistryOwner
         super.onConfigurationChanged(newConfig)
         val view = overlay ?: return
         val params = overlayParams ?: return
-        if (CaptionBarWindow.fit(this, params)) runCatching { (getSystemService(Context.WINDOW_SERVICE) as WindowManager).updateViewLayout(view, params) }
+        if (CaptionBarWindow.fit(this, params, floating = true, viewHeightPx = view.height)) {
+            runCatching { (getSystemService(Context.WINDOW_SERVICE) as WindowManager).updateViewLayout(view, params) }
+        }
     }
 
     override fun onDestroy() {

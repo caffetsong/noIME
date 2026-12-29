@@ -63,8 +63,7 @@ fun KeyboardLayoutScreen(
         themeScheme, uiState.isDarkTheme,
         (if (uiState.isDarkTheme) kbColors.specialKeyBgColorDark else kbColors.specialKeyBgColor)?.let(longToColor)
     )
-    val specialKeyTextColor = if (uiState.isDarkTheme) Color.White
-    else KeyboardThemes.getSpecialKeyTextColor(uiState.themeId, false)
+    val specialKeyTextColor = KeyboardThemes.getSpecialKeyTextColor(uiState.themeId, uiState.isDarkTheme)
     val kbShadow = KeysConfigHelper.getKeyboardShadow()
     val kbKey = KeysConfigHelper.getKeyboardKeyConfig()
     val accentColor = KeyboardThemes.getAccentColor(uiState.themeId, uiState.isDarkTheme)
@@ -234,6 +233,8 @@ fun KeyboardLayoutScreen(
                     callbacks = callbacks,
                     inputProfile = uiState.inputProfile,
                     enterKeyText = uiState.enterKeyText,
+                    // 笔画键盘的空格以前写死「空格」：换到笔画不闪布局名，「空格上的布局名换布局后淡出」关了也不写（12-17）。
+                    schemaName = uiState.schemaName,
                 )
             }
 

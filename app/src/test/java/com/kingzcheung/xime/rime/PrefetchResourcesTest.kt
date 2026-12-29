@@ -16,14 +16,15 @@ class PrefetchResourcesTest {
         return file.canonicalPath
     }
 
-    @Test fun explicitPrismAndConfiguredModelFollowRimeSearchOrder() {
+    @Test fun compiledFilesComeOnlyFromTheSetInUseAndModelsFromTheUserDirectoryFirst() {
         val user = temp.newFolder("user")
         val shared = temp.newFolder("shared")
         val prism = file(shared, "build/t9.prism.bin")
-        val table = file(user, "build/main.table.bin")
+        val table = file(shared, "build/main.table.bin")
         val pack = file(shared, "build/extra.table.bin")
         val model = file(shared, "models/custom.lm")
-        file(shared, "build/main.table.bin")
+        // 编辑区里另一份编译结果（不是引擎打开的那份）不预读。
+        file(user, "build/main.table.bin")
         file(user, "t9_ngram.lm")
         val resources = PrefetchResources("main", "t9", listOf("extra", "missing", "extra"), "models/custom")
         assertEquals(listOf(prism, table, pack, model), resources.paths(user.path, shared.path))
@@ -49,7 +50,7 @@ class PrefetchResourcesTest {
         file(dir, "other.lm")
         for (name in listOf("../other", "/other", "..\\other", "C:/other")) {
             val resources = PrefetchResources("../escaped", null, listOf("../escaped"), name)
-            assertEquals(emptyList<String>(), resources.paths(dir.path, ""))
+            assertEquals(emptyList<String>(), resources.paths(dir.path, dir.path))
         }
     }
 }

@@ -1,15 +1,15 @@
 --[[
   CyIME：雾凇的时间日期快捷码（sj rq xq dt ts nl）和简拼是同一个编码。
   上游把 10:16、10:16:22、晚上 10:16… 全排在最前，打 sj 第一屏只剩时间，手机、世界、司机这些简拼词看不到。
-  这里改成和九键一样：第 1 个词不动，第一个时间/日期放第 2 位，其余格式排在再往后 3 个词之后
-  （sj → 时间 10:16 手机 世界 司机 10:16:22 晚上 10:16 10:16 PM 升级 …）。
-  只挪 date_translator（上游类型为空，时间戳为 timestamp）和农历（lunar）的候选，词的先后不变。
+  这里保前 2 个普通词不动，第一个时间/日期最早放第 3 位，其余格式延后到再往后 2 个词（共 4 个普通词）之后，
+  并由引擎 cyime_pins 统一标成仅展开页显示（候选栏顶条同类只留 1 个，其余在展开页里选）。
+  只挪 date_translator（上游类型为空或 cyime_datetime，时间戳为 timestamp）和农历（lunar）的候选，词的先后不变。
   整段输入不是这些快捷码时 tags_match 返回 false，Rime 整个跳过这个滤镜，不进 Lua 循环。
 --]]
-local LEAD = 1 -- 第一个时间/日期之前保留的词数（九键 t9/date_translator/idx: 2 也是第 2 位）
-local GAP = 3  -- 第一个格式之后、其余格式之前再放的词数
+local LEAD = 2 -- 第一个时间/日期之前保留的普通词数（最早排第 3 位，同 cyime_pins / t9 idx: 3）
+local GAP = 2  -- 第一个格式之后、其余格式之前再放的词数（合计 4 个普通词，同 kOverflowAfterWords）
 
-local SHORTCUT_TYPES = { [""] = true, timestamp = true, lunar = true }
+local SHORTCUT_TYPES = { [""] = true, cyime_datetime = true, timestamp = true, lunar = true }
 
 local function init(env)
   local config = env.engine.schema.config

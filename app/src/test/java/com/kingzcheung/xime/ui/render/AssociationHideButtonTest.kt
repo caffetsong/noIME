@@ -185,7 +185,8 @@ class AssociationHideButtonTest {
         rule.runOnIdle {
             snapshot.value = CandidateState(pendingEnglishText = "He", associationCandidates = listOf("Hello", "Help"))
         }
-        rule.onNodeWithTag("candidate-expansion").assertDoesNotExist()
+        // 英文补全不止一个也有 ▾，和中文一样（12-14 他：英文展不开；见 CandidateBarState.showsExpand）。
+        rule.onNodeWithTag("candidate-expansion").assertExists()
         rule.runOnIdle {
             snapshot.value = CandidateState(inputText = "ming", candidates = listOf("明天", "明"),
                 isComposing = true, hasNextPage = true)

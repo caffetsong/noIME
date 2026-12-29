@@ -1,11 +1,29 @@
 {
-  "name": "Traditional Chinese to Simplified Chinese (OpenCC t2s, CyIME: no TSCharactersExt)",
+  "name": "Traditional Chinese to Simplified Chinese (OpenCC t2s, CyIME: no TSCharactersExt, Taiwan forms)",
   "normalization": [
-    { "dict": { "type": "ocd2", "file": "CJK_Compatibility_Ideographs.ocd2" } }
+    {
+      "dict": {
+        "type": "ocd2",
+        "file": "CJK_Compatibility_Ideographs.ocd2"
+      }
+    }
   ],
   "segmentation": {
     "type": "mmseg",
-    "dict": { "type": "ocd2", "file": "TSPhrases.ocd2" }
+    "dict": {
+      "type": "group",
+      "match_policy": "union",
+      "dicts": [
+        {
+          "type": "text",
+          "file": "CyimeTWRev.txt"
+        },
+        {
+          "type": "ocd2",
+          "file": "TSPhrases.ocd2"
+        }
+      ]
+    }
   },
   "conversion_chain": [
     {
@@ -13,8 +31,24 @@
         "type": "group",
         "match_policy": "short_circuit",
         "dicts": [
-          { "type": "ocd2", "file": "TSPhrases.ocd2" },
-          { "type": "ocd2", "file": "TSCharacters.ocd2" }
+          {
+            "type": "group",
+            "match_policy": "union",
+            "dicts": [
+              {
+                "type": "text",
+                "file": "CyimeTWRev.txt"
+              },
+              {
+                "type": "ocd2",
+                "file": "TSPhrases.ocd2"
+              }
+            ]
+          },
+          {
+            "type": "ocd2",
+            "file": "TSCharacters.ocd2"
+          }
         ]
       }
     }

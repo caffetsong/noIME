@@ -1,5 +1,7 @@
 package com.kingzcheung.xime.keyboard
 
+import androidx.compose.material.icons.outlined.Gesture
+import androidx.compose.material.icons.outlined.MicNone
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.twotone.Assignment
 import androidx.compose.material.icons.twotone.EmojiEmotions
@@ -9,11 +11,9 @@ import androidx.compose.material.icons.twotone.Paid
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.DocumentScanner
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.twotone.Tune
-import androidx.compose.material.icons.outlined.Gesture
+import androidx.compose.material.icons.twotone.Draw
 import androidx.compose.material.icons.twotone.OpenWith
-import androidx.compose.material.icons.twotone.Mic
 import androidx.compose.material.icons.twotone.Settings
 import androidx.compose.material.icons.twotone.Subtitles
 import androidx.compose.material.icons.twotone.VolumeUp
@@ -30,6 +30,7 @@ import androidx.compose.material.icons.twotone.Translate
 import androidx.compose.material.icons.twotone.ReportProblem
 import androidx.compose.material.icons.twotone.BugReport
 import androidx.compose.material.icons.twotone.Bookmarks
+import androidx.compose.material.icons.twotone.GraphicEq
 import androidx.compose.ui.graphics.vector.ImageVector
 
 enum class ToolbarButton(
@@ -44,13 +45,15 @@ enum class ToolbarButton(
     SYMBOL("symbol", "符号", Icons.TwoTone.Paid),
     // 保留已保存的旧 ID，悬浮模式统一在键盘调节中设置。
     FLOAT("float", "键盘调节", Icons.TwoTone.Tune),
-    HANDWRITING_LOOKUP("handwriting_lookup", "手写", Icons.Outlined.Gesture),
+    HANDWRITING_LOOKUP("handwriting_lookup", "手写", Icons.TwoTone.Draw),
     EDIT("edit", "编辑", Icons.TwoTone.OpenWith),
-    VOICE("voice", "语音", Icons.TwoTone.Mic),
+    VOICE("voice", "语音", Icons.Outlined.MicNone),
     // 以下原为菜单专属；工具栏与菜单共用一组入口，可放在任一处或不使用。
     SETTINGS("settings", "设置", Icons.TwoTone.Settings),
     // 整屏实时字幕（给听力不好的人看周围人说话），打开独立页面。装了「字幕」插件才出现（CaptionPlugin）。
     CAPTION("caption", "字幕", Icons.TwoTone.Subtitles),
+    // 录音转文字：边录边转、导入音视频，离线识别。装了「录音转文字」插件才出现（TranscribePlugin）。
+    TRANSCRIBE("transcribe", "录音转文字", Icons.TwoTone.GraphicEq),
     SOUND("sound", "声音振动", Icons.TwoTone.VolumeUp),
     FLOATING("floating", "悬浮", Icons.TwoTone.PictureInPictureAlt),
     ONE_HANDED("one_handed", "单手模式", Icons.TwoTone.Smartphone),
@@ -64,8 +67,8 @@ enum class ToolbarButton(
     TRADITIONAL("traditional", "简繁", SimplifiedGlyphIcon),
     // 布局手势开关：只在对应布局里出现（见 LayoutGestureMenuItems.kt），其他布局自动隐藏。
     GLIDE("glide", "滑行输入", Icons.Outlined.Gesture),
-    T9_FLICK("t9_flick", "九键拂动", Icons.TwoTone.SwipeRight),
-    FOURTEEN_SWIPE("fourteen_swipe", "14键滑选", Icons.TwoTone.SwipeRight),
+    T9_FLICK("t9_flick", "拂动选字母", Icons.TwoTone.SwipeRight),
+    FOURTEEN_SWIPE("fourteen_swipe", "左右滑选字母", Icons.TwoTone.SwipeRight),
     KANA_HINTS("kana_hints", "假名提示", Icons.TwoTone.Translate),
     FLICK_DISC("flick_disc", "拂动圆盘", Icons.TwoTone.Explore),
     // 「输入纠错记录」：正在打时点它记下这串键和候选，再打开那一页（report/TypoReports）。
@@ -74,8 +77,7 @@ enum class ToolbarButton(
     // 「问题反馈」：点一下开始录日志，再点结束并打开填问题的页面（feedback/Feedbacks）。
     // 不在默认菜单里；第一次在「问题反馈」页开始记录时放进菜单一次。
     FEEDBACK_LOG("feedback_log", "记录日志", Icons.TwoTone.BugReport),
-    // 常用语（11-29 群友：要像讯飞那样工具栏一点就是自己收藏的内容）：打开剪贴板，直接在排在最前的分组上。
-    // 不另存一套：常用语就是剪贴板分组里的记录，清空剪贴板时分组的不删。不在默认工具栏，「排列」里可加。
+    // 独立常用语面板（与剪贴板隔离，默认自带「常用」分组，支持快捷码和前 3 字自动联想）。
     PHRASES("phrases", "常用语", Icons.TwoTone.Bookmarks),
     // 深色模式（用户 12-08：免得每次都进设置里找）：点一下在深色、浅色之间换，存的是「显示模式」同一项（dark_mode）。
     // 开关类：开着＝现在是深色。图标随状态换：深色是月亮，浅色是太阳（ToolbarButtonIcon）。
@@ -90,7 +92,7 @@ enum class ToolbarButton(
 
         /** 菜单默认一页 8 项（另加末尾的“排列”）：只放打字时会临时调整的入口，其余可在“排列”中加入。 */
         // 字幕不在这份清单里：它是「字幕」插件的按钮，插件装上并启用时才放进菜单（CaptionPlugin）。
-        val DEFAULT_MENU = listOf(SETTINGS, FLOAT, OCR, SOUND, GLASS, INCOGNITO, FULL_SHAPE, ARRANGE)
+        val DEFAULT_MENU = listOf(SETTINGS, PHRASES, FLOAT, OCR, SOUND, GLASS, INCOGNITO, FULL_SHAPE, ARRANGE)
         /** 布局手势开关：默认排在菜单的“排列”之前（见 QuickActionLayout.defaultMenu），每个布局只显示适用的一两个。 */
         val LAYOUT_GESTURES = listOf(GLIDE, T9_FLICK, FOURTEEN_SWIPE, KANA_HINTS, FLICK_DISC)
         /** 开关类入口：菜单中显示开/关状态，工具栏中开启时高亮。 */

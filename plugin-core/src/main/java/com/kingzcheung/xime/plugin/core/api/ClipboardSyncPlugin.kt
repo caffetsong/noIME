@@ -34,16 +34,38 @@ data class ClipboardProfile(
     val size: Long = 0,
     val source: String? = null
 ) {
+    fun isValidImageOffer(maxBytes: Long = MAX_IMAGE_BYTES): Boolean =
+        type == "image" && hasData && text.isEmpty() && dataName in ALLOWED_IMAGE_NAMES &&
+            size in 1..maxBytes && hash.matches(HASH_PATTERN) && (source == null || source.length <= 128)
+
     companion object {
+        const val MAX_IMAGE_BYTES: Long = 8L * 1024 * 1024
+        val ALLOWED_IMAGE_NAMES: Set<String> = setOf("clipboard.png", "clipboard.jpg", "clipboard.webp")
+        private val HASH_PATTERN = Regex("[0-9a-f]{64}")
+
         /** 由文本构造 text 类型 profile，自动计算 hash 与 size。 */
         fun fromText(text: String, source: String? = null): ClipboardProfile {
+            val utf8 = text.toByteArray(Charsets.UTF_8)
             return ClipboardProfile(
                 type = "text",
-                hash = sha256Hex(text.toByteArray(Charsets.UTF_8)),
+                hash = sha256Hex(utf8),
                 text = text,
                 hasData = false,
                 dataName = null,
-                size = text.toByteArray(Charsets.UTF_8).size.toLong(),
+                size = utf8.size.toLong(),
+                source = source
+            )
+        }
+
+        /** 由图片元数据构造 image 类型要约（内容经 CAS /api/clipboard/blob/{hash} 单独传输）。 */
+        fun fromImage(hash: String, size: Long, dataName: String = "clipboard.png", source: String? = null): ClipboardProfile {
+            return ClipboardProfile(
+                type = "image",
+                hash = hash,
+                text = "",
+                hasData = true,
+                dataName = dataName,
+                size = size,
                 source = source
             )
         }

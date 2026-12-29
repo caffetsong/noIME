@@ -97,6 +97,28 @@ internal fun hardwareToolbarGeometry(
 }
 
 /** Relocate only on overlap, without overwriting the user's saved position. */
+/**
+ * 工具条「自动避开输入区域」要避开的区域（屏幕坐标）。矮的输入框（聊天框、搜索框）整个避开；
+ * 高的编辑区（笔记正文）只避开正在打字的那一行，工具条停在原处，只有挡到这一行才上下挪开。
+ * 以前按面积判断：编辑区不到窗口六成就整个避开，分屏时 Obsidian 的正文只占半屏，工具条被挤到正文上面
+ * 盖住笔记属性（他 12-16「完全无法识别当前输入的行的位置吗」）。不知道光标时才退回整个输入框。
+ */
+internal fun hardwareToolbarAvoidArea(
+    editor: com.kingzcheung.xime.service.HardwareCursorAnchor?,
+    caret: com.kingzcheung.xime.service.HardwareCursorAnchor?,
+    hostWidth: Float, hostHeight: Float, lineMargin: Float,
+): com.kingzcheung.xime.service.HardwareCursorAnchor? {
+    val boxed = editor?.takeIf { (it.right - it.left) * (it.bottom - it.top) < hostWidth * hostHeight * 0.6f }
+    val caretLine = caret?.let {
+        com.kingzcheung.xime.service.HardwareCursorAnchor(it.left - lineMargin, it.top, it.right + lineMargin, it.bottom)
+    }
+    return when {
+        boxed != null && boxed.bottom - boxed.top <= hostHeight * 0.25f -> boxed
+        caretLine != null -> caretLine
+        else -> boxed
+    }
+}
+
 internal fun avoidHardwareEditor(
     geometry: HardwareToolbarGeometry, preferred: HardwareToolbarOffset,
     width: Int, height: Int, excluded: HardwareCandidateExclusion?, gap: Int,

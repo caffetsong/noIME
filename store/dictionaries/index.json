@@ -1,0 +1,360 @@
+{
+  "format": "cyime.builtin-dicts.v1",
+  "dictionaries": {
+    "builtin_arknights": {
+      "version": 3,
+      "name": "明日方舟",
+      "count": 7148,
+      "android": {
+        "path": "app/src/main/assets/cell_dictionaries/cell_builtin_arknights.dict.yaml",
+        "sha256": "ccdd82728ec4d37cfcb2b16bf7f53fbb77e76e281e0aff707302b62ae86d7bc3",
+        "bytes": 254190
+      },
+      "windows": {
+        "path": "store/dictionaries/windows/cell_builtin_arknights.dict.yaml",
+        "sha256": "f2d2954f2c7c60ac71570202275c57a45ea53796d8f869c8d3e59d86a4c129f7",
+        "bytes": 251696,
+        "count": 7076
+      }
+    },
+    "builtin_dota2": {
+      "version": 2,
+      "name": "Dota2",
+      "count": 1599,
+      "android": {
+        "path": "app/src/main/assets/cell_dictionaries/cell_builtin_dota2.dict.yaml",
+        "sha256": "a54ba494cf7488404b0e4d66932bee6dc84a05f4584a37e68bd6108bd2fc2983",
+        "bytes": 50267,
+        "englishPath": "app/src/main/assets/cell_dictionaries/cell_builtin_dota2.en.txt",
+        "englishSha256": "e62f1d7188d983181165f5edcc100a7f9ed4d1b550edb58bd54108da6ea1ffd3",
+        "englishBytes": 5527
+      },
+      "windows": {
+        "path": "store/dictionaries/windows/cell_builtin_dota2.dict.yaml",
+        "sha256": "be580d9f508c0ff704ebce1ac929beefff1c80942281f3cf796c64ae6e54fe8a",
+        "bytes": 50385,
+        "count": 1599
+      }
+    },
+    "builtin_cs2": {
+      "version": 2,
+      "name": "CS2 / CSGO",
+      "count": 730,
+      "android": {
+        "path": "app/src/main/assets/cell_dictionaries/cell_builtin_cs2.dict.yaml",
+        "sha256": "18f1b8b46b112779bb2a2821cd9a5403ed65a0d7bb85e40dca6da60c9f1e6829",
+        "bytes": 21591,
+        "englishPath": "app/src/main/assets/cell_dictionaries/cell_builtin_cs2.en.txt",
+        "englishSha256": "63243598d3e176dd526bde0422d3740848335d492ec230a334f632de5ed7af21",
+        "englishBytes": 2563
+      },
+      "windows": {
+        "path": "store/dictionaries/windows/cell_builtin_cs2.dict.yaml",
+        "sha256": "a0ac375df01079d60e3d888e1c70f361123024de450e9cea94cdf5efe9845a89",
+        "bytes": 21702,
+        "count": 730
+      }
+    },
+    "builtin_gacha": {
+      "version": 2,
+      "name": "抽卡游戏",
+      "count": 407,
+      "android": {
+        "path": "app/src/main/assets/cell_dictionaries/cell_builtin_gacha.dict.yaml",
+        "sha256": "5159ec495cc1ab1bd7a5696bdee5897371a5f9cecc2618e160784a7d88c75623",
+        "bytes": 11887,
+        "englishPath": "app/src/main/assets/cell_dictionaries/cell_builtin_gacha.en.txt",
+        "englishSha256": "2c0795f4542f68c043ba828e046123c1352682df00861cf5b1c9c63136f693f3",
+        "englishBytes": 1132
+      },
+      "windows": {
+        "path": "store/dictionaries/windows/cell_builtin_gacha.dict.yaml",
+        "sha256": "2940cea126439a8e810b7e12cf01996aa478a771bcb17aebba9a7d4f76927714",
+        "bytes": 12006,
+        "count": 407
+      }
+    },
+    "builtin_genshin": {
+      "version": 2,
+      "name": "原神",
+      "count": 507,
+      "android": {
+        "path": "app/src/main/assets/cell_dictionaries/cell_builtin_genshin.dict.yaml",
+        "sha256": "4829f8a002828982c33ea33b1d5bbb12116d4cb84421bb1b679d02f35d14872c",
+        "bytes": 15828,
+        "englishPath": "app/src/main/assets/cell_dictionaries/cell_builtin_genshin.en.txt",
+        "englishSha256": "9c305c5972cebdab3dbbd758782eee89857f14cc19ad7d75c8a50c47e164b5e3",
+        "englishBytes": 1250
+      },
+      "windows": {
+        "path": "store/dictionaries/windows/cell_builtin_genshin.dict.yaml",
+        "sha256": "bd27f8fbfe8db12e7942fe3867b01e3de9cd98e84b0913035fcd60bbb2c30d96",
+        "bytes": 15896,
+        "count": 505
+      }
+    },
+    "builtin_hsr": {
+      "version": 2,
+      "name": "崩坏：星穹铁道",
+      "count": 425,
+      "android": {
+        "path": "app/src/main/assets/cell_dictionaries/cell_builtin_hsr.dict.yaml",
+        "sha256": "d041858ce72f984c67eeff37e4c7018cfe69ab57ce6db1df66a4b958bbb52277",
+        "bytes": 13758,
+        "englishPath": "app/src/main/assets/cell_dictionaries/cell_builtin_hsr.en.txt",
+        "englishSha256": "4b4bcd4e168c57a65c50a3f8a7b180f346b1470888eceb62deff2cdfc82d556d",
+        "englishBytes": 778
+      },
+      "windows": {
+        "path": "store/dictionaries/windows/cell_builtin_hsr.dict.yaml",
+        "sha256": "287548fe377cf92be710ee20ad2c7e39b354ce908b2ebfc4fbba8f58577d9a16",
+        "bytes": 13841,
+        "count": 424
+      }
+    },
+    "builtin_wuwa": {
+      "version": 2,
+      "name": "鸣潮",
+      "count": 409,
+      "android": {
+        "path": "app/src/main/assets/cell_dictionaries/cell_builtin_wuwa.dict.yaml",
+        "sha256": "ed393787daab2e0473835df0348954339a100c3b72e36de4a0d68504283d832f",
+        "bytes": 13486,
+        "englishPath": "app/src/main/assets/cell_dictionaries/cell_builtin_wuwa.en.txt",
+        "englishSha256": "5069ae13fe5c90560cdcf10776f96405ddb8bf07768e441f7afba4a95ae30208",
+        "englishBytes": 1446
+      },
+      "windows": {
+        "path": "store/dictionaries/windows/cell_builtin_wuwa.dict.yaml",
+        "sha256": "cea0c6425bcbd9862933458465f45803a5c61ca4f9e4a034ae96fc321d6e7743",
+        "bytes": 13556,
+        "count": 407
+      }
+    },
+    "builtin_endfield": {
+      "version": 2,
+      "name": "明日方舟：终末地",
+      "count": 389,
+      "android": {
+        "path": "app/src/main/assets/cell_dictionaries/cell_builtin_endfield.dict.yaml",
+        "sha256": "9ddb82df85c94a17afb50b9b9815ad0c2ed33de6c01a134ebed9ad1e1b13c4e5",
+        "bytes": 12575,
+        "englishPath": "app/src/main/assets/cell_dictionaries/cell_builtin_endfield.en.txt",
+        "englishSha256": "f02e944b89ff23739f6faa17eca97587d3651e10321738397b71ea3f8dfa44c0",
+        "englishBytes": 214
+      },
+      "windows": {
+        "path": "store/dictionaries/windows/cell_builtin_endfield.dict.yaml",
+        "sha256": "3cbcc57d3da932cb7c0418bcdb5a63bfc755165fb0bd6c503f381c47a4a0cdf9",
+        "bytes": 12684,
+        "count": 389
+      }
+    },
+    "builtin_zzz": {
+      "version": 2,
+      "name": "绝区零",
+      "count": 288,
+      "android": {
+        "path": "app/src/main/assets/cell_dictionaries/cell_builtin_zzz.dict.yaml",
+        "sha256": "e4cbcca40bd059360b590bbb8607028c9673718e11743e1d43775ceb17d7422f",
+        "bytes": 8631,
+        "englishPath": "app/src/main/assets/cell_dictionaries/cell_builtin_zzz.en.txt",
+        "englishSha256": "c1b8238aaeaad54d97462b4ff4cefbe954ef2aee4ffd544f7f7d50d376e8abee",
+        "englishBytes": 1233
+      },
+      "windows": {
+        "path": "store/dictionaries/windows/cell_builtin_zzz.dict.yaml",
+        "sha256": "98986849453c0ddba3431cc583ecad61987ac0617863ed51a43c7a71b8dd6e5b",
+        "bytes": 8747,
+        "count": 288
+      }
+    },
+    "builtin_honkai3": {
+      "version": 2,
+      "name": "崩坏3",
+      "count": 438,
+      "android": {
+        "path": "app/src/main/assets/cell_dictionaries/cell_builtin_honkai3.dict.yaml",
+        "sha256": "4426f7969e46bed87d2e4e0a829bdd838ab36727c7557ba8c257dfd36792ef0b",
+        "bytes": 14265,
+        "englishPath": "app/src/main/assets/cell_dictionaries/cell_builtin_honkai3.en.txt",
+        "englishSha256": "da30d57e5ac50fe6c9dfb4ce20944956fb36683228413e22cec7039fd76df924",
+        "englishBytes": 1450
+      },
+      "windows": {
+        "path": "store/dictionaries/windows/cell_builtin_honkai3.dict.yaml",
+        "sha256": "cfd134dc8d1586c34683ecf5bac8ae0776f3a6c73ebed1195a28a82bff1c4b46",
+        "bytes": 14388,
+        "count": 438
+      }
+    },
+    "builtin_bluearchive": {
+      "version": 2,
+      "name": "蔚蓝档案",
+      "count": 386,
+      "android": {
+        "path": "app/src/main/assets/cell_dictionaries/cell_builtin_bluearchive.dict.yaml",
+        "sha256": "7ae5a15b04b77318457ed631cd093d5b8c83164f2b3fe70299b12e3722e47d76",
+        "bytes": 12546,
+        "englishPath": "app/src/main/assets/cell_dictionaries/cell_builtin_bluearchive.en.txt",
+        "englishSha256": "1b0d3a0c27f7fab44b6c70e7d1b83b710796573eac52fadef9abbb8735314c9b",
+        "englishBytes": 916
+      },
+      "windows": {
+        "path": "store/dictionaries/windows/cell_builtin_bluearchive.dict.yaml",
+        "sha256": "fb212fa7523eb00ae2533620b800f430150147583c549fd191ccc912c5d08fd1",
+        "bytes": 12517,
+        "count": 381
+      }
+    },
+    "builtin_onmyoji": {
+      "version": 2,
+      "name": "阴阳师",
+      "count": 366,
+      "android": {
+        "path": "app/src/main/assets/cell_dictionaries/cell_builtin_onmyoji.dict.yaml",
+        "sha256": "197dff28c54f6d2255b41f2c71fbf056ee2a61c4ed7a85865d251e8f05ff89cf",
+        "bytes": 10290,
+        "englishPath": "app/src/main/assets/cell_dictionaries/cell_builtin_onmyoji.en.txt",
+        "englishSha256": "64ee7fd79c35dc2b303447909a028222787e7820771e7ea243f2aa37f9780e1e",
+        "englishBytes": 121
+      },
+      "windows": {
+        "path": "store/dictionaries/windows/cell_builtin_onmyoji.dict.yaml",
+        "sha256": "bb27fa1f21947625f943bb8d299be4ae28e41f3074182ee08ba4272e812e898a",
+        "bytes": 10359,
+        "count": 364
+      }
+    },
+    "builtin_programming": {
+      "version": 2,
+      "name": "编程常用",
+      "count": 1530,
+      "android": {
+        "path": "app/src/main/assets/cell_dictionaries/cell_builtin_programming.dict.yaml",
+        "sha256": "5a7992b12117a03809877e78c5f840a7f89270985734cbd76a754b4b98553ce8",
+        "bytes": 54955,
+        "englishPath": "app/src/main/assets/cell_dictionaries/cell_builtin_programming.en.txt",
+        "englishSha256": "1e4d4761f74251f0a7a4b7280ae6116b8d919f625baf7b431baa4dbdbda5eddd",
+        "englishBytes": 3105
+      },
+      "windows": {
+        "path": "store/dictionaries/windows/cell_builtin_programming.dict.yaml",
+        "sha256": "472be57d7748fcdf78d4d55a9c39a2081ae2920829887c15f8672df34adb995a",
+        "bytes": 55079,
+        "count": 1530
+      }
+    },
+    "builtin_llm": {
+      "version": 2,
+      "name": "大模型",
+      "count": 1101,
+      "android": {
+        "path": "app/src/main/assets/cell_dictionaries/cell_builtin_llm.dict.yaml",
+        "sha256": "1b77363038a898114753a961da4cacbcf93f1bb7339345ccd3fac973bcfd6f85",
+        "bytes": 43737,
+        "englishPath": "app/src/main/assets/cell_dictionaries/cell_builtin_llm.en.txt",
+        "englishSha256": "12b2c3c72500560badf9a3a0c8f121f205835e6a2038f568a5bedcf41cd04de2",
+        "englishBytes": 3438
+      },
+      "windows": {
+        "path": "store/dictionaries/windows/cell_builtin_llm.dict.yaml",
+        "sha256": "aeead9d20fe7219ecd3c75d3193947f9b4a3f56a3f4ab545b6a0a270ef1d5cf0",
+        "bytes": 43851,
+        "count": 1101
+      }
+    },
+    "builtin_ml": {
+      "version": 2,
+      "name": "机器学习",
+      "count": 1755,
+      "android": {
+        "path": "app/src/main/assets/cell_dictionaries/cell_builtin_ml.dict.yaml",
+        "sha256": "9ae8b98451b6197254e05db30546ad874a503db5663425be4fbe720a2bcaf30e",
+        "bytes": 70352,
+        "englishPath": "app/src/main/assets/cell_dictionaries/cell_builtin_ml.en.txt",
+        "englishSha256": "c3e0d48930fafa945a57508f50342da6a342fd0bbd99e0e05961d70e79b795e8",
+        "englishBytes": 5377
+      },
+      "windows": {
+        "path": "store/dictionaries/windows/cell_builtin_ml.dict.yaml",
+        "sha256": "af51244f657c199becdbf49b1e4838c73d808f352a1b86395fe7407f290497b3",
+        "bytes": 70473,
+        "count": 1755
+      }
+    },
+    "builtin_math": {
+      "version": 2,
+      "name": "数学",
+      "count": 2234,
+      "android": {
+        "path": "app/src/main/assets/cell_dictionaries/cell_builtin_math.dict.yaml",
+        "sha256": "0a67bb27bd945218b23c6a80d6fd3a7c6e07a389d7259839291412673141f7c3",
+        "bytes": 83070,
+        "englishPath": "app/src/main/assets/cell_dictionaries/cell_builtin_math.en.txt",
+        "englishSha256": "c6000691808e9355bc37635c12e704331e72ccec58af553143c7dd413905510f",
+        "englishBytes": 2372
+      },
+      "windows": {
+        "path": "store/dictionaries/windows/cell_builtin_math.dict.yaml",
+        "sha256": "7ddd20ca5d57e76bf0e76f3f4bbc26eb97f3acfb54fb5cb163990ec117100579",
+        "bytes": 83184,
+        "count": 2234
+      }
+    },
+    "builtin_wenshi": {
+      "version": 2,
+      "name": "文史",
+      "count": 1780,
+      "android": {
+        "path": "app/src/main/assets/cell_dictionaries/cell_builtin_wenshi.dict.yaml",
+        "sha256": "47090be9d4bf6d0cc0764c8699de2dbc0796bd8b75b9f189ee75ccc05dbae927",
+        "bytes": 49353,
+        "englishPath": "app/src/main/assets/cell_dictionaries/cell_builtin_wenshi.en.txt",
+        "englishSha256": "b9992d5c27277c52a31690aa767862fe7d6b109e78e2c662f929b3a318670f23",
+        "englishBytes": 490
+      },
+      "windows": {
+        "path": "store/dictionaries/windows/cell_builtin_wenshi.dict.yaml",
+        "sha256": "cc40404873384bad0a20aff9248deed829ef15516371dffcf23ea757440b5bf2",
+        "bytes": 49468,
+        "count": 1780
+      }
+    },
+    "builtin_movie": {
+      "version": 2,
+      "name": "电影",
+      "count": 1319,
+      "android": {
+        "path": "app/src/main/assets/cell_dictionaries/cell_builtin_movie.dict.yaml",
+        "sha256": "e6b4acca6f4f667937d22957a57b84ce05d1e63b6ae71e94e5669bee7a9735e8",
+        "bytes": 47040,
+        "englishPath": "app/src/main/assets/cell_dictionaries/cell_builtin_movie.en.txt",
+        "englishSha256": "14e28799f78eacaa521763553c36f8160588a085f3862ca2cbd0faaefda926bf",
+        "englishBytes": 4110
+      },
+      "windows": {
+        "path": "store/dictionaries/windows/cell_builtin_movie.dict.yaml",
+        "sha256": "08d6acd2d7355c4d2bfbf0b7dedec31c9c9439ee7e53cbc604aa94d7586469f1",
+        "bytes": 47128,
+        "count": 1318
+      }
+    },
+    "builtin_anime": {
+      "version": 2,
+      "name": "动漫",
+      "count": 927,
+      "android": {
+        "path": "app/src/main/assets/cell_dictionaries/cell_builtin_anime.dict.yaml",
+        "sha256": "65bd767aee2648b34e4883f20e25a191ccffe53dd15587e83f3615122d7eeb3b",
+        "bytes": 35708
+      },
+      "windows": {
+        "path": "store/dictionaries/windows/cell_builtin_anime.dict.yaml",
+        "sha256": "ab6dd55de5300e59a0f2bda1211d47fe2f8addd46992974daece04cb26c8d383",
+        "bytes": 35785,
+        "count": 926
+      }
+    }
+  }
+}

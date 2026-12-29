@@ -39,11 +39,13 @@ fun Modifier.tolerantClick(
     enabled: Boolean = true,
     showRipple: Boolean = true,
     interactionSource: MutableInteractionSource? = null,
+    onPressDown: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ): Modifier = composed {
     val currentOnClick by rememberUpdatedState(onClick)
     val currentOnLongClick by rememberUpdatedState(onLongClick)
+    val currentOnPressDown by rememberUpdatedState(onPressDown)
     val currentEnabled by rememberUpdatedState(enabled)
     val source = interactionSource ?: remember { MutableInteractionSource() }
     val resolvedIndication = if (showRipple) LocalIndication.current else null
@@ -61,6 +63,7 @@ fun Modifier.tolerantClick(
             val longPressTimeoutMs = viewConfiguration.longPressTimeoutMillis
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
+                currentOnPressDown?.invoke()
                 val press = PressInteraction.Press(down.position)
                 source.tryEmit(press)
                 var travelled = 0f

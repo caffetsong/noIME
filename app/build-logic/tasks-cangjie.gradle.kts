@@ -6,7 +6,8 @@ import java.security.MessageDigest
 // the official manuals) and McBopomofo's Taiwan corpus counts (MIT) for character and word weights, both pinned.
 // CyIME Windows builds the same table (one code table on both). The schema lives in
 // src/main/assets/rime_chinese/cyime_cangjie.schema.yaml; only the table is generated here.
-// 仓颉速成 (cyime_quick) gets its table from the same rows: each code cut to its first and last letter.
+// 仓颉速成 (cyime_quick) gets its table from the same rows: each code cut to its first and last letter, and the words of
+// data/cyime_quick_words.tsv.gz (made by CyIME Windows scripts/import-cangjie.py --quick-words, the same list on both).
 val cangjieRevision = "c9b64e77951cba48bdfa5de8eaedd1a908666b9b"
 val cangjieTableSha = "9ef8b462ad0f7c70463307aa81c1110d28650b9cdbd76905d0f2362a362fcbcc"
 val mcBopomofoRevision = "18e2060dd5d0b511753ad79a8fe0d112e944f1af"
@@ -20,16 +21,28 @@ fun cangjieSha(file: File): String {
     }
     return md.digest().joinToString("") { "%02x".format(it) }
 }
+// GitHub 的下载时不时回 503、429（12-25 一天里几次云端测试没跑成都是它）：等一等再要，最多五次，约一分钟。
+fun cangjieConnect(url: String): HttpURLConnection {
+    for (attempt in 1..5) {
+        val connection = URI(url).toURL().openConnection() as HttpURLConnection
+        connection.connectTimeout = 30000
+        connection.readTimeout = 600000
+        val code = runCatching { connection.responseCode }.getOrElse { if (attempt == 5) throw it else -1 }
+        if (code == 200) return connection
+        connection.disconnect()
+        check(attempt < 5 && (code == -1 || code == 429 || code >= 500)) { "HTTP $code: $url" }
+        logger.lifecycle("HTTP $code, trying again: $url")
+        Thread.sleep(4000L shl (attempt - 1))
+    }
+    error("unreachable")
+}
 fun cangjieFetch(url: String, target: File, sha: String) {
     if (target.isFile && cangjieSha(target) == sha) return
     check(!gradle.startParameter.isOffline) { "Run prepareCangjieDictionary once online." }
     target.parentFile.mkdirs()
     val pending = File(target.parentFile, "${target.name}.download")
-    val connection = URI(url).toURL().openConnection() as HttpURLConnection
-    connection.connectTimeout = 30000
-    connection.readTimeout = 600000
+    val connection = cangjieConnect(url)
     try {
-        check(connection.responseCode == 200) { "${target.name} HTTP ${connection.responseCode}" }
         connection.inputStream.use { i -> pending.outputStream().use { i.copyTo(it) } }
         check(cangjieSha(pending) == sha) { "${target.name} checksum mismatch" }
         pending.copyTo(target, overwrite = true)
@@ -42,9 +55,11 @@ val prepareCangjieDictionary by tasks.registering {
     inputs.property("sha256", cangjieTableSha)
     inputs.property("countsRevision", mcBopomofoRevision)
     inputs.property("countsSha256", mcBopomofoCountsSha)
-    inputs.property("policy", 3)
+    inputs.property("policy", 4)
     val charWeights = file("data/rime_ice_8105_weights.tsv.gz")
     inputs.file(charWeights)
+    val quickWords = file("data/cyime_quick_words.tsv.gz")
+    inputs.file(quickWords)
     outputs.dir(cangjieAssetRoot)
     doLast {
         val cache = File(rootProject.projectDir, ".gradle/cangjie-data")
@@ -125,23 +140,42 @@ val prepareCangjieDictionary by tasks.registering {
         }
         val root = cangjieAssetRoot.get().asFile.apply { mkdirs() }
         File(root, "cyime_cangjie.dict.yaml").writeText(out.toString())
-        // 速成: first and last letter of the 仓颉 code, single characters only. x codes (alternative codes of
+        // 速成: first and last letter of the 仓颉 code. x codes (alternative codes of
         // hard characters), z and yyy (symbols) have no 速成 form; punctuation comes from the punctuation keys.
         val quick = StringBuilder()
         quick.append("# Rime dictionary\n# encoding: utf-8\n#\n")
         quick.append("# 仓颉速成码表，由 CyIME app/build-logic/tasks-cangjie.gradle.kts 从 cyime_cangjie 的同一份单字码生成，勿手改。\n")
-        quick.append("# 速成码取仓颉码的首尾两码；字频同仓颉。\n\n---\n")
-        quick.append("name: cyime_quick\nversion: \"1.0-cyime1\"\nsort: by_weight\nuse_preset_vocabulary: false\n")
-        quick.append("columns:\n  - text\n  - code\n  - weight\n...\n\n")
+        quick.append("# 速成码取仓颉码的首尾两码；字频同仓颉。连着打几个字时按词出：词表 app/data/cyime_quick_words.tsv.gz\n")
+        quick.append("# （小麦注音 phrase.occ 与 LCCC 公开聊天词频，均 MIT；繁简各一份），不写编码，由 librime 把各字的码连起来。\n\n---\n")
+        quick.append("name: cyime_quick\nversion: \"1.1-cyime1\"\nsort: by_weight\nuse_preset_vocabulary: false\n")
+        quick.append("max_phrase_length: 5\ncolumns:\n  - text\n  - code\n  - weight\n")
+        quick.append("encoder:\n  rules:\n")
+        for (length in 2..5) {
+            quick.append("    - length_equal: $length\n      formula: \"")
+            for (i in 0 until length) quick.append('A' + i).append('a').append('A' + i).append('z')
+            quick.append("\"\n")
+        }
+        quick.append("...\n\n")
         val quickPlace = HashMap<String, Int>()
+        val quickCharacters = HashSet<String>()
         var quickRows = 0
         for ((text, code) in rows.filterNot { (_, code) -> code[0] == 'x' || code[0] == 'z' || code.startsWith("yyy") }
             .map { (text, code) -> text to (if (code.length <= 2) code else "${code.first()}${code.last()}") }.distinct()) {
             val place = quickPlace.merge(code, 1, Int::plus)!! - 1
             quick.append(text).append('\t').append(code).append('\t')
                 .append(characterCount(text) * 20 + (9 - place).coerceAtLeast(0)).append('\n')
+            quickCharacters += text
             quickRows++
         }
+        var quickWordRows = 0
+        java.util.zip.GZIPInputStream(quickWords.inputStream()).bufferedReader().forEachLine { line ->
+            val (word, weight) = line.split('\t')
+            if (word.codePoints().allMatch { String(Character.toChars(it)) in quickCharacters }) {
+                quick.append(word).append("\t\t").append(weight).append('\n')
+                quickWordRows++
+            }
+        }
+        check(quickWordRows > 80000) { "Unexpected quick words: $quickWordRows" }
         check(quickRows > 25000) { "Unexpected quick table: rows=$quickRows" }
         File(root, "cyime_quick.dict.yaml").writeText(quick.toString())
     }

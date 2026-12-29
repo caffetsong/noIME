@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -23,8 +24,10 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.random.Random
+import androidx.compose.ui.unit.dp
 import com.kingzcheung.xime.ui.theme.VisualStyles
 import com.kingzcheung.xime.ui.theme.visualMaterial
 import com.kingzcheung.xime.ui.theme.liquidGlassCap
@@ -34,6 +37,8 @@ internal const val KEY_CAP_DURATION_MS = 235
 /** Background tint kept while a key is held after the press animation, and its release fade. */
 internal const val KEY_GLOW_HOLD_ALPHA = 0.4f
 internal const val KEY_GLOW_RELEASE_MS = 180
+/** 键盘上开着「用笔写字」时，笔按下先等这段时间确认不是划笔写字；点按抬起立即亮，长按到点亮。 */
+internal const val PEN_PRESS_LIGHT_DELAY_MS = 140L
 
 private data class GlowSquare(val x: Float, val y: Float, val side: Float, val angle: Float, val spin: Float)
 
@@ -54,6 +59,10 @@ internal fun Modifier.keyGlow(
     gapLightHoldMillis: Long? = null,
     /** 键缝动效：键自己报点按生效、移光标（空格、回车）。 */
     gapLightTrigger: KeyGapLightTrigger? = null,
+    /** 是否为 Shift 键（大写出现时从它扩开）。 */
+    caseAnchor: Boolean = false,
+    /** 是否为全圆头胶囊键（如鼠尾草/琥珀胶囊空格或胶囊回车），键缝长按与轮廓按半高圆角绘制。 */
+    capsule: Boolean = false,
     /**
      * 滑到哪个键按哪个键（用户 11-16，像三星键盘）：手指滑到这个键上是 true，从这个键起手、已经滑走是 false，
      * 不在滑是 null（照旧只看手指按在这个键上）。变成 true 时像按下一样亮一次并保持，离开时淡出。
@@ -65,22 +74,30 @@ internal fun Modifier.keyGlow(
     // 液态玻璃（玻璃开着才生效）代替按键上的视觉样式；蜂窝布局的六边形键不画（高光按圆角矩形画）。
     val liquidCap = applyMaterial && liquid && preferences.frostedGlass.enabled && !LocalHoneycombKeys.current &&
         com.kingzcheung.xime.ui.theme.LiquidGlass.enabled(androidx.compose.ui.platform.LocalContext.current)
+    val cornerRadius = if (capsule) 999.dp else LocalKeyCornerRadius.current
     val paintedCap = when {
-        liquidCap -> Modifier.liquidGlassCap(cap, LocalKeyCornerRadius.current, preferences.keyHighlightEnabled)
-        applyMaterial -> cap.visualMaterial(VisualStyles.current, LocalKeyCornerRadius.current, materialLevel)
+        liquidCap -> Modifier.liquidGlassCap(cap, cornerRadius, preferences.keyHighlightEnabled)
+        applyMaterial -> cap.visualMaterial(VisualStyles.current, cornerRadius, materialLevel)
         else -> cap
     }
     val glowEnabled = preferences.keyGlowEnabled
     val motionEnabled = preferences.keyAnimationEnabled && animateCap
     // 键缝动效：在键帽上登记位置、旁观按下；没开时是空的。放在键帽缩放之前，登记的是不缩放的位置。
-    val gapSource = keyGapLightSource(gapLight, holdMillis = gapLightHoldMillis, trigger = gapLightTrigger,
-        slideLit = slideLit == true)
+    val gapSource = keyGapLightSource(gapLight, caseAnchor = caseAnchor, holdMillis = gapLightHoldMillis,
+        trigger = gapLightTrigger, slideLit = slideLit == true, capsule = capsule)
     if (!glowEnabled && !motionEnabled) return@composed this.then(gapSource).then(paintedCap)
     // One coherent colour per press, as in the reference; overlapping squares
     // vary in brightness instead of mixing three unrelated theme colours.
     // 光色跟随主题强调色（相邻几种色相）；单色主题用带一点冷暖的中性光，不再是固定的七彩。
-    val themeAccent = com.kingzcheung.xime.ui.theme.LocalKeyboardPalette.current?.accent
-    val glowColors = remember(themeAccent) { themeAccent?.let(::themedGlowPalette) ?: glowPalette }
+    // 浅色/奶油键帽（如柔光·鼠尾草 #FBFCF6、几何·琥珀浅色、iOS 浅色）上若继续用 V=0.96 + BlendMode.Screen 会冲成纯白看不见，
+    // 改用中等明度高饱和色与 SrcOver 叠色，保证奶白键帽与功能键上炫光清晰可见且柔和。
+    val palette = com.kingzcheung.xime.ui.theme.LocalKeyboardPalette.current
+    val themeAccent = palette?.accent
+    val lightKeySurface = (palette?.key?.luminance() ?: 0.5f) > 0.65f
+    val glowColors = remember(themeAccent, lightKeySurface) {
+        themeAccent?.let { themedGlowPalette(it, lightKeySurface) }
+            ?: if (lightKeySurface) lightGlowPalette else glowPalette
+    }
     var color by remember(glowEnabled, motionEnabled) { mutableStateOf(glowColors.first()) }
     val elapsed = remember(glowEnabled, motionEnabled) { Animatable(1f) }
     val scope = rememberCoroutineScope()
@@ -124,11 +141,13 @@ internal fun Modifier.keyGlow(
     val observed = this.pointerInput(glowEnabled, motionEnabled) {
         awaitEachGesture {
             // 只旁观 DOWN，因此同一帧内按下/松开也不会丢失动画；不干扰拂动和长按。
-            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (down.isConsumed) return@awaitEachGesture
             pressLight()
             // Watch (never consume) until every pointer is up, then let the held colour fade.
             do {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (event.changes.any { it.id == down.id && it.isConsumed }) break
             } while (event.changes.any { it.pressed })
             releaseLight()
         }
@@ -162,26 +181,29 @@ internal fun Modifier.keyGlow(
             (size.height - lightSize.height) / 2 + particleOffset.y.toPx())
         // Only the halo uses a gradient. The four particles must remain squares.
         val glowBrush = Brush.radialGradient(
-            listOf(color.copy(alpha = 0.25f), Color.Transparent),
+            listOf(color.copy(alpha = if (lightKeySurface) 0.34f else 0.25f), Color.Transparent),
             center = Offset.Zero, radius = lightSize.maxDimension.coerceAtLeast(1f) * 0.8f,
         )
+        val glowBlend = if (lightKeySurface) BlendMode.SrcOver else BlendMode.Screen
+        val tintScale = if (lightKeySurface) 0.36f else 0.75f
+        val holdScale = if (lightKeySurface) 0.52f else 1f
         onDrawWithContent {
             // The glow sits above the key fill, so it must yield to the clear/undo warning colour.
             val shown = visibility
             if (shown <= 0f) { drawContent(); return@onDrawWithContent }
             val t = elapsed.value
-            val hold = held.value * shown
+            val hold = held.value * shown * holdScale
             if (t >= 1f && hold > 0f && particles.isNotEmpty()) drawRect(color, alpha = hold)
             if (t < 1f && particles.isNotEmpty()) {
                 val remaining = keyGlowRemaining(t)
                 // The first rendered DOWN frame is already lit in the reference.
                 val fade = remaining * shown
                 val travel = keyGlowTravel(t)
-                drawRect(color, alpha = maxOf(fade * 0.75f, hold))
+                drawRect(color, alpha = maxOf(fade * tintScale, hold))
                 val glowCenter = lightOrigin + Offset(lightSize.width * 0.5f, lightSize.height * 0.55f)
                 translate(glowCenter.x, glowCenter.y) {
                     drawRect(glowBrush, topLeft = -glowCenter, size = size, alpha = fade,
-                        blendMode = BlendMode.Screen)
+                        blendMode = glowBlend)
                 }
                 particles.forEach { square ->
                     val side = lightSize.minDimension * square.side * keyGlowSquareSize(t)
@@ -190,7 +212,7 @@ internal fun Modifier.keyGlow(
                         lightOrigin.y + lightSize.height * (square.y - travel * 0.06f),
                     )
                     rotate(square.angle + square.spin * travel, center) {
-                        drawKeyGlowSquare(color, center, side, fade)
+                        drawKeyGlowSquare(color, center, side, fade, lightKeySurface)
                     }
                 }
             }
@@ -213,7 +235,16 @@ internal fun slideGlowStep(before: Boolean?, now: Boolean?): SlideGlowStep = whe
 }
 
 /** Narrow feather around a square, preserving straight sides and four corners. */
-internal fun DrawScope.drawKeyGlowSquare(color: Color, center: Offset, side: Float, alpha: Float) {
+internal fun DrawScope.drawKeyGlowSquare(
+    color: Color,
+    center: Offset,
+    side: Float,
+    alpha: Float,
+    lightSurface: Boolean = false,
+) {
+    val blend = if (lightSurface) BlendMode.SrcOver else BlendMode.Screen
+    val coreAlpha = if (lightSurface) 0.28f else 0.22f
+    val featherAlpha = if (lightSurface) 0.05f else 0.035f
     for (layer in 2 downTo 0) {
         val edge = side * layer * 0.015f
         val extent = side + edge * 2f
@@ -222,29 +253,35 @@ internal fun DrawScope.drawKeyGlowSquare(color: Color, center: Offset, side: Flo
             topLeft = center - Offset(extent / 2f, extent / 2f),
             size = Size(extent, extent),
             cornerRadius = CornerRadius(side * 0.09f + edge),
-            alpha = alpha * if (layer == 0) 0.22f else 0.035f,
-            blendMode = BlendMode.Screen,
+            alpha = alpha * if (layer == 0) coreAlpha else featherAlpha,
+            blendMode = blend,
         )
     }
 }
 
 /**
- * 强调色两侧 ±40° 的五个色相，统一成柔和高亮（Screen 混合下不刺眼，也不压过强提示色）。
- * 强调色接近灰（iOS 渐变/玻璃、黑白主题）时没有色相可跟，返回 null 用原来的七彩光，不再退成白光。
+ * 强调色两侧 ±40° 的五个色相，统一成柔和高亮（深色键帽用 Screen 混合不刺眼；浅色键帽降低明度、适度提饱和以清晰显色）。
+ * 强调色接近灰（iOS/玻璃、黑白主题）时没有色相可跟，返回 null 用七彩光。
  */
-internal fun themedGlowPalette(accent: Color): List<Color>? {
+internal fun themedGlowPalette(accent: Color, lightSurface: Boolean = false): List<Color>? {
     val hsv = FloatArray(3)
     android.graphics.Color.colorToHSV(accent.toArgb(), hsv)
-    if (hsv[1] < .15f) return null
-    val saturation = hsv[1].coerceIn(.35f, .55f)
+    if (hsv[1] < 0.15f) return null
+    val saturation = if (lightSurface) hsv[1].coerceIn(0.46f, 0.70f) else hsv[1].coerceIn(0.35f, 0.55f)
+    val value = if (lightSurface) 0.64f else 0.96f
     return listOf(0f, -20f, 20f, -40f, 40f).map { shift ->
-        Color(android.graphics.Color.HSVToColor(floatArrayOf((hsv[0] + shift + 360f) % 360f, saturation, .96f)))
+        Color(android.graphics.Color.HSVToColor(floatArrayOf((hsv[0] + shift + 360f) % 360f, saturation, value)))
     }
 }
 
 private val glowPalette = listOf(
     Color(0xFF83E8AC), Color(0xFFFFD58F), Color(0xFF9C9AEC),
     Color(0xFFB19BCC), Color(0xFFEFACD2), Color(0xFFD9ED8B), Color(0xFF89E9D0),
+)
+
+private val lightGlowPalette = listOf(
+    Color(0xFF43A870), Color(0xFFD99536), Color(0xFF6A67CE),
+    Color(0xFF926BBA), Color(0xFFCC689E), Color(0xFF7CA832), Color(0xFF3DA68E),
 )
 
 // Measured cap widths from the user's 2026-09-24 recording, relative to rest.

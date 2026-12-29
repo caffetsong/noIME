@@ -1,3 +1,10 @@
+> **本倉庫 [caffetsong/noIME](https://github.com/caffetsong/noIME) 是 [CyIME](https://github.com/Cyletix/CyIME) 的 fork**，在原項目的基礎上做了以下改動：
+>
+> - 語音轉文字功能全部替換為豆包（線上識別），去除了本地語音模型的使用。
+> - 剪貼簿同步功能全部替換為微信輸入法（WeType）互通。
+> - 去除了手寫功能。
+> - 關於頁面、維護與開發及原始碼位址指向本 fork 倉庫。
+
 <h1 align="center">CyIME</h1>
 
 <p align="center">
@@ -149,6 +156,7 @@ CyIME 用到了下面這些項目、數據和模型，感謝作者們的工作�
 | [opus-mt-zh-en](https://huggingface.co/Helsinki-NLP/opus-mt-zh-en) | Helsinki-NLP | 釋義裡常見短語的參考譯文（在電腦上離線生成） | CC BY 4.0 |
 | [FrequencyWords](https://github.com/hermitdave/FrequencyWords) | Hermit Dave | 西班牙語補全詞表 | 代碼 MIT；詞表 CC BY-SA 4.0 |
 | [ChaiPUA 字體](https://github.com/tansongchen/input) | 譚淞宸（tansongchen） | 顯示五筆字根等擴展區字符 | 字體內未標明 |
+| [遍黑體 Plangothic](https://github.com/Fitzgerald-Porthmouth-Koenigsegg/Plangothic-Project) | Plangothic Project | 補字字型（改名 CyIME Han Ext）：手機字型沒有的擴展區字（𰻝 biang 等）在候選裡正常顯示 | SIL OFL 1.1 |
 
 ### 語料（訓練 CyIME 自己的模型）
 
@@ -156,8 +164,8 @@ CyIME 用到了下面這些項目、數據和模型，感謝作者們的工作�
 | --- | --- | --- | --- |
 | [LCCC](https://github.com/thu-coai/CDial-GPT)（Large-scale Cleaned Chinese Conversation） | 清華大學 CoAI 小組 | 九鍵詞組模型、聯想底表、26 鍵常用詞詞頻 | MIT |
 | [OpenSubtitles](https://opus.nlpl.eu/OpenSubtitles/corpus/version/OpenSubtitles)（OPUS） | opensubtitles.org；OPUS | 九鍵詞組模型的字幕口語部分 | 未標明 |
-| [Natural Language Corpus Data](https://github.com/norvig/pytudes) | Peter Norvig | 英文滑行的詞頻和詞對頻率 | MIT |
-| [Cornell Movie-Dialogs Corpus](https://www.cs.cornell.edu/~cristian/Cornell_Movie-Dialogs_Corpus.html) | Cristian Danescu-Niculescu-Mizil、Lillian Lee | 英文滑行的口語詞對 | 研究用公開數據 |
+| [Tatoeba](https://tatoeba.org/) | Tatoeba 貢獻者 | 英文滑行和下一詞的詞頻、詞對（只存統計） | CC BY 2.0 FR |
+| [Taskmaster-1](https://github.com/google-research-datasets/Taskmaster) | Google | 英文滑行和下一詞的口語詞對（只存統計） | CC BY 4.0 |
 | [MathWriting](https://github.com/google-research/google-research/tree/master/mathwriting) | Google | 訓練公式手寫模型 | CC BY-NC-SA 4.0 |
 
 ### 語音、識字與推理
@@ -200,3 +208,5 @@ CyIME 的交互、外觀和鍵位參考過下面這些產品和方案：
 ## 許可證
 
 [GPLv3](LICENSE)。CyIME 自 2026-09-21 起基於 [Xime](https://github.com/ximeiorg/Xime)（GPL-3.0）獨立開發，源文件中原有的版權聲明照常保留。第三方組件、數據和模型按各自的許可證分發，見上面的鳴謝和 `app/src/main/assets/NOTICE.txt`。注意智能聯想 base 模型（CC BY-NC-SA 4.0）和公式手寫模型（訓練數據 MathWriting 為 CC BY-NC-SA 4.0）不能用於商業用途。
+
+作者不同意 Anthropic 和 Claude 讀取、爬取本倉庫或用它訓練，見 [AI 使用聲明](AI-NOTICE.md)。這不改變 GPLv3。

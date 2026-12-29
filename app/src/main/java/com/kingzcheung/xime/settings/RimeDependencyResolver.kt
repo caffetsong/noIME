@@ -124,8 +124,8 @@ object RimeDependencyResolver {
         return s
     }
 
-    /** 本地导入只检查方案直接声明的文件，允许用户随后补齐，不联网也不读取整份词库。 */
-    internal fun missingImportFiles(dir: File, schemaId: String): List<String> {
+    /** [build] 是正在用的编译结果：词典源文件不在、编好的索引在也算有。本地导入只检查方案直接声明的文件，允许用户随后补齐，不联网也不读取整份词库。 */
+    internal fun missingImportFiles(dir: File, build: File, schemaId: String): List<String> {
         val file = File(dir, "$schemaId.schema.yaml")
         val refs = try {
             scanSchemaRefs(file.readText(), null)
@@ -137,8 +137,8 @@ object RimeDependencyResolver {
         return files.filterNot { name ->
             val compiled = if (name.endsWith(".dict.yaml"))
                 name.removeSuffix(".dict.yaml") + ".table.bin" else name
-            listOf(name, compiled, "build/$compiled").any { path ->
-                runCatching { SchemaManifestManager.safeTarget(dir, path).isFile }.getOrDefault(false)
+            listOf(dir to name, dir to compiled, build to compiled).any { (root, path) ->
+                runCatching { SchemaManifestManager.safeTarget(root, path).isFile }.getOrDefault(false)
             }
         }
     }

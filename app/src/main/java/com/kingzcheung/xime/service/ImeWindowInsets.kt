@@ -29,8 +29,12 @@ internal class ImeNavigationUnderlay : android.graphics.drawable.Drawable() {
 
     fun setCard(value: android.graphics.Rect?) {
         if (card == value) return
+        val prev = card
+        val bottomChanged = prev == null || value == null ||
+            prev.left != value.left || prev.right != value.right || prev.bottom != value.bottom
         card = value?.let { android.graphics.Rect(it) }
-        invalidateSelf()
+        // draw() 只画卡片底边以下的导航区兜底，竖向拖动改变 top 时不必每帧重绘整个 DecorView 背景。
+        if (bottomChanged) invalidateSelf()
     }
 
     override fun draw(canvas: android.graphics.Canvas) {
@@ -124,17 +128,19 @@ internal data class BottomNavReading(
     val tappablePx: Int,
     val mandatoryPx: Int,
     val cutoutPx: Int,
+    /** Android 14/15+ IME caption bar 高度（px）。 */
+    val captionPx: Int = 0,
     /** 本窗口里系统画的「切换输入法 / 收起键盘」按钮条高度。 */
     val imeButtonsPx: Int = 0,
     val navigationMode: Int? = null,
-    /** 厂商自己的全面屏手势开关，见 [vendorGestureNavigationOn]。 */
+    /** 厂商自己的全面屏手势开关（仅用于排除三键误报与诊断，不作为按品牌分支主路径）。 */
     val vendorGesture: Boolean? = null,
-    /** navigation_mode 写得可靠的厂商（[gestureStripVerifiedVendor]）。 */
+    /** navigation_mode 写得可靠的厂商（保留兼容签名）。 */
     val verifiedVendor: Boolean = false,
     val largeScreen: Boolean = false,
-    /** 三星手势提示开着、又开了「显示隐藏键盘按钮」：按钮画在键盘下面那条里。 */
+    /** 三星旧系统「显示隐藏键盘按钮」开关（仅在未报 tappablePx 时的保守诊断/兼容）。 */
     val samsungHideButton: Boolean = false,
-    /** 横屏。三星说明里「显示隐藏键盘按钮」只在竖屏显示。 */
+    /** 横屏。 */
     val landscape: Boolean = false,
     /** 手势导航时系统给的手势条高度。 */
     val gestureBarPx: Int = 0,
@@ -143,43 +149,52 @@ internal data class BottomNavReading(
     val keyboardButton: Boolean? = null,
 )
 
-/** 判断结果和命中的是决策表第几步（诊断行里写出来）。 */
+/** 判断结果和命中的规则编号（保留供诊断与兼容调用）。 */
 internal data class BottomNavDecision(val kind: BottomNavKind, val step: Int)
 
 /**
- * 决策表，按顺序第一条命中就停，每一步只有一个结果：
- * 1 大屏有导航栏 → 任务栏；
- * 2 厂商手势开关说关（且 navigation_mode 没说手势），或 navigation_mode 可靠的厂商写 0/1 → 三键；
- * 3 本窗口里系统画了按钮条 → 按钮条（系统只在手势导航时画；开关明说三键时仍按整条三键留，只留按钮条会挡住三键）；
- * 4 系统在键盘窗口外面画了一层按钮、盖在键盘上 → 给它留位（11-21）：可点区域比导航栏高出一截（三星 One UI 8.5 手势 +
- *   「显示隐藏键盘按钮」实测导航栏 15dp、可点区域 48dp），或三星竖屏手势提示开着又开了「显示隐藏键盘按钮」（老 One UI 那条
- *   只有 ⌄，可点区域报不报没量过）。11-03 以为键盘会盖住这个按钮，三星用户截图是按钮盖住了最下一排；
- * 5 navigation_mode=2（厂商开关没说关），或厂商手势开关说开 → 手势；
- * 开关读不到或互相矛盾才看 inset：6 可点区域占满整条 → 三键；7 可点区域没占满，且强制手势区比导航栏矮或整条只有手势条高 → 手势；
- * 8 其余说不清 → 整条留着（用户可选「贴到最底」）。
+ * 统一当帧窗口几何避让计算（px）：
+ * 不再按品牌/机型做 8 步猜谜分支，只看当前 IME 窗口内真实可见且相交的底部占用。
+ * 1) 合并所有显式可点/按钮/缺口区域（tappableElement、captionBar、实测 NavigationBarFrame、displayCutout），
+ *    取最高上沿；绝不因发现较矮的按钮框而丢掉更高的 tappablePx。
+ * 2) 仅在显式控件全为 0 时，对大屏可见任务栏（严格 > gestureBarMax，不误伤展开折叠屏手势细条）
+ *    以及真实三键导航（navPx > gestureBarMax 且无更矮手势区/厂商手势开启反证）做保守保护。
+ * 3) 其余情况（手势提示隐藏、仅手势细条、无可见系统按钮）：按键额外避让为 0，由连续背景直铺到屏幕最底边。
  */
-internal fun classifyBottomNav(r: BottomNavReading): BottomNavDecision {
-    val slack = (4 * r.density).roundToInt()
+internal fun computeFixedSafeBottomPx(r: BottomNavReading): Int {
     val gestureBarMax = (GESTURE_BAR_MAX_DP * r.density).roundToInt()
+    val slack = (4 * r.density).roundToInt()
+    val confirmedThreeButton = r.navPx > gestureBarMax && (r.navigationMode == 0 || r.navigationMode == 1) &&
+        r.vendorGesture != true &&
+        (r.vendorGesture == false || r.mandatoryPx == 0 || r.mandatoryPx >= r.navPx - slack)
+    val explicitControls = maxOf(r.cutoutPx, r.tappablePx, r.captionPx, r.imeButtonsPx)
+    if (explicitControls > 0) {
+        return maxOf(explicitControls, if (confirmedThreeButton) r.navPx else 0)
+    }
+    if (r.largeScreen && r.navPx > gestureBarMax) return r.navPx
+    if (confirmedThreeButton) return r.navPx
+    if (r.samsungHideButton && !r.landscape && r.navPx > 0) return r.navPx
+    return 0
+}
+
+/** 依据统一几何模型归类底部状态（供悬浮下限与窗口按钮可见性复用）。 */
+internal fun classifyBottomNav(r: BottomNavReading): BottomNavDecision {
+    val gestureBarMax = (GESTURE_BAR_MAX_DP * r.density).roundToInt()
+    val slack = (4 * r.density).roundToInt()
+    val confirmedThreeButton = r.navPx > gestureBarMax && (r.navigationMode == 0 || r.navigationMode == 1) &&
+        r.vendorGesture != true &&
+        (r.vendorGesture == false || r.mandatoryPx == 0 || r.mandatoryPx >= r.navPx - slack)
     fun at(kind: BottomNavKind, step: Int) = BottomNavDecision(kind, step)
-    // OriginOS / ColorOS 也会把整块键盘按钮区报成导航框。只有按钮开关明确开启，
-    // 或厂商手势开关和完整的可点区、强制手势区相互印证时才保留，单凭品牌不加高度。
-    val vendorButtons = (r.vendor == DeviceVendor.VIVO || r.vendor == DeviceVendor.OPPO) &&
-        !r.landscape && r.tappablePx > gestureBarMax && r.tappablePx >= r.navPx - slack &&
-        (r.keyboardButton == true || r.keyboardButton == null && r.vendorGesture == true &&
-            r.mandatoryPx >= r.tappablePx - slack)
     return when {
-        r.largeScreen && r.navPx > 0 -> at(BottomNavKind.TASKBAR, 1)
-        r.vendorGesture == false && r.navigationMode != 2 ||
-            r.verifiedVendor && r.vendorGesture != true && (r.navigationMode == 0 || r.navigationMode == 1) ->
+        r.largeScreen && r.navPx > gestureBarMax -> at(BottomNavKind.TASKBAR, 1)
+        confirmedThreeButton -> at(BottomNavKind.BUTTONS, 2)
+        r.tappablePx > 0 && r.tappablePx >= r.navPx - slack && r.navPx > gestureBarMax &&
+            r.navigationMode != 2 && r.vendorGesture != true ->
             at(BottomNavKind.BUTTONS, 2)
         r.imeButtonsPx > 0 -> at(BottomNavKind.IME_BUTTONS, 3)
-        r.tappablePx > r.navPx + slack || vendorButtons || r.samsungHideButton && !r.landscape -> at(BottomNavKind.SYSTEM_BUTTONS, 4)
-        r.navigationMode == 2 && r.vendorGesture != false || r.vendorGesture == true -> at(BottomNavKind.GESTURE, 5)
-        r.navPx <= 0 && r.tappablePx <= 0 -> at(BottomNavKind.GESTURE, 7)
-        r.tappablePx > 0 && r.tappablePx >= r.navPx - slack -> at(BottomNavKind.BUTTONS, 6)
-        r.tappablePx < r.navPx && (r.mandatoryPx < r.navPx || r.navPx <= gestureBarMax) -> at(BottomNavKind.GESTURE, 7)
-        else -> at(BottomNavKind.UNKNOWN, 8)
+        r.tappablePx > 0 || r.captionPx > 0 || (r.samsungHideButton && !r.landscape && r.navPx > 0) ->
+            at(BottomNavKind.SYSTEM_BUTTONS, 4)
+        else -> at(BottomNavKind.GESTURE, 5)
     }
 }
 
@@ -191,6 +206,9 @@ private fun WindowInsets.tappableBottomPx(): Int = when {
     AndroidPlatform.gestureInsets -> @Suppress("DEPRECATION") tappableElementInsets.bottom
     else -> 0
 }
+
+private fun WindowInsets.captionBottomPx(): Int = if (AndroidPlatform.windowInsetTypes)
+    getInsets(WindowInsets.Type.captionBar()).bottom else 0
 
 private fun WindowInsets.mandatoryBottomPx(): Int = when {
     AndroidPlatform.windowInsetTypes -> getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom
@@ -210,6 +228,7 @@ internal fun readBottomNav(insets: WindowInsets, context: Context, window: Windo
         tappablePx = insets.tappableBottomPx(),
         mandatoryPx = insets.mandatoryBottomPx(),
         cutoutPx = insets.displayCutout?.safeInsetBottom ?: 0,
+        captionPx = insets.captionBottomPx(),
         imeButtonsPx = window?.let(::imeNavButtonHeightPx) ?: 0,
         navigationMode = readSetting { android.provider.Settings.Secure.getInt(resolver, "navigation_mode") },
         vendorGesture = vendorGestureNavigationOn(vendor) { global, key ->
@@ -309,7 +328,7 @@ private fun imeNavButtonHeightInDecorPx(decor: View): Int {
             val frame = android.graphics.Rect()
             val windowBounds = android.graphics.Rect()
             if (view.getGlobalVisibleRect(frame) && decor.getGlobalVisibleRect(windowBounds)) {
-                return (windowBounds.bottom - frame.top).coerceIn(0, windowBounds.height())
+                return minOf(maxOf(windowBounds.bottom - frame.top, 0), maxOf(windowBounds.height(), 0))
             }
         }
         if (view is android.view.ViewGroup) for (i in 0 until view.childCount) {
@@ -325,11 +344,30 @@ private fun imeNavButtonHeightInDecorPx(decor: View): Int {
  * 系统切换输入法时可以先派发 insets，过几帧才添加、移动或移除导航按钮，且不再派发。
  * 按钮是键盘的兄弟视图，键盘自己的宽高没变也要查。只在窗口布局时比对，读数没变不更新状态。
  */
-internal fun View.observeKeyboardBottomInsets(window: Window?, update: (WindowInsets) -> Unit) {
+internal fun View.observeKeyboardBottomInsets(window: Window?, update: (WindowInsets) -> Unit) =
+    observeKeyboardBottomInsets(window, update, onWindowOriginChanged = null)
+
+internal fun View.observeKeyboardBottomInsets(
+    window: Window?,
+    update: (WindowInsets) -> Unit,
+    onWindowOriginChanged: (() -> Unit)?,
+) {
     var pending: OneShotPreDrawListener? = null
     var lastInsets: WindowInsets? = null
     var lastButtons = -1
     var lastHostGap = -1
+    var lastOriginX = Int.MIN_VALUE
+    var lastOriginY = Int.MIN_VALUE
+    val originTmp = IntArray(2)
+
+    fun checkWindowOrigin() {
+        if (!isAttachedToWindow) return
+        getLocationInWindow(originTmp)
+        val changed = originTmp[0] != lastOriginX || originTmp[1] != lastOriginY
+        lastOriginX = originTmp[0]
+        lastOriginY = originTmp[1]
+        if (changed) onWindowOriginChanged?.invoke()
+    }
 
     fun read(dispatched: WindowInsets? = null) {
         // 全屏 IME 自己处理系统栏。父布局可能已消费子视图的那一份，不能让它覆盖窗口原值。
@@ -344,6 +382,7 @@ internal fun View.observeKeyboardBottomInsets(window: Window?, update: (WindowIn
     }
 
     val layout = android.view.ViewTreeObserver.OnGlobalLayoutListener {
+        checkWindowOrigin()
         // 窗口显示标记可能晚于这次布局；键盘已经挂载并显示时就以实测值为准。
         if (isShown) read()
     }
@@ -358,9 +397,14 @@ internal fun View.observeKeyboardBottomInsets(window: Window?, update: (WindowIn
             lastInsets = null
             lastButtons = -1
             lastHostGap = -1
+            lastOriginX = Int.MIN_VALUE
+            lastOriginY = Int.MIN_VALUE
         }
     })
-    if (isAttachedToWindow) viewTreeObserver.addOnGlobalLayoutListener(layout)
+    if (isAttachedToWindow) {
+        viewTreeObserver.addOnGlobalLayoutListener(layout)
+        checkWindowOrigin()
+    }
     setOnApplyWindowInsetsListener { view, insets ->
         pending?.removeListener()
         read(insets)
@@ -387,9 +431,17 @@ internal fun View.bottomGapInWindowPx(window: Window?): Int {
     return imeWindowBottomGapPx(bottom, location[1] + height)
 }
 
-internal fun remainingBottomInsetPx(requested: Int, gap: Int, reported: Int): Int {
-    // 旋转、进出多窗口时的旧布局高度可能相差半屏，不能当作导航条。
-    val reserved = if (gap in 1..(reported + 1)) gap else 0
+internal fun remainingBottomInsetPx(
+    requested: Int,
+    gap: Int,
+    reported: Int,
+    density: Float = 1f,
+): Int {
+    // 旋转、进出多窗口时的旧布局高度可能相差半屏，不能当作导航条；
+    // 但比 reported 多出 2..16 dp 的正常 OEM 间距/取整误差必须照常抵扣，绝不再跳回整条留白。
+    val slackPx = (16 * density).roundToInt().coerceAtLeast(16)
+    val maxPlausibleBarPx = maxOf(reported + slackPx, (96 * density).roundToInt())
+    val reserved = if (gap in 1..maxPlausibleBarPx) gap else 0
     return (requested - reserved).coerceAtLeast(0)
 }
 
@@ -405,54 +457,78 @@ internal fun fixedKeyboardTopPx(hostTop: Int, hostHeight: Int, targetHeight: Int
 }
 
 /**
- * 固定键盘底部下限（px）。「底部位置」三档：贴到最底 = 只躲屏幕底部缺口（系统画的按钮条也盖住，说明里写了）；
- * 留出导航按钮 = 整条导航栏；自动 = 决策表 [classifyBottomNav] 的结论，不再用几条线索「或」起来猜。
- * 系统盖在键盘上的按钮（第 4 步，如三星「隐藏键盘」按钮）留出它的高度：那层在键盘窗口外面，键盘盖不住它，只会被它挡住（11-21）。
+ * 剪贴板可拖动展开期间固定键盘容器预先撑到最大可拖高度，避免拖动每帧重排窗口；
+ * 报给系统的避让顶线始终以当前可见卡片顶边为准（尚未量到新尺寸时按预期内容高推算），
+ * 防止打开剪贴板首帧把宿主页顶到 80% 屏高，并确保卡片上方透明区域继续把触摸透传给宿主应用。
+ */
+internal fun clipboardPreExpandedTopPx(
+    decorHeight: Int,
+    expectedCardHeightPx: Int,
+    expectedBottomSpacePx: Int,
+    card: android.graphics.Rect?,
+): Int {
+    val safeDecor = decorHeight.coerceAtLeast(0)
+    val fallbackTop = minOf(maxOf(safeDecor - expectedCardHeightPx - expectedBottomSpacePx, 0), safeDecor)
+    if (card == null || expectedCardHeightPx <= 0) return fallbackTop
+    return if (kotlin.math.abs(card.height() - expectedCardHeightPx) <= 2) {
+        minOf(maxOf(card.top, 0), safeDecor)
+    } else {
+        fallbackTop
+    }
+}
+
+/**
+ * 固定键盘底部安全下限（px）：统一按当帧真实窗口几何 [computeFixedSafeBottomPx] 计算。
+ * 旧的「贴到最底 / 留出导航按钮」枚举仅保留迁移兼容，默认与主路径全走统一自动算法。
  */
 internal fun fixedKeyboardMinimumInsetPx(insets: WindowInsets, window: Window, normalPx: Int,
-    position: SettingsPreferences.KeyboardBottomPosition = SettingsPreferences.keyboardBottomPosition(window.context),
+    position: SettingsPreferences.KeyboardBottomPosition = SettingsPreferences.KeyboardBottomPosition.AUTO,
     reading: BottomNavReading = readBottomNav(insets, window.context, window)): Int {
     if (!AndroidPlatform.gestureInsets) return maxOf(normalPx, insets.displayCutout?.safeInsetBottom ?: 0)
     val r = reading
-    val controls = maxOf(r.cutoutPx, r.tappablePx, r.imeButtonsPx)
+    val safe = computeFixedSafeBottomPx(r)
+    Log.d(INSETS_TAG, "bottom-geom: safe=$safe nav=${r.navPx} tap=${r.tappablePx} cap=${r.captionPx} " +
+        "mand=${r.mandatoryPx} ime=${r.imeButtonsPx} cutout=${r.cutoutPx} mode=${r.navigationMode}")
     return when (position) {
         SettingsPreferences.KeyboardBottomPosition.FLUSH -> r.cutoutPx
-        SettingsPreferences.KeyboardBottomPosition.KEEP_BUTTONS -> maxOf(normalPx, controls, r.navPx)
-        SettingsPreferences.KeyboardBottomPosition.AUTO -> when (classifyBottomNav(r).also {
-            // 读数和走到第几步写进 logcat：以后看日志就知道那条是谁留的、按的哪一步（11-21 只拿到 inset，没拿到当时的判断）。
-            Log.d(INSETS_TAG, "decision: step=${it.step} ${it.kind} nav=${r.navPx} tappable=${r.tappablePx} " +
-                "mandatory=${r.mandatoryPx} ime=${r.imeButtonsPx} mode=${r.navigationMode} vendor=${r.vendorGesture} hide=${r.samsungHideButton}")
-        }.kind) {
-            BottomNavKind.TASKBAR -> maxOf(r.navPx, controls)
-            BottomNavKind.IME_BUTTONS -> maxOf(r.cutoutPx, r.imeButtonsPx)
-            BottomNavKind.SYSTEM_BUTTONS -> maxOf(controls, if (r.samsungHideButton) normalPx else 0)
-            BottomNavKind.GESTURE -> r.cutoutPx
-            BottomNavKind.BUTTONS, BottomNavKind.UNKNOWN -> maxOf(normalPx, controls, r.navPx)
+        SettingsPreferences.KeyboardBottomPosition.KEEP_BUTTONS -> maxOf(normalPx, safe, r.navPx)
+        SettingsPreferences.KeyboardBottomPosition.AUTO -> safe
+    }
+}
+
+/**
+ * 在输入法窗口创建或重建时一次性配齐 edge-to-edge 窗口属性，避免在布局回调里反复改写窗口参数。
+ */
+internal fun configureImeWindowEdges(window: Window) {
+    androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+    window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+    @Suppress("DEPRECATION")
+    window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION)
+    window.navigationBarDividerColor = android.graphics.Color.TRANSPARENT
+    window.statusBarColor = android.graphics.Color.TRANSPARENT
+    if (AndroidPlatform.barContrast) {
+        window.isStatusBarContrastEnforced = false
+        window.isNavigationBarContrastEnforced = false
+    }
+    if (AndroidPlatform.windowInsetTypes) {
+        val attributes = window.attributes
+        val bottom = WindowInsets.Side.BOTTOM
+        if (attributes.fitInsetsSides and bottom != 0) {
+            attributes.fitInsetsSides = attributes.fitInsetsSides and bottom.inv()
+            window.attributes = attributes
         }
     }
 }
 
 /**
- * 固定键盘的底边自检（11-03「他如果自己检测到自己没贴底的话…能不能做到」）：固定卡片的位置每变一次，
- * 量一次输入法窗口底边离屏幕底边多远。窗口没铺到屏幕底边时，底下那条是系统画的，键盘这边的留白调到 0 也去不掉；
- * 这时去掉窗口底边的系统栏适配，让窗口铺到屏幕底边，之后照常按导航方式留位。返回量到的缺口（px）。
+ * 纯只读测量输入法窗口底边离屏幕底边的缺口（px）；不再在布局回调中改写 window.attributes。
  */
 internal fun checkImeWindowReachesScreenBottom(window: Window): Int {
     val decor = window.decorView
     if (!decor.isAttachedToWindow || decor.height <= 0) return 0
     val location = IntArray(2)
     decor.getLocationOnScreen(location)
-    val gap = imeWindowBottomGapPx(screenBottomPx(window), location[1] + decor.height)
-    if (gap > 0 && AndroidPlatform.windowInsetTypes) {
-        val attributes = window.attributes
-        val bottom = WindowInsets.Side.BOTTOM
-        if (attributes.fitInsetsSides and bottom != 0) {
-            attributes.fitInsetsSides = attributes.fitInsetsSides and bottom.inv()
-            window.attributes = attributes
-            Log.w(INSETS_TAG, "bottom-edge: window ends ${gap}px above the screen bottom, stop fitting the bottom bar")
-        }
-    }
-    return gap
+    return imeWindowBottomGapPx(screenBottomPx(window), location[1] + decor.height)
 }
 
 /** 窗口底边离屏幕底边的缺口（px）；1 px 以内是取整误差，不算。 */
@@ -465,7 +541,7 @@ private fun screenBottomPx(window: Window): Int =
         @Suppress("DEPRECATION") window.windowManager.defaultDisplay.getRealSize(it)
     }.y
 
-/** 三档都从该档的位置往下调，可以一直调到 0；抬高另存（keyboardBottomPaddingDp），不在这里。 */
+/** 固定键盘底部保留高度（px）：以系统安全下限 [minimumPx] 为底线，允许旧负调低最多压到 0（正向额外抬高另存 keyboardBottomPaddingDp）。 */
 internal fun fixedKeyboardBottomInsetPx(insets: WindowInsets, window: Window, normalPx: Int,
     minimumPx: Int = fixedKeyboardMinimumInsetPx(insets, window, normalPx)): Int {
     val context = window.context
@@ -474,67 +550,81 @@ internal fun fixedKeyboardBottomInsetPx(insets: WindowInsets, window: Window, no
 }
 
 /**
- * 手势导航时系统底部手势区的上沿（px，[view] 所在窗口的坐标）：从这里往下按住上滑会被系统当成回桌面。
- * 是不是手势导航看同一张决策表；手势区报得太小或没报时按 [GESTURE_ZONE_MIN_DP] 算。系统盖在键盘上的按钮（第 4 步）也算进去，
- * 把手放在按钮上面。不是手势导航、Android 9 或读不到时为 null。
+ * 手势导航或系统按钮存在时底部保护区上沿（px，窗口坐标），用于防止调节把手落在系统按钮或上滑手势区里。
  */
 internal fun bottomGestureZoneTopInWindowPx(view: android.view.View): Int? {
     if (!AndroidPlatform.gestureInsets) return null
     val insets = view.rootWindowInsets ?: return null
     return runCatching {
         val r = readBottomNav(insets, view.context, null)
-        when (classifyBottomNav(r).kind) {
+        val safe = computeFixedSafeBottomPx(r)
+        val kind = classifyBottomNav(r).kind
+        when (kind) {
             BottomNavKind.GESTURE -> view.rootView.height - maxOf(r.mandatoryPx, (GESTURE_ZONE_MIN_DP * r.density).roundToInt())
-            // 盖在键盘上的系统按钮：把手放在按钮和手势区上面，落在按钮里按不到。
             BottomNavKind.SYSTEM_BUTTONS -> view.rootView.height -
-                maxOf(r.mandatoryPx, r.tappablePx, if (r.samsungHideButton) r.navPx else 0, (GESTURE_ZONE_MIN_DP * r.density).roundToInt())
+                maxOf(safe, r.mandatoryPx, (GESTURE_ZONE_MIN_DP * r.density).roundToInt())
             else -> null
         }
     }.getOrNull()
 }
 
 /**
- * 悬浮键盘最低能放到哪（px）。手势导航：避开系统报的按钮和底部手势区（没报时按 [GESTURE_ZONE_MIN_DP]），拖条整段都能拖；
- * 三星隐藏键盘按钮开着时整条留。其余整条导航栏留着。和固定键盘用同一张决策表。
+ * 悬浮键盘最低能放到哪（px）：避开所有真实系统按钮/任务栏/缺口以及底部上滑手势区，拖条整段都能拖。
  */
 internal fun floatingMinimumInsetPx(window: Window, insets: WindowInsets, normalPx: Int,
     reading: BottomNavReading = readBottomNav(insets, window.context, window)): Int {
     if (!AndroidPlatform.gestureInsets) return maxOf(normalPx, insets.displayCutout?.safeInsetBottom ?: 0)
     val r = reading
-    val controls = maxOf(r.cutoutPx, r.tappablePx, r.imeButtonsPx)
-    return when (classifyBottomNav(r).kind) {
-        BottomNavKind.GESTURE, BottomNavKind.IME_BUTTONS, BottomNavKind.SYSTEM_BUTTONS -> maxOf(controls,
-            if (r.mandatoryPx > 0) r.mandatoryPx else (GESTURE_ZONE_MIN_DP * r.density).roundToInt(),
-            if (r.samsungHideButton) normalPx else 0)
-        else -> maxOf(normalPx, controls, r.navPx, r.mandatoryPx)
-    }
+    val safeButtons = computeFixedSafeBottomPx(r)
+    val gestureZone = if (r.mandatoryPx > 0) r.mandatoryPx
+        else if (r.navPx > 0 || r.navigationMode == 2) (GESTURE_ZONE_MIN_DP * r.density).roundToInt()
+        else 0
+    return maxOf(safeButtons, gestureZone)
 }
 
 /** 手势导航时底部手势区至少按这么高（dp）算；系统没报或报得比这小时用它。 */
 internal const val GESTURE_ZONE_MIN_DP = 32f
 
 /**
- * 反馈底部问题时要的一行（11-19：以前的反馈几乎都没有机型、系统版本、导航方式），设置页「底部留白校准」显示、可复制。
+ * 反馈底部问题时的真实运行时诊断行：记录机型、系统、窗口底边缺口、各类型可见 insets、最终留白、栏色与图标明暗请求。
  */
-internal fun bottomNavDiagnostic(context: Context, r: BottomNavReading,
-    position: SettingsPreferences.KeyboardBottomPosition, adjustmentDp: Int, keptPx: Int, reservedPx: Int = 0): String {
+internal fun bottomNavDiagnostic(
+    context: Context,
+    r: BottomNavReading,
+    position: SettingsPreferences.KeyboardBottomPosition = SettingsPreferences.KeyboardBottomPosition.AUTO,
+    adjustmentDp: Int = 0,
+    keptPx: Int = 0,
+    reservedPx: Int = 0,
+    windowGapPx: Int = 0,
+    navBarColorArgb: Int? = null,
+    lightNavIcons: Boolean? = null,
+): String {
     val decision = classifyBottomNav(r)
+    val safePx = computeFixedSafeBottomPx(r)
     fun dp(px: Int) = if (r.density > 0f) (px / r.density).roundToInt() else px
     val landscape = context.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-    return listOf(
+    val parts = mutableListOf(
         AndroidPlatform.deviceLabel,
         imeRomLabel ?: r.vendor.label,
         "Android ${android.os.Build.VERSION.RELEASE}",
         android.os.Build.DISPLAY.orEmpty(),
         "NoIME ${com.kingzcheung.xime.BuildConfig.VERSION_NAME}",
         if (landscape) "横屏" else "竖屏",
-        "navigation_mode=${r.navigationMode ?: "无"}",
-        "厂商手势开关=${r.vendorGesture?.let { if (it) "开" else "关" } ?: "无"}",
-        "导航栏 ${dp(r.navPx)} 可点 ${dp(r.tappablePx)} 手势区 ${dp(r.mandatoryPx)} 按钮条 ${dp(r.imeButtonsPx)} 缺口 ${dp(r.cutoutPx)} dp",
-        "第${decision.step}步 ${decision.kind.label}",
-        "底部位置 ${position.label} 调整 $adjustmentDp dp",
-        "系统已留 ${dp(reservedPx)} dp，键盘留 ${dp(keptPx)} dp",
-    ).joinToString(" · ")
+        "mode=${r.navigationMode ?: "无"}",
+        "nav=${dp(r.navPx)} tap=${dp(r.tappablePx)} cap=${dp(r.captionPx)} mand=${dp(r.mandatoryPx)} btn=${dp(r.imeButtonsPx)} cut=${dp(r.cutoutPx)} dp",
+        "${decision.kind.label}(safe=${dp(safePx)}dp)",
+        "winGap=${windowGapPx}px hostGap=${reservedPx}px kept=${dp(keptPx)}dp extra=${adjustmentDp}dp",
+    )
+    if (navBarColorArgb != null) {
+        parts += String.format(java.util.Locale.US, "navBg=#%08X", navBarColorArgb)
+    }
+    if (lightNavIcons != null) {
+        parts += "lightIcons=$lightNavIcons"
+    }
+    if (position != SettingsPreferences.KeyboardBottomPosition.AUTO) {
+        parts += "legacyPos=${position.name}"
+    }
+    return parts.joinToString(" · ")
 }
 
 /**

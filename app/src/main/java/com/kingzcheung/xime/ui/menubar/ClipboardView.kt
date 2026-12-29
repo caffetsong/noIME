@@ -30,12 +30,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
@@ -80,6 +85,10 @@ fun ClipboardView(
     onOpenSearch: (() -> Unit)? = null,
     onTranslateText: ((String) -> Unit)? = null,
     phrases: Boolean = false,
+    /** 点记录下的一小块上屏：(那一段, 原来那条记录)；null 不画小块。 */
+    onSelectPart: ((String, String) -> Unit)? = null,
+    /** 按键音与振动反馈（与主键盘、表情面板一致）。 */
+    onFeedback: (() -> Unit)? = null,
 ) {
     // Old tab 1 bookmarks now open the same pinned clipboard records.
     // 常用语（phrases = true）与剪贴板（phrases = false）直接互切时重新按各自入口初始化分组定位（#874）。
@@ -98,6 +107,8 @@ fun ClipboardView(
             onOpenSearch = onOpenSearch,
             onTranslateText = onTranslateText,
             phrases = phrases,
+            onSelectPart = onSelectPart,
+            onFeedback = onFeedback,
             modifier = modifier.padding(bottom = bottomPaddingDp.dp))
     }
 }
@@ -212,6 +223,10 @@ internal fun LongPressMenuOverlay(
         androidx.activity.compose.BackHandler(onBack = onDismiss)
     val density = LocalDensity.current
     val scrim = cardColors.scrim
+    val enterProgress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        enterProgress.animateTo(1f, com.kingzcheung.xime.ui.theme.CyMotion.emphasizedEnter())
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Dim everything except the pressed record, which stays visible beside its actions.
         androidx.compose.foundation.Canvas(Modifier.matchParentSize().testTag("$tag-dismiss")
@@ -220,7 +235,9 @@ internal fun LongPressMenuOverlay(
                 addRoundRect(androidx.compose.ui.geometry.RoundRect(anchor,
                     androidx.compose.ui.geometry.CornerRadius(highlightCorner.toPx())))
             }
-            clipPath(hole, clipOp = androidx.compose.ui.graphics.ClipOp.Difference) { drawRect(scrim) }
+            clipPath(hole, clipOp = androidx.compose.ui.graphics.ClipOp.Difference) {
+                drawRect(scrim.copy(alpha = scrim.alpha * enterProgress.value))
+            }
         }
         // Draws nothing; marks the bright area so tests can compare it with the pressed card.
         Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(anchor.left.toInt(), anchor.top.toInt()) }
@@ -228,10 +245,21 @@ internal fun LongPressMenuOverlay(
             .testTag("$tag-highlight"))
         val margin = with(density) { 6.dp.toPx() }
         val gap = with(density) { 6.dp.toPx() }
-        val minWidth = with(density) { (if (title != null) 220.dp else 150.dp).toPx() }
-        val widthCap = with(density) { 260.dp.toPx() }
+        val minReadableWidth = with(density) { 148.dp.toPx() }
+        val placeOnRight = (constraints.maxWidth - anchor.right) >= anchor.left
         androidx.compose.ui.layout.Layout(content = {
-            Surface(Modifier.testTag(tag), shape = RoundedCornerShape(12.dp), color = cardColor, shadowElevation = 4.dp) {
+            Surface(
+                Modifier.graphicsLayer {
+                    val p = enterProgress.value
+                    alpha = p
+                    scaleX = 0.92f + 0.08f * p
+                    scaleY = 0.84f + 0.16f * p
+                    transformOrigin = TransformOrigin(if (placeOnRight) 0f else 1f, 0.12f)
+                }.testTag(tag),
+                shape = RoundedCornerShape(14.dp),
+                color = cardColor,
+                shadowElevation = 6.dp,
+            ) {
                 Column(Modifier.testTag(surfaceTag).verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
                     title?.let {
                         Text(it, color = cardText, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium,
@@ -243,7 +271,7 @@ internal fun LongPressMenuOverlay(
                     }
                     menuItems.forEachIndexed { index, entry ->
                         if (index > 0 || title != null) HorizontalDivider(Modifier.padding(horizontal = 12.dp),
-                            color = cardText.copy(alpha = .12f))
+                            color = cardText.copy(alpha = .10f))
                         val tint = entry.tint ?: cardText
                         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
                             .then(entry.tag?.let { Modifier.testTag(it) } ?: Modifier)
@@ -255,7 +283,7 @@ internal fun LongPressMenuOverlay(
                                 Icon(it, null, tint = tint, modifier = Modifier.size(20.dp))
                                 Spacer(Modifier.width(12.dp))
                             }
-                            Text(entry.label, color = tint, fontSize = 15.sp, maxLines = 1)
+                            Text(entry.label, color = tint, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -263,15 +291,16 @@ internal fun LongPressMenuOverlay(
         }, modifier = Modifier.matchParentSize()) { measurables, constraints ->
             val boardWidth = constraints.maxWidth.toFloat()
             val boardHeight = constraints.maxHeight.toFloat()
-            val cap = minOf(widthCap, boardWidth - 2 * margin).coerceAtLeast(1f)
-            val width = measurables.single().maxIntrinsicWidth(constraints.maxHeight).toFloat()
-                .coerceIn(minOf(minWidth, cap), cap)
+            val cap = (boardWidth - 2 * margin).coerceAtLeast(1f)
+            // 单侧操作列表直接占满半边面板宽度（与两列卡片列宽严丝合缝），极窄悬浮窗保底可读宽度。
+            val halfWidth = ((boardWidth - 3 * margin) * 0.5f).coerceAtLeast(1f)
+            val width = maxOf(halfWidth, minOf(minReadableWidth, cap)).coerceAtMost(cap)
             val card = measurables.single().measure(Constraints(
                 minWidth = width.toInt(), maxWidth = width.toInt(),
                 maxHeight = (boardHeight - 2 * margin).toInt().coerceAtLeast(1)))
             val right = anchor.right + gap
             val left = anchor.left - gap - card.width
-            // Beside the record on the side with room; on a single narrow column, over its edge.
+            // Beside the record on the side with room; on a single-column row, dock cleanly to the half side.
             val x = when {
                 right + card.width <= boardWidth - margin -> right
                 left >= margin -> left

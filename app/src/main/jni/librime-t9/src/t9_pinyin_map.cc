@@ -108,9 +108,9 @@ static const std::unordered_map<char, char>& LetterToDigitMap() {
 const std::vector<std::string>& T9PinyinMap::PinyinList() {
     static const std::vector<std::string> kPinyinList = {
         "a", "ai", "an", "ang", "ao",
-        "ba", "bai", "ban", "bang", "bao", "bei", "ben", "beng", "bi", "bian", "biao",
+        "ba", "bai", "ban", "bang", "bao", "bei", "ben", "beng", "bi", "bian", "biang", "biao",
         "bie", "bin", "bing", "bo", "bu",
-        "ca", "cai", "can", "cang", "cao", "ce", "cen", "ceng", "cha", "chai", "chan",
+        "ca", "cai", "can", "cang", "cao", "ce", "cei", "cen", "ceng", "cha", "chai", "chan",
         "chang", "chao", "che", "chen", "cheng", "chi", "chong", "chou", "chu", "chua",
         "chuai", "chuan", "chuang", "chui", "chun", "chuo", "ci", "cong", "cou", "cu",
         "cuan", "cui", "cun", "cuo",

@@ -505,6 +505,9 @@ def main(argv=None):
     compare.add_argument("--model-swap", action="store_true",
                          help="Only the word model differs: beam_insertions may grow by up to 0.01%% in total "
                               "and by up to 2 per key; every other rule unchanged")
+    compare.add_argument("--learning-score", action="store_true",
+                         help="Only for patches that change how learned words are scored: beam_insertions summed "
+                              "over keys and settles may not grow; every other counter identical per key")
     prepare = sub.add_parser("prepare", help="Prepare a new text/pinyin fixture; see t9_fixture.py prepare --help")
     prepare.add_argument("arguments", nargs=argparse.REMAINDER)
     args, extra = parser.parse_known_args(argv)
@@ -527,6 +530,8 @@ def main(argv=None):
             forwarded.extend(["--work-tolerance-percent", str(args.work_tolerance_percent)])
             if args.model_swap:
                 forwarded.append("--model-swap")
+            if args.learning_score:
+                forwarded.append("--learning-score")
             return compare_main(forwarded)
         if args.command == "run":
             return run_host(args)

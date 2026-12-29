@@ -72,14 +72,44 @@ internal object CandidateModelAssets {
         }
     }
 
+    fun hasPendingInstall(context: Context, models: List<ModelInfo> = catalog()): Boolean {
+        val runtime = File(context.filesDir, "rime")
+        for (model in models) {
+            if (SettingsPreferences.getPrefsPublic(context).getBoolean(disabledKey(model.id), false)) continue
+            val source = ModelStorage.getModelDir(context, model.id)
+            val version = model.versions.firstOrNull { hasDownloadedModelFiles(source, it) } ?: continue
+            // 上次试过、因为 rime/ 里是用户自己放的模型而没替换，那份又没变过：再试还是一样，不算有东西没装。
+            // 以前一直算，自己放过模型的人每次冷启动都走不上快路（2026-12-25）。
+            if (!hasDownloadedModelFiles(runtime, version) &&
+                SettingsPreferences.getPrefsPublic(context).getString(keptKey(model.id), null) != keptMark(runtime, version)) return true
+        }
+        return false
+    }
+
+    private fun keptKey(id: String) = "candidate_model_kept_$id"
+
+    /** 下载好的 [version] 和它要去的地方现在放着的文件。 */
+    private fun keptMark(runtime: File, version: ModelVersion): String = version.version + version.files.joinToString("") { info ->
+        val file = modelDownloadFile(runtime, info.name)
+        "|${info.name}:${info.sha256}:${file.length()}:${file.lastModified()}"
+    }
+
     fun installAvailable(context: Context, models: List<ModelInfo> = catalog()) {
         for (model in models) {
             if (SettingsPreferences.getPrefsPublic(context).getBoolean(disabledKey(model.id), false)) continue
             val source = ModelStorage.getModelDir(context, model.id)
             val version = model.versions.firstOrNull { hasDownloadedModelFiles(source, it) } ?: continue
             // A user-owned conflicting resource must never prevent ordinary keyboard startup.
-            runCatching { installCandidateModel(source, File(context.filesDir, "rime"), version) }
-                .onFailure { com.kingzcheung.xime.util.FileLogger.w("CandidateModels", "候选增强未应用：${it.message}") }
+            val runtime = File(context.filesDir, "rime")
+            val prefs = SettingsPreferences.getPrefsPublic(context)
+            runCatching { installCandidateModel(source, runtime, version) }
+                .onSuccess { if (prefs.contains(keptKey(model.id))) prefs.edit().remove(keptKey(model.id)).apply() }
+                .onFailure {
+                    com.kingzcheung.xime.util.FileLogger.w("CandidateModels", "候选增强未应用：${it.message}")
+                    // 只有「留着用户自己的」才记；没装成的别的原因（空间不够）下次还要再试。
+                    if (it is KeptUserModelException) prefs.edit().putString(keptKey(model.id), keptMark(runtime, version)).apply()
+                    else if (prefs.contains(keptKey(model.id))) prefs.edit().remove(keptKey(model.id)).apply()
+                }
         }
     }
 
@@ -166,9 +196,23 @@ internal object CandidateModelAssets {
                 file.isFile && !File(modelDir, name).isFile && !isBundledCopy(context, name, file)
             }) return
         val manifest = File(runtime, ".cyime-bundled-manifest").takeIf { it.isFile }?.readText().orEmpty()
-        if (hasExternalGrammarConsumer(runtime, manifest, names)) return
+        if (hasExternalGrammarConsumer(runtime,
+                com.kingzcheung.xime.rime.RimePaths.activeBuild(context), manifest, names)) return
         if (!ModelManager.deleteModel(context, grammar))
             com.kingzcheung.xime.util.FileLogger.w("CandidateModels", "语法增强已被词组模型取代，但未能删除")
+    }
+
+    /**
+     * 用户自己导入了一份同名的语法模型 [name]：以前从模型页下载的那份（已停用的九键语法增强，和 rime/ 里原来那份是同一个文件的
+     * 两个名字）不再是它的来源，删掉。留着的话每次启动都会发现两份不一样、想装又不敢覆盖，把八百兆反复核对一遍。
+     */
+    internal fun forgetReplacedGrammar(context: Context, name: String) {
+        val model = catalog().firstOrNull { it.id == CandidateModelCatalog.GRAMMAR && it.versions.any { v -> v.files.any { f -> f.name == name } } } ?: return
+        val stored = File(ModelStorage.getModelDir(context, model.id), name)
+        val current = File(context.filesDir, "rime/$name")
+        if (!stored.isFile || !current.isFile || java.nio.file.Files.isSameFile(stored.toPath(), current.toPath())) return
+        if (!ModelManager.deleteStoredDownload(context, model))
+            com.kingzcheung.xime.util.FileLogger.w("CandidateModels", "被导入的语法模型取代的旧下载未能删除")
     }
 
     private fun matchesAnyVersion(model: ModelInfo, name: String, file: File): Boolean = model.versions.any { version ->
@@ -223,13 +267,13 @@ internal object CandidateModelAssets {
 }
 
 /** 自定义或外部方案仍引用同一个模型时，保留文件，即使它原本由模型管理页下载。 */
-internal fun hasExternalGrammarConsumer(runtime: File, bundledManifest: String, grammarFiles: List<String>): Boolean {
+internal fun hasExternalGrammarConsumer(runtime: File, build: File, bundledManifest: String, grammarFiles: List<String>): Boolean {
     val names = grammarFiles.map { it.removeSuffix(".gram") }
     return runtime.listFiles()?.any { source ->
         if (!source.name.endsWith(".schema.yaml") && !source.name.endsWith(".custom.yaml")) return@any false
         if (isBundledCopy(bundledManifest, source.name, source)) return@any false
         // 同时检查编译后的方案，涵盖通过 __include 间接引用的模型。
-        listOf(source, File(runtime, "build/${source.name}")).any { file ->
+        listOf(source, File(build, source.name)).any { file ->
             file.isFile && file.useLines { lines -> lines.any { line -> names.any { it in line } } }
         }
     } ?: true
@@ -284,6 +328,9 @@ internal fun relinkSameContent(source: File, existing: File) {
     } finally { temporary.delete() }
 }
 
+/** 同名的模型是用户自己放的，留着没换。 */
+internal class KeptUserModelException(message: String, cause: Throwable) : IOException(message, cause)
+
 /** Validate the complete source before publishing any file; preserve unknown destination content. */
 internal fun installCandidateModel(
     source: File, runtime: File, version: ModelVersion,
@@ -306,7 +353,7 @@ internal fun installCandidateModel(
             try { verifyModelDigest(existing, info.sha256); relinkSameContent(findModelFile(source, version, info.name), existing); false }
             catch (error: IOException) {
                 if (!canReplace(info.name, existing))
-                    throw IOException("保留已有不同版本的 ${info.name}，未覆盖；请先移走该文件后重试", error)
+                    throw KeptUserModelException("保留已有不同版本的 ${info.name}，未覆盖；请先移走该文件后重试", error)
                 replaced += info.name
                 true
             }

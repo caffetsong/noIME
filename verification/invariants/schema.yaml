@@ -1,0 +1,58 @@
+# 约束注册表字段契约（verification/invariants/*.yaml）
+# 本文件由 verification/run_verification.py --mode audit 自动校验。
+
+schema_version: 1
+
+required_top_level_fields:
+  - domain
+  - description
+  - invariants
+
+required_invariant_fields:
+  - id                   # 全局唯一编号，如 RIME-001
+  - title                # 简短名词短语
+  - description          # 自然语言业务约束描述
+  - normative_status     # confirmed_requirement | observed_implementation | open_assumption
+  - priority             # P0 | P1 | P2
+  - scope                # 适用模块/类/入口
+  - preconditions        # 前置条件列表（非空）
+  - property             # 必须满足的精确可判别性质
+  - tests                # 对应可执行测试列表（全类名或 全类名#方法名；unverified 时允许为空列表）
+  - verification_methods # unit | property_based | stateful | fault_injection | fuzz | static_lint | bounded_model_check | formal_proof
+  - verification_level   # test_verified | bounded_model_verified | formal_proof | partially_verified | unverified
+  - status               # verified | partial | unverified | blocked_assumption
+  - ci_tier              # fast | full | release_device
+
+allowed_enums:
+  normative_status:
+    - confirmed_requirement
+    - observed_implementation
+    - open_assumption
+  priority:
+    - P0
+    - P1
+    - P2
+  verification_methods:
+    - unit
+    - property_based
+    - stateful
+    - fault_injection
+    - fuzz
+    - static_lint
+    - bounded_model_check
+    - formal_proof
+  verification_level:
+    - test_verified
+    - bounded_model_verified
+    - formal_proof
+    - partially_verified
+    - unverified
+  status:
+    - verified
+    - partial
+    - unverified
+    - blocked_assumption
+  ci_tier:
+    - fast
+    - full
+    - release_device

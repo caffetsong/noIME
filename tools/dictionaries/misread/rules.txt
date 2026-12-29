@@ -1,0 +1,263 @@
+# 常被读错、或口语里两种都读的字：字 词典读音 人们也这样打的读音 [只管这些词，空着就是词库里含这个字、这样读的常用词都管]
+# 按普通话常见误读、口语异读自己列的，没有抄现成的表。build_misread.py 据此生成 app/data/cyime_misread.tsv。
+# 只收不少人真的这样读的；读错以后正好是另一个常用词的，靠权重压在那个词后面，不在这里删。
+
+# 口语里两种都有人读
+谁 shei shui
+谁 shui shei
+血 xue xie
+血 xie xue
+剥 bo bao
+薄 bo bao
+薄 bao bo
+削 xue xiao
+着 zhao zhuo 着急 着火 着凉 着迷 着魔 着慌 干着急 不着急 别着急 着急上火 着火点 着火了 着凉了 挺着急 太着急 很着急 着什么急
+着 zhuo zhao 着落 着手 着陆 着装 着重
+露 lou lu 露馅 露馅儿 露脸 露面 露怯 露一手 露马脚 露头 露底 露富 抛头露面 露出马脚
+露 lu lou 露出 露出来 露点 露肩 露背 露脐装 暴露 露天 露骨
+模 mu mo
+模 mo mu 模型
+给 ji gei
+似 shi si 似的
+塞 se sai
+卡 qia ka 关卡 发卡 卡壳 哨卡 边卡 税卡 卡脖子 卡住
+卡 ka qia 卡住 卡壳 卡脖子
+和 huo he 暖和 掺和 搅和 和稀泥 热和 软和 暖暖和和 和面 搀和 拌和 和泥 暖和点
+落 la luo 落下 丢三落四 落下了 落东西
+落 lao luo 落枕 落炕
+系 ji xi 系鞋带 系好 系上 系安全带 系扣子 系领带 系紧 系带 系围裙
+角 jue jiao
+嚼 jue jiao
+圈 juan quan 圈养 猪圈 羊圈 圈肥 牛圈
+琢 zuo zhuo 琢磨 琢磨琢磨 琢磨不透
+琢 zhuo zuo 琢磨 琢磨琢磨 琢磨不透
+颤 chan zhan
+埋 man mai 埋怨
+
+这 zhe zhei 这个 这些 这种 这天 这边 这年 这家 这会儿 这几个 这两个 这一个 这次 这块 这段 这位 这件 这件事 这样 这时候 这段时间
+哪 na nei 哪个 哪些 哪种 哪天 哪边 哪家 哪位 哪年 哪次 哪几个 哪一个 哪块
+逮 dai dei 逮住 逮到 逮着 逮着了 被逮
+熟 shu shou 熟了 煮熟 不熟 很熟 熟人 熟食 半生不熟 不太熟 熟的 烤熟 没熟
+色 se shai 掉色 上色
+尾 wei yi 尾巴
+爪 zhua zhao
+爪 zhao zhua
+壳 qiao ke
+壳 ke qiao 贝壳 外壳 蛋壳
+拎 lin ling
+称 chen cheng
+劲 jing jin
+肋 lei le
+抹 ma mo 抹布
+择 zhai ze 择菜
+盛 cheng sheng 盛饭 盛汤
+大 dai da 大夫
+提 di ti 提防
+便 pian bian 便宜
+校 jiao xiao 校对 校正 校验 校准 校样
+识 zhi shi 标识
+识 shi zhi 标识
+幢 zhuang dong 一幢 这幢 那幢 几幢
+幢 zhuang chuang 一幢 这幢 那幢 几幢
+波 bo po 微波炉 波浪 宁波 奔波 风波
+
+# 地名、人名
+乐 yue le 乐清 乐清市
+阿 e a 东阿 阿胶 东阿阿胶
+蔚 yu wei 蔚县
+犍 qian jian 犍为
+朐 qu ju 临朐
+柏 bo bai
+泊 po bo
+泊 bo po 漂泊 停泊
+厦 sha xia
+莞 guan wan 东莞 东莞市
+蚌 beng bang 蚌埠 蚌埠市
+番 pan fan 番禺 番禺区
+六 lu liu 六安 六安市 六安瓜片 六合
+秘 bi mi 秘鲁
+亳 bo hao 亳州 亳州市
+莘 shen xin
+涪 fu pei 涪陵 涪陵区
+涪 fu bei 涪陵 涪陵区
+耒 lei lai 耒阳 耒阳市
+儋 dan zhan 儋州 儋州市
+郴 chen bin 郴州 郴州市
+堡 pu bao 十里堡
+瞿 qu ju
+鄱 po bo
+衢 qu ju 衢州 衢州市
+郫 pi bei 郫县 郫都 郫都区 郫县豆瓣
+沂 yi qi 临沂 沂蒙 沂水 沂蒙山 临沂市
+眙 yi tai 盱眙
+单 shan dan 单县
+朴 piao pu
+圳 zhen chuan 深圳 深圳市
+
+# 常读错的字
+券 quan juan
+暂 zan zhan
+粘 zhan nian
+刹 cha sha
+扒 pa ba 扒手 扒窃
+曝 bao pu
+畜 xu chu
+骰 tou shai 骰子
+祟 sui chong
+惴 zhui chuai
+湍 tuan chuan
+撰 zhuan xuan
+纂 zuan zhuan
+辗 zhan nian
+酵 jiao xiao
+肴 yao xiao
+斡 wo gan
+涸 he gu
+肓 huang mang
+怯 qie que
+迸 beng bing
+抨 peng ping
+憧 chong tong
+辍 chuo zhui
+缀 zhui chuo
+豉 chi shi
+豉 chi gu
+胞 bao pao
+捕 bu pu
+哺 bu pu
+哺 bu fu
+糙 cao zao
+狙 ju zu
+沮 ju zu
+咀 ju zu
+赡 shan zhan
+瞻 zhan shan
+歼 jian qian
+纤 xian qian
+枢 shu ou
+畸 ji qi
+缉 ji qi
+茄 jia qie 雪茄
+伽 jia ga
+伽 jia qie
+挟 xie jia
+戛 jia ga
+桔 ju jie
+拮 jie ji
+缄 jian xian
+解 xie jie 浑身解数 解数
+械 xie jie
+傀 kui gui
+匮 kui gui
+岿 kui gui
+脍 kuai hui
+刽 gui kuai
+槛 kan jian 门槛 低门槛 高门槛
+轧 zha ya 轧钢 轧钢厂 热轧 冷轧
+轧 ya zha 轧路机 倾轧
+廓 kuo guo
+括 kuo gua
+勒 le lei 勒索 勾勒 敲诈勒索
+莅 li wei
+赁 lin ren
+娩 mian wan
+谬 miu niu
+谬 miu miao
+湃 pai bai
+蹒 pan man
+胚 pei pi
+坯 pi pei
+媲 pi bi
+蹊 qi xi
+栖 qi xi
+憩 qi xi
+惬 qie xia
+龋 qu yu
+觑 qu xu
+蜷 quan juan
+娠 shen chen
+慑 she nie
+恃 shi chi
+伺 si ci 伺机
+伺 ci si 伺候
+嗜 shi qi
+塑 su shuo
+溯 su shuo
+涮 shuan shua
+吮 shun yun
+殄 tian zhen
+囤 tun dun
+饨 tun dun
+炖 dun tun
+唾 tuo chui
+娲 wa wo
+龈 yin ken
+弦 xian xuan
+涎 xian yan
+骁 xiao yao
+楔 xie qie
+绚 xuan xun
+噱 xue ju
+肄 yi si
+屹 yi qi
+熨 yun yu
+熨 yu yun
+攒 zan zuan
+憎 zeng ceng
+绽 zhan ding 破绽 绽开
+拯 zheng cheng
+茁 zhuo chu
+篡 cuan zuan
+磋 cuo cha
+粹 cui sui
+赐 ci si
+嘲 chao zhao
+瞠 cheng tang
+啜 chuo zhui
+绰 chuo zhuo
+忏 chan qian
+谄 chan xian
+孱 chan can
+掺 chan can
+搀 chan can
+参 cen can 参差不齐 参差
+差 ci cha 参差不齐 参差
+差 chai cha
+逮 dai di
+涤 di tiao
+堤 di ti
+玷 dian zhan
+淀 dian ding
+踱 duo du
+缚 fu bo
+脯 fu pu 果脯 鹿脯 肉脯 猪肉脯 牛肉脯
+脯 pu fu 胸脯 鸡胸脯
+蛤 ge ha
+枸 gou ju
+垢 gou hou
+犒 kao gao
+吭 keng kang
+亢 kang hang
+恪 ke ge
+桦 hua ye
+徊 huai hui
+踝 huai guo
+踝 huai luo
+豢 huan juan
+诲 hui hai
+囫 hu wu
+滞 zhi dai
+隅 yu ou
+愎 bi fu 刚愎自用
+剖 pou pao
+嵌 qian kan
+省 xing sheng 反省 自省 省亲 省悟
+咽 ye yan 哽咽 呜咽
+宿 xiu su 星宿 一宿 半宿
+膀 pang bang 膀胱 膀胱炎
+拗 ao niu 拗口
+颈 geng jing 脖颈
+脉 mo mai 含情脉脉
+裨 bi pi
+濒 bin pin
+摈 bin pin

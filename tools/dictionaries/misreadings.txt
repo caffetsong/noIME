@@ -1,0 +1,107 @@
+# 常见的念错、口语里的另一种念法。每行「词 拼音」，词库里收的是正确读音；照这里的拼音打也给出这个词，
+# 权重取原词的十分之一，并且压在同音的常用词下面。前后鼻音、平翘舌这类不收：那是「模糊音」的事。
+烘焙 hong pei
+崩溃 ben kui
+曝光 pu guang
+混淆 hun yao
+阻塞 zu sai
+堵塞 du sai
+拓印 tuo yin
+天秤座 tian ping zuo
+女主角 nv zhu jiao
+男主角 nan zhu jiao
+配角 pei jiao
+毛坯房 mao pei fang
+毛坯 mao pei
+龋齿 yu chi
+豆豉 dou shi
+箴言 jian yan
+蛤蜊 ha li
+味噌 wei zeng
+哨卡 shao ka
+卡壳 ka ke
+吮吸 yun xi
+叱咤 chi cha
+鬼鬼祟祟 gui gui chong chong
+酗酒 xiong jiu
+濒临 pin lin
+濒危 pin wei
+纤维 qian wei
+庇护 pi hu
+包庇 bao pi
+狙击 zu ji
+造诣 zao zhi
+停泊 ting po
+湖泊 hu bo
+供给 gong gei
+呆板 ai ban
+确凿 que zuo
+勉强 mian jiang
+倔强 jue qiang
+着落 zhao luo
+薄弱 bao ruo
+薄荷 bao he
+奇数 qi shu
+落枕 luo zhen
+咖喱 ka li
+校准 xiao zhun
+慰藉 wei ji
+憧憬 tong jing
+憧憬 zhuang jing
+踌躇 chou zhu
+徘徊 pai hui
+臀部 dian bu
+牛仔 niu zi
+匕首 pi shou
+桎梏 zhi gao
+耄耋 mao zhi
+饕餮 tao can
+良莠不齐 liang xiu bu qi
+一蹴而就 yi jiu er jiu
+如火如荼 ru huo ru cha
+垂涎三尺 chui yan san chi
+千里迢迢 qian li zhao zhao
+提纲挈领 ti gang qi ling
+否极泰来 fou ji tai lai
+暴殄天物 bao zhen tian wu
+沁人心脾 xin ren xin pi
+怦然心动 ping ran xin dong
+咄咄逼人 chu chu bi ren
+未雨绸缪 wei yu chou miu
+锲而不舍 qi er bu she
+那个 nei ge
+那些 nei xie
+那天 nei tian
+那边 nei bian
+那种 nei zhong
+那样 nei yang
+那次 nei ci
+那会儿 nei hui er
+东莞 dong wan
+铅山 qian shan
+番禺 fan yu
+洪洞 hong dong
+涡阳 wo yang
+歙县 xi xian
+荥阳 rong yang
+荥阳 ying yang
+珲春 hui chun
+柞水 zuo shui
+莘县 xin xian
+单县 dan xian
+乐亭 le ting
+大埔 da pu
+单于 dan yu
+那家 nei jia
+那位 nei wei
+那里 nei li
+那时候 nei shi hou
+那几个 nei ji ge
+那一个 nei yi ge
+那两个 nei liang ge
+那块 nei kuai
+那段 nei duan
+那年 nei nian
+那件 nei jian
+那件事 nei jian shi
+那段时间 nei duan shi jian

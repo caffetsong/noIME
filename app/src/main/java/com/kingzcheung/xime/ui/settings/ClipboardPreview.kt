@@ -56,6 +56,7 @@ internal fun ClipboardLivePreview(
     textPercent: Int,
     list: Boolean,
     recentImages: ClipboardRecentImages,
+    listPreviewLines: Int = 1,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -64,7 +65,7 @@ internal fun ClipboardLivePreview(
     val card = lerp(colors.surface, colors.onSurface, if (dark) .10f else .06f)
     val fontScale = LocalDensity.current.fontScale
     // 预览的记录区按常见手机键盘算（约 220dp），和面板用同一条行数规则。
-    val lines = clipboardAutoCardLines(PreviewRecordsHeightDp, textPercent, fontScale, list)
+    val lines = clipboardAutoCardLines(PreviewRecordsHeightDp, textPercent, fontScale, list, listPreviewLines)
     val textSize = (16f * textPercent / 100f).sp
     val lineHeight = (ClipboardCardLineHeightSp * textPercent / 100f).sp
     val outline = colors.onSurface.copy(alpha = .08f)

@@ -14,6 +14,15 @@ internal object VibrationStrength {
     private val DURATION_MS = intArrayOf(0, 8, 14, 22, 32, 45)
     private val AMPLITUDE = intArrayOf(0, 50, 100, 150, 200, 255)
 
+    /** 存着的值能有多大：老滑条的上限（时长 0–100 ms，振幅 0–255）。备份里、旧版本写进来的超出值读时钳住，
+     *  负数或 0 振幅以外的怪值送进 VibrationEffect.createOneShot 会抛异常，按键反馈就崩（#1035）。 */
+    const val MAX_DURATION_MS = 100
+    const val MAX_AMPLITUDE = 255
+
+    fun safeDuration(stored: Int): Int = stored.coerceIn(0, MAX_DURATION_MS)
+
+    fun safeAmplitude(stored: Int): Int = stored.coerceIn(0, MAX_AMPLITUDE)
+
     fun label(level: Int): String = when (level) {
         0 -> "默认"
         1 -> "很轻"

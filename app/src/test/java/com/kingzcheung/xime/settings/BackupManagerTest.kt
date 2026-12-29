@@ -273,7 +273,7 @@ class BackupManagerTest {
             "rime/build/rime_ice.prism.bin", "rime/installation.yaml",
             "rime/rime_ice.userdb/CURRENT", "rime/rime_ice.userdb/LOCK", "rime/rime_ice.userdb/LOG",
             "rime/t9_digit.userdb/000001.log", "rime/rime_ice.userdb.txt",
-            "rime/custom_phrase.txt", "rime/cyime_pins.txt", "rime/user_rime_ice.dict.yaml", "rime/user_cyime_cells_0123456789abcdef.dict.yaml",
+            "rime/custom_phrase.txt", "rime/cyime_pins.txt", "rime/cyime_sentence_block.txt", "rime/user_rime_ice.dict.yaml", "rime/user_cyime_cells_0123456789abcdef.dict.yaml",
             "rime/azookey/memory/memory.louds", "rime/azookey/dictionary/mm.binary",
             "custom-keyboard-layouts.json", "user_ngram_cache.json", "learning-profiles/abc.json",
             "plugins.xml", "models/x.bin", "logs/a.log",
@@ -299,11 +299,67 @@ class BackupManagerTest {
                 "${BackupManager.META_PREFIX}files/learning-profiles/abc.json",
                 "${BackupManager.META_PREFIX}files/user_ngram_cache.json",
                 "azookey/memory/memory.louds",
-                "custom_phrase.txt", "cyime_pins.txt", "rime_ice.userdb.txt", "rime_ice.userdb/CURRENT",
+                "custom_phrase.txt", "cyime_pins.txt", "cyime_sentence_block.txt", "rime_ice.userdb.txt", "rime_ice.userdb/CURRENT",
                 "t9_digit.userdb/000001.log", "user_rime_ice.dict.yaml"
             )).sorted(),
             personal
         )
+    }
+
+    private fun userDb(files: File) = File(files, "rime/rime_ice.userdb").also {
+        listOf("000004.log", "000003.ldb", "CURRENT", "MANIFEST-000002", "LOCK", "LOG").forEach { name ->
+            write(files, "rime/rime_ice.userdb/$name")
+        }
+    }
+
+    private fun contents(entries: List<Pair<String, File>>) = entries.associate { it.first to it.second.readText() }
+
+    /** 备份拷到一半，leveldb 整理了文件：旧的删掉、新的写出来、清单换了。包里必须是整理完的那一套。 */
+    @Test
+    fun `a user dictionary tidied up while being copied is copied again`() {
+        val files = tempDir.newFolder("files")
+        val db = userDb(files)
+        write(files, "rime/default.custom.yaml")
+        var copies = 0
+        val result = BackupManager.copyUserDbs(BackupManager.localBackupFiles(files, includePersonal = true), tempDir.newFolder("temp")) { from, to ->
+            if (++copies == 2) {
+                File(db, "000003.ldb").delete(); File(db, "MANIFEST-000002").delete()
+                write(files, "rime/rime_ice.userdb/000005.ldb"); write(files, "rime/rime_ice.userdb/MANIFEST-000006")
+                File(db, "CURRENT").writeText("MANIFEST-000006")
+            }
+            from.copyTo(to, overwrite = true)
+        }
+        assertEquals(listOf("default.custom.yaml", "rime_ice.userdb/000004.log", "rime_ice.userdb/000005.ldb",
+            "rime_ice.userdb/CURRENT", "rime_ice.userdb/MANIFEST-000006"), result.map { it.first })
+        assertEquals("MANIFEST-000006", contents(result)["rime_ice.userdb/CURRENT"])
+    }
+
+    @Test
+    fun `typing during a backup only grows the log and does not restart the copy`() {
+        val files = tempDir.newFolder("files")
+        val db = userDb(files)
+        var copies = 0
+        val result = BackupManager.copyUserDbs(BackupManager.localBackupFiles(files, includePersonal = true), tempDir.newFolder("temp")) { from, to ->
+            copies++
+            File(db, "000004.log").appendText("+")
+            from.copyTo(to, overwrite = true)
+        }
+        assertEquals(4, copies)
+        assertEquals(4, result.size)
+    }
+
+    @Test
+    fun `a dictionary that never settles fails the backup instead of writing a broken one`() {
+        val files = tempDir.newFolder("files")
+        val db = userDb(files)
+        var n = 10
+        val failed = runCatching {
+            BackupManager.copyUserDbs(BackupManager.localBackupFiles(files, includePersonal = true), tempDir.newFolder("temp")) { from, to ->
+                File(db, "0000${n++}.ldb").writeText("x")
+                from.copyTo(to, overwrite = true)
+            }
+        }
+        assertTrue(failed.exceptionOrNull() is java.io.IOException)
     }
 
     @Test
@@ -371,19 +427,64 @@ class BackupManagerTest {
     }
 
     @Test
+    fun `bottom calibration stays on the device it was measured on`() {
+        val stripped = org.json.JSONObject(BackupManager.stripDeviceState("""{
+            "keyboard_bottom_padding_dp":{"t":"i","v":4},
+            "keyboard_bottom_padding_dp@landscape":{"t":"i","v":11},
+            "keyboard_bottom_edge_lowering_dp@portrait":{"t":"i","v":3},
+            "keyboard_bottom_lowering_dp":{"t":"i","v":2},
+            "keyboard_bottom_lowering_limit_dp":{"t":"i","v":0},
+            "keyboard_bottom_diagnostic":{"t":"s","v":"x"},
+            "keyboard_bottom_position":{"t":"s","v":"FLUSH"},
+            "edge_to_edge_keyboard":{"t":"b","v":false},
+            "keyboard_bottom_row":{"t":"b","v":true},
+            "keyboard_height_dp_landscape":{"t":"i","v":376}
+        }"""))
+        assertEquals(setOf("keyboard_bottom_row", "keyboard_height_dp_landscape"), stripped.keys().asSequence().toSet())
+    }
+
+    @Test
     fun `local backup always carries imported dictionaries but not built-in ones`() {
         val files = tempDir.newFolder("files")
         val cells = File(files, BackupManager.CELLS_DIR).apply { mkdirs() }
         listOf("state.json", "cell_local_abc.dict.yaml", "cell_local_abc.en.txt", "cell_sogou_1.dict.yaml",
-            "word-updates-3.json", "cell_builtin_arknights.dict.yaml", "cell_builtin_arknights.en.txt", ".cell-1.tmp")
+            "word-updates-3.json", "cell_builtin_arknights.dict.yaml", "cell_builtin_arknights.en.txt", ".cell-1.tmp",
+            "cell_local_abc.mixed.txt", "cell_local_def.stroke.txt", "cell_builtin_arknights.mixed.txt")
             .forEach { File(cells, it).writeText(it) }
 
         val plain = BackupManager.localBackupFiles(files, includePersonal = false).map { it.first }
         assertEquals(
-            listOf("cell_local_abc.dict.yaml", "cell_local_abc.en.txt", "cell_sogou_1.dict.yaml", "state.json",
-                "word-updates-3.json").map { "${BackupManager.META_PREFIX}cells/$it" },
+            listOf("cell_local_abc.mixed.txt", "cell_local_def.stroke.txt").map { "${BackupManager.META_PREFIX}cell_extras/$it" } +
+                listOf("cell_local_abc.dict.yaml", "cell_local_abc.en.txt", "cell_sogou_1.dict.yaml", "state.json",
+                    "word-updates-3.json").map { "${BackupManager.META_PREFIX}cells/$it" },
             plain
         )
+    }
+
+    @Test
+    fun `imported mixed and stroke word lists come back after restore`() {
+        val filesDir = tempDir.newFolder("files")
+        val result = restore(filesDir, zipOfText(mapOf(
+            "${BackupManager.META_PREFIX}settings.json" to "{}",
+            "${BackupManager.META_PREFIX}cells/cell_local_abc.dict.yaml" to "words",
+            "${BackupManager.META_PREFIX}cell_extras/cell_local_abc.mixed.txt" to "U盘\tupan",
+            "${BackupManager.META_PREFIX}cell_extras/cell_local_abc.stroke.txt" to "笔画",
+        )))
+        assertTrue(result.exceptionOrNull()?.toString(), result.isSuccess)
+        assertEquals("U盘\tupan", File(filesDir, "cell-dictionaries/cell_local_abc.mixed.txt").readText())
+        assertEquals("笔画", File(filesDir, "cell-dictionaries/cell_local_abc.stroke.txt").readText())
+    }
+
+    @Test
+    fun `restore rejects other files in the extra word lists folder`() {
+        for ((i, name) in listOf("../plugins.xml", "cell_local_abc.dict.yaml", "cell_builtin_x.mixed.txt").withIndex()) {
+            val filesDir = tempDir.newFolder("files-extra-$i")
+            val result = restore(filesDir, zipOfText(mapOf(
+                "${BackupManager.META_PREFIX}settings.json" to "{}",
+                "${BackupManager.META_PREFIX}cell_extras/$name" to "x",
+            )))
+            assertTrue(name, result.isFailure)
+        }
     }
 
     @Test
@@ -435,6 +536,24 @@ class BackupManagerTest {
         assertTrue(File(filesDir, "rime").listFiles().isNullOrEmpty())
         // An old backup has none.
         assertEquals(null, BackupManager.clipboardEntry(zipOfText(mapOf(BackupManager.META_PREFIX + "settings.json" to "{}"))))
+    }
+
+    @Test
+    fun `typing stats entry is read back and skipped by the file restore`() {
+        val stats = "v=1\ntotal=1000,0,0\nid=abc\n"
+        val bytes = zipOfText(linkedMapOf(BackupManager.META_PREFIX + "settings.json" to "{}",
+            BackupManager.TYPING_STATS_ENTRY to stats))
+        assertEquals(stats, BackupManager.typingStatsEntry(bytes))
+        // 文件恢复不认它也不报错（旧版恢复新备份同样跳过）；统计由 importBackup 合并进内存里的那份。
+        val filesDir = tempDir.newFolder("files-typing-stats")
+        assertTrue(restore(filesDir, bytes).isSuccess)
+        assertTrue(!File(filesDir, "typing_stats.txt").exists())
+        assertTrue(File(filesDir, "rime").listFiles().isNullOrEmpty())
+        // 旧备份没有这一项。
+        assertEquals(null, BackupManager.typingStatsEntry(zipOfText(mapOf(BackupManager.META_PREFIX + "settings.json" to "{}"))))
+        // 以后的版本用新前缀写的也认。
+        assertEquals(stats, BackupManager.typingStatsEntry(zipOfText(linkedMapOf(
+            NewerBackupNames.META_PREFIX + "settings.json" to "{}", NewerBackupNames.META_PREFIX + "typing_stats.txt" to stats))))
     }
 
     // ---- 以后的版本做的备份（换了前缀和几个名字，见 NewerBackupNames） ----
@@ -596,5 +715,21 @@ class BackupManagerTest {
         assertTrue(restore(filesDir, nonCanonicalSnapshotZip).isFailure)
         assertEquals("original", original.readText())
         assertTrue(restoredPrefs.isEmpty())
+    }
+
+    @Test
+    fun `json key backup and portable backup selected in zip restore report clear guidance`() {
+        val keyJson = """{"format":"cyime-key-settings","version":1,"layouts":{},"settings":{}}""".toByteArray(Charsets.UTF_8)
+        assertTrue(BackupManager.isKeySettingsBackupJson(keyJson))
+        assertTrue(!BackupManager.isPortableBackupJson(keyJson))
+        assertTrue(BackupManager.unrecognizedBackupMessage(keyJson).contains("自定义按键备份"))
+
+        val portableJson = """{"schema":1,"phrases":[]}""".toByteArray(Charsets.UTF_8)
+        assertTrue(BackupManager.isPortableBackupJson(portableJson))
+        assertTrue(!BackupManager.isKeySettingsBackupJson(portableJson))
+        assertTrue(BackupManager.unrecognizedBackupMessage(portableJson).contains("跨端备份"))
+
+        val randomBytes = "plain text".toByteArray(Charsets.UTF_8)
+        assertEquals("所选文件不是 CyIME 备份", BackupManager.unrecognizedBackupMessage(randomBytes))
     }
 }

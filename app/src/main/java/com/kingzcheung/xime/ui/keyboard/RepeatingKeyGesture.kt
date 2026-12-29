@@ -31,9 +31,9 @@ internal data class RepeatingKeyActions(
     val downLabel: String? = null,
     // 上下动作对调后，预览仍从原提示所在一侧出现（“清空”标在上方，下拉时也从上方移入）。
     val swappedVertical: Boolean = false,
-    val startDeleteDrag: (() -> DeleteDragSession)? = null,
+    val startDeleteDrag: (() -> DeleteDragSession?)? = null,
     /** 删除键按住连删：开始连删时调一下，松手（或滑走）时结束；null 表示这个键不记撤回。 */
-    val startDeleteHold: (() -> DeleteHoldSession)? = null,
+    val startDeleteHold: (() -> DeleteHoldSession?)? = null,
     /** 按住后每隔多久再来一下；删除键按「长按删除速度」，其他键 30 ms。 */
     val repeatIntervalMs: Long = 30L,
     /** 上下滑松手生效的距离；删除键按「清空滑动距离」，其他键 80dp。 */
@@ -128,11 +128,14 @@ internal suspend fun PointerInputScope.detectRepeatingKeyGestures(
                         timer?.cancel()
                         crossed = true
                         if (abs(dx) >= dragStart) {
-                            repeat.stop()
-                            forwardDrag = dx > 0
-                            KeyPressOrder.settleOlderThan(press)
-                            drag = actions.startDeleteDrag.invoke()
-                            actions.onPreview(SwipeState(isPressed = true))
+                            val started = actions.startDeleteDrag.invoke()
+                            if (started != null) {
+                                repeat.stop()
+                                forwardDrag = dx > 0
+                                KeyPressOrder.settleOlderThan(press)
+                                drag = started
+                                actions.onPreview(SwipeState(isPressed = true))
+                            }
                         }
                     }
                 }

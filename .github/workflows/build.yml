@@ -92,6 +92,8 @@ jobs:
           retention-days: 7
           
       - name: Build Debug APKs
+        # 单元测试没过也照样编，编不过要当场看得见；测试没过这次运行仍然算失败。
+        if: ${{ !cancelled() }}
         run: ./gradlew assembleDebug --no-daemon
 
       - name: Build Plugin XIPKs

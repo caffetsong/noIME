@@ -19,6 +19,7 @@ data class GlideScoringProfile(
     val maxEndpoint: Float,
     val turnPenalty: Float = 0f,
     val diffShapeMaxGap: Double = GlideRanking.MAX_GAP,
+    val repeatStepCost: Float = SyllableGlide.KEY_COST + SyllableGlide.REPEAT_COST,
 ) {
     companion object {
         /** 26 键（小键高容错）：沿用既有基线参数。 */
@@ -28,6 +29,7 @@ data class GlideScoringProfile(
             maxEndpoint = 1.0f,
             turnPenalty = 0f,
             diffShapeMaxGap = GlideRanking.MAX_GAP,
+            repeatStepCost = SyllableGlide.KEY_COST + SyllableGlide.REPEAT_COST,
         )
 
         /** 14 键 / 合并键（中键中容错）：供后续合并键滑行复用。 */
@@ -37,15 +39,17 @@ data class GlideScoringProfile(
             maxEndpoint = 0.85f,
             turnPenalty = 0.02f,
             diffShapeMaxGap = 4.0,
+            repeatStepCost = 0.35f,
         )
 
-        /** 九键（大键低位置容错 + 拐点核验 + 异线上下文上限收窄）。 */
+        /** 九键（大键低位置容错 + 拐点核验 + 异线上下文上限收窄 + 同键连按仅按词频竞争）。 */
         val T9 = GlideScoringProfile(
             priorWeight = 0.05f,
             band = 5,
             maxEndpoint = 0.75f,
             turnPenalty = 0.05f,
             diffShapeMaxGap = 2.0,
+            repeatStepCost = 0.05f,
         )
     }
 }
@@ -64,22 +68,38 @@ class GlideKeyboard(
     val centers: Map<Char, Pair<Float, Float>>,
     /** 可选的键矩形（原始坐标：[left, top, right, bottom]），大键布局用于显著拐点核验。 */
     val rects: Map<Char, FloatArray> = emptyMap(),
+    /** 纵向键高单位（竖屏手机高宽比常为 1.3~1.6）；缺省等于 [keyUnit] 保持既有几何兼容。 */
+    val keyHeight: Float = keyUnit,
 ) {
     init {
         require(keyUnit.isFinite() && keyUnit > 0f)
+        require(keyHeight.isFinite() && keyHeight > 0f)
     }
 
-    /** 同一布局（键位置按 1/8 键宽量化）复用模板。 */
-    val revision: Int = centers.entries.sortedBy { it.key }.fold(17) { hash, (key, point) ->
+    /** 同一布局（键位置按 1/8 键宽量化，附带高宽比）复用模板。 */
+    val revision: Int = 31 * centers.entries.sortedBy { it.key }.fold(17) { hash, (key, point) ->
         31 * (31 * (31 * hash + key.code) + (point.first / keyUnit * 8f).toInt()) + (point.second / keyUnit * 8f).toInt()
-    }
+    } + (keyHeight / keyUnit * 8f).toInt()
 }
 
 /**
  * [cost] 含词频先验，用来排序；[shape] 只算轨迹（形状与起止点），按上下文重排时与双词表相加。
  * [listed]：编码在滑行词表里（雾凇常用词）；按音节拼出来的词表外编码为假。
+ * [confidence]：校准后的识别置信度 [0, 1]；低置信度时保留可编辑编码与多候选，避免强制提交错误词。
  */
-data class GlideCandidate(val word: String, val cost: Float, val shape: Float = cost, val listed: Boolean = true)
+data class GlideCandidate(
+    val word: String,
+    val cost: Float,
+    val shape: Float = cost,
+    val listed: Boolean = true,
+    val confidence: Float = 1f,
+) {
+    val isLowConfidence: Boolean get() = confidence < LOW_CONFIDENCE_THRESHOLD
+
+    companion object {
+        const val LOW_CONFIDENCE_THRESHOLD = 0.42f
+    }
+}
 
 /**
  * 中文滑行首选之后给的备选编码：只要词表里的（11-16：「你吗斯里克」「你吗思路个」这种按音节拼出来、
@@ -105,7 +125,7 @@ class GlideDecoder(
     /** 按布局物理尺寸分层的评分参数，默认 26 键配置。 */
     private val profile: GlideScoringProfile = GlideScoringProfile.QWERTY,
 ) {
-    private val syllableGlide = syllables?.let { SyllableGlide(keyboard, it, words) }
+    private val syllableGlide = syllables?.let { SyllableGlide(keyboard, it, words, profile.repeatStepCost) }
     /** [shape] 是合并相邻重复字母后的写法，形状相同的词只比一次。 */
     private class Template(val word: String, val shape: String, val prior: Float, val xs: FloatArray, val ys: FloatArray)
 
@@ -243,13 +263,42 @@ class GlideDecoder(
     }
 
     /** [xs]/[ys] 为与键中心同一坐标系的轨迹点；轨迹过短或没有足够接近的词时返回空表。 */
-    fun decode(xs: FloatArray, ys: FloatArray, limit: Int = 6, ts: LongArray? = null): List<GlideCandidate> {
+    fun decode(xs: FloatArray, ys: FloatArray, limit: Int = 6, ts: LongArray? = null): List<GlideCandidate> =
+        decodeInternal(xs, ys, limit, ts, endpointCap = maxEndpoint, shapeCap = MAX_SHAPE, bandWidth = profile.band, relaxed = false)
+
+    /**
+     * 兜底识别（2026-12-25）：严格匹配与去首尾甩笔均无候选时，放宽起止点与形状门槛，
+     * 按大概位置与大概形状挑最可信的候选，避免单音节或松弛滑行整串被丢弃。
+     */
+    fun decodeRelaxed(xs: FloatArray, ys: FloatArray, limit: Int = 6, ts: LongArray? = null): List<GlideCandidate> {
+        val yRatio = max(1f, keyboard.keyHeight / keyboard.keyUnit)
+        val wide = decodeInternal(
+            xs, ys, limit, ts,
+            endpointCap = max(maxEndpoint * RELAXED_ENDPOINT_FACTOR, RELAXED_ENDPOINT_MIN * yRatio),
+            shapeCap = RELAXED_SHAPE * max(1f, yRatio * 0.85f),
+            bandWidth = SAMPLES / 2,
+            relaxed = true,
+        )
+        if (wide.isNotEmpty()) return wide
+        return decodeInternal(
+            xs, ys, limit, ts,
+            endpointCap = FALLBACK_ENDPOINT_MAX * yRatio,
+            shapeCap = FALLBACK_SHAPE_MAX * yRatio,
+            bandWidth = SAMPLES / 2,
+            relaxed = true,
+        )
+    }
+
+    private fun decodeInternal(
+        xs: FloatArray, ys: FloatArray, limit: Int, ts: LongArray?,
+        endpointCap: Float, shapeCap: Float, bandWidth: Int, relaxed: Boolean,
+    ): List<GlideCandidate> {
         if (limit <= 0 || xs.size < 2 || xs.size != ys.size) return emptyList()
         val unit = keyboard.keyUnit
         val qx = FloatArray(xs.size) { xs[it] / unit }
         val qy = FloatArray(ys.size) { ys[it] / unit }
         if (pathLength(qx, qy) < minPath) return emptyList()
-        val band = profile.band
+        val band = bandWidth
         val priorWeight = profile.priorWeight
         val turnPenalty = profile.turnPenalty
         val turnKeys = extractTurnKeys(qx, qy)
@@ -257,7 +306,7 @@ class GlideDecoder(
         val envelope = Envelope(sx, sy, band)
         val last = SAMPLES - 1
         // 先比平方（略放宽）筛掉远的词，留下的再照原样开方比较，结果与直接开方一样。
-        val near = maxEndpoint * maxEndpoint * 1.001f
+        val near = endpointCap * endpointCap * 1.001f
         val reachable = ArrayList<Reachable>()
         val matches = if (starts == null || ends == null) null else
             matching(starts, sx[0], sy[0], near).apply { and(matching(ends, sx[last], sy[last], near)) }
@@ -272,12 +321,12 @@ class GlideDecoder(
             if (bx * bx + by * by > near) continue
             val template = templates[index]
             val start = hypot(sx[0] - template.xs[0], sy[0] - template.ys[0])
-            if (start > maxEndpoint) continue
+            if (start > endpointCap) continue
             val end = hypot(sx[last] - template.xs[last], sy[last] - template.ys[last])
-            if (end > maxEndpoint) continue
+            if (end > endpointCap) continue
             // 下界（几十次加法）已超过形状上限的词，DTW 算完只会更大。
             val lower = envelope.lowerBound(template.xs, template.ys, start, end)
-            if (lower > MAX_SHAPE + BOUND_SLACK) continue
+            if (lower > shapeCap + BOUND_SLACK) continue
             val endpoints = (start + end) / 2f * ENDPOINT_WEIGHT
             var turnCost = 0f
             if (turnKeys.isNotEmpty()) {
@@ -296,9 +345,9 @@ class GlideDecoder(
             if (kept.size >= limit && item.least > kept.peek() + BOUND_SLACK) break
             val template = item.template
             val fixed = item.endpoints + item.turnCost + template.prior * priorWeight
-            val bound = if (kept.size < limit) MAX_SHAPE else min(MAX_SHAPE, kept.peek() - fixed)
+            val bound = if (kept.size < limit) shapeCap else min(shapeCap, kept.peek() - fixed)
             val shape = shapes.getOrPut(template.shape) { dtw(sx, sy, template.xs, template.ys, bound, band) }
-            if (shape > MAX_SHAPE) continue
+            if (shape > shapeCap) continue
             val geometry = shape + item.endpoints + item.turnCost
             val cost = geometry + template.prior * priorWeight
             results += GlideCandidate(template.word, cost, geometry)
@@ -307,27 +356,36 @@ class GlideDecoder(
         // 按音节认出的编码不在词表里时，与词表结果用同一把尺子（形状 + 起止点）比，词频按比词表最后一名还差算。
         // 直线路过的键加不加，形状几乎一样，按音节识别自己的名次（[SYLLABLE_RANK_COST]）分先后。
         var longGeometry: Float? = null
-        val path = syllableGlide?.decodePath(qx, qy, limit = 3, ts = ts)
+        val allowSameShapeUnlisted = profile.repeatStepCost < 0.2f
+        val path = syllableGlide?.decodePath(qx, qy, limit = if (allowSameShapeUnlisted) 6 else 3, ts = ts, relaxed = relaxed)
         val codes = path?.codes.orEmpty()
+        val unlistedShapeBaseRank = HashMap<String, Int>()
+        val unlistedEndpointCap = endpointCap + SyllableGlide.OFFSET_MAX
         codes.forEachIndexed { rank, code ->
             if (code in known || code.length > MAX_SENTENCE_KEYS) return@forEachIndexed
             val shape = collapseRepeats(code)
-            // 末尾多按几下同一个键（naer / naerrr）划出来一模一样，只留名次靠前的那串。
-            if (results.any { collapseRepeats(it.word) == shape }) return@forEachIndexed
+            // 26 键末尾多按几下同一个键（naer / naerrr）只留名次最前的一串；九键同折线含不同连键音节（如 一堆吗 9438462 / 这对吗 94338462），
+            // 在词表内无同形状整词时最多留 3 个交给词组语言模型分通顺度。
+            val existingSame = results.count { collapseRepeats(it.word) == shape }
+            if (existingSame > 0 && (!allowSameShapeUnlisted || existingSame >= 3 || results.any { it.listed && collapseRepeats(it.word) == shape })) {
+                return@forEachIndexed
+            }
+            val baseRank = unlistedShapeBaseRank.getOrPut(shape) { rank }
             val px = FloatArray(shape.length) { keyboard.centers.getValue(shape[it]).first / unit }
             val py = FloatArray(shape.length) { keyboard.centers.getValue(shape[it]).second / unit }
             val (tx, ty) = resample(px, py)
             val start = hypot(sx[0] - tx[0], sy[0] - ty[0])
             val end = hypot(sx[last] - tx[last], sy[last] - ty[last])
-            if (start > maxEndpoint || end > maxEndpoint) return@forEachIndexed
+            if (start > unlistedEndpointCap || end > unlistedEndpointCap) return@forEachIndexed
             // 一笔划几个词的长编码：整笔只取 [SAMPLES] 个点，十几个键的形状比不准（对的那串常被判成差得远，或者和认错一个键的
             // 那串分不出先后），所以不按形状筛，也不按形状重排：都用按音节识别第一名的形状代价，先后照它给的名次。
             val long = shape.length > LONG_SHAPE_KEYS
-            val dtw = shapes.getOrPut(shape) { dtw(sx, sy, tx, ty) }
-            if (!long && dtw > MAX_SHAPE) return@forEachIndexed
+            val dtw = shapes.getOrPut(shape) { dtw(sx, sy, tx, ty, bound = shapeCap, bandWidth = band) }
+            if (!long && dtw > shapeCap) return@forEachIndexed
             val own = dtw + (start + end) / 2f * ENDPOINT_WEIGHT
-            val geometry = if (long) longGeometry ?: own.coerceAtMost(MAX_SHAPE).also { longGeometry = it } else own
-            results += GlideCandidate(code, geometry + UNLISTED_PRIOR * PRIOR_WEIGHT + rank * SYLLABLE_RANK_COST, geometry, listed = false)
+            val geometry = if (long) longGeometry ?: own.coerceAtMost(shapeCap).also { longGeometry = it } else own
+            val rankPenalty = baseRank * SYLLABLE_RANK_COST + existingSame * 0.01f
+            results += GlideCandidate(code, geometry + UNLISTED_PRIOR * priorWeight + rankPenalty, geometry, listed = false)
         }
         val ordered = results.sortedWith(compareBy<GlideCandidate> { it.cost }.thenBy { it.word })
         val first = ordered.firstOrNull()
@@ -414,6 +472,11 @@ class GlideDecoder(
         const val MIN_PATH_KEYS = 0.75f
         const val MAX_ENDPOINT = 1.0f
         const val MAX_SHAPE = 1.0f
+        private const val RELAXED_ENDPOINT_FACTOR = 2.0f
+        private const val RELAXED_ENDPOINT_MIN = 1.8f
+        private const val RELAXED_SHAPE = 1.8f
+        private const val FALLBACK_ENDPOINT_MAX = 4.0f
+        private const val FALLBACK_SHAPE_MAX = 3.5f
         const val ENDPOINT_WEIGHT = 0.35f
         /** 下界与 DTW 求和顺序不同，浮点误差留一点余量，保证筛掉的词 DTW 算完也一定超过 bound。 */
         private const val BOUND_SLACK = 1e-4f

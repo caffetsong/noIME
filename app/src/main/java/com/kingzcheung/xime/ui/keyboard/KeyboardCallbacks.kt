@@ -33,6 +33,8 @@ data class KeyboardCallbacks(
     val onClearAssociation: (() -> Unit)? = null,
     val onToggleDarkMode: (() -> Unit)? = null,
     val onCommitText: ((String) -> Unit)? = null,
+    /** 数字行点的字（和 [onCommitText] 同一条路，只是打着中文时数字先上屏候选，见 ImeTextCommit.literalSubmission）；null 时走 [onCommitText]。 */
+    val onNumberRowText: ((String) -> Unit)? = null,
     val onDeleteText: ((Int) -> Unit)? = null,
     val onKeyboardResize: (() -> Unit)? = null,
     val onReloadConfig: (() -> Unit)? = null,
@@ -50,6 +52,10 @@ data class KeyboardCallbacks(
     val onToggleSchemaSwitch: ((SchemaSwitchUiState) -> Unit)? = null,
     val onHideKeyboard: (() -> Unit)? = null,
     val onSwitchKeyboard: (() -> Unit)? = null,
+    /** 引擎起不来时的基础键盘：文字直接上屏、删除回车发系统按键、「重试」马上再准备一次（12-13 P0 排查 R02）。 */
+    val onBasicText: ((String) -> Unit)? = null,
+    val onBasicKeyCode: ((Int) -> Unit)? = null,
+    val onRetryEngine: (() -> Unit)? = null,
     /** 「正在准备」时点「先不换」：不等了，留在现在的键盘。 */
     val onCancelSchemePreparing: (() -> Unit)? = null,
     val onToolbarEditingAction: ((String) -> Unit)? = null,
@@ -96,6 +102,8 @@ data class KeyboardCallbacks(
     // UndoCallbacks
     val startDeleteHold: (() -> DeleteHoldSession)? get() = undo.startDeleteHold
     val onUndoForget: (() -> Unit)? get() = undo.onUndoForget
+    /** 左右滑走「已忘记…」那一行（12-11）：只收起提示，刚删的词库结果不动。 */
+    val onDismissForgetUndo: (() -> Unit)? get() = undo.onDismissForgetUndo
     // GlideCallbacks
     val onGlideWord: ((List<com.kingzcheung.xime.glide.GlideCandidate>, (String) -> String) -> Unit)? get() = glide.onGlideWord
     val onGlideCode: ((String, List<String>, Long?) -> Unit)? get() = glide.onGlideCode
@@ -110,9 +118,11 @@ data class KeyboardCallbacks(
     val onGlidePreviewFinish: ((Long, Boolean) -> Unit)? get() = glide.onGlidePreviewFinish
     val t9GlideComposition: () -> String get() = glide.t9GlideComposition
     val glideLeftContext: () -> String? get() = glide.glideLeftContext
+    val handwritingOutput: () -> ((String) -> String)? get() = glide.handwritingOutput
     // T9Callbacks
     val t9LeftContext: () -> String? get() = t9.t9LeftContext
     val onT9CommitIdleOne: (suspend () -> Boolean)? get() = t9.onT9CommitIdleOne
+    val onT9ConsumeAuxDelete: (() -> Boolean)? get() = t9.onT9ConsumeAuxDelete
     val onT9UnconsumedDelete: (suspend (com.kingzcheung.xime.keyboard.RepeatInput?) -> Unit)? get() = t9.onT9UnconsumedDelete
     var onT9RefreshAfterPreeditEdit: (() -> Unit)?
         get() = t9.onT9RefreshAfterPreeditEdit
@@ -156,6 +166,13 @@ data class KeyboardCallbacks(
     var onPreeditKeyInput: ((String) -> Boolean)?
         get() = preeditEdit.onPreeditKeyInput
         set(value) { preeditEdit.onPreeditKeyInput = value }
+    var onConsumeStrokeDelete: (() -> Boolean)?
+        get() = preeditEdit.onConsumeStrokeDelete
+        set(value) { preeditEdit.onConsumeStrokeDelete = value }
+    /** 笔画筛选开着时空格上屏筛出来的首选（#991）；返回 true 表示已处理。 */
+    var onStrokeFilterSpace: (() -> Boolean)?
+        get() = preeditEdit.onStrokeFilterSpace
+        set(value) { preeditEdit.onStrokeFilterSpace = value }
     var onSentenceHorizontalDelete: (() -> Unit)?
         get() = preeditEdit.onSentenceHorizontalDelete
         set(value) { preeditEdit.onSentenceHorizontalDelete = value }
@@ -170,6 +187,7 @@ data class KeyboardCallbacks(
     val onCandidateDelete: ((Int) -> Unit)? get() = candidateMenu.onCandidateDelete
     val onGlobalCandidateSelect: ((Int) -> Unit)? get() = candidateMenu.onGlobalCandidateSelect
     val onGlobalCandidateDelete: ((Int) -> Unit)? get() = candidateMenu.onGlobalCandidateDelete
+    val onAssociationDelete: ((String) -> Unit)? get() = candidateMenu.onAssociationDelete
     val onEmojiCandidateTone: ((Int, Boolean, String, String) -> Unit)? get() = candidateMenu.onEmojiCandidateTone
     val candidatePinState: (String) -> Boolean? get() = candidateMenu.candidatePinState
     val onCandidatePin: ((String, Boolean) -> Unit)? get() = candidateMenu.onCandidatePin
@@ -202,6 +220,8 @@ data class KeyboardCallbacks(
     val onEmojiSearchSelect: ((String) -> Unit)? get() = clipboard.onEmojiSearchSelect
     val onClipboardTranslate: ((String) -> Unit)? get() = clipboard.onClipboardTranslate
     val clipboardTranslateAvailable: () -> Boolean get() = clipboard.clipboardTranslateAvailable
+    val onClipboardTranslateCopy: ((String) -> Unit)? get() = clipboard.onClipboardTranslateCopy
+    val onOpenTranslateSettings: (() -> Unit)? get() = clipboard.onOpenTranslateSettings
     val onClipboardPullRemote: (() -> Unit)? get() = clipboard.onClipboardPullRemote
     // ToolPanelCallbacks
     val onOpenToolPanel: ((pluginId: String) -> Unit)? get() = toolPanel.onOpenToolPanel
@@ -214,10 +234,14 @@ data class KeyboardCallbacks(
     val onToolPanelTextChange: ((String) -> Unit)? get() = toolPanel.onToolPanelTextChange
     val onShowQuickSendForm: (() -> Unit)? get() = toolPanel.onShowQuickSendForm
     val onReviewOcrText: ((String) -> Unit)? get() = toolPanel.onReviewOcrText
+    val onCommitOcrText: ((String) -> Unit)? get() = toolPanel.onCommitOcrText
+    val onCloseOcrReview: (() -> Unit)? get() = toolPanel.onCloseOcrReview
+    val canCommitOcrToHost: (() -> Boolean)? get() = toolPanel.canCommitOcrToHost
     val onHideQuickSendForm: (() -> Unit)? get() = toolPanel.onHideQuickSendForm
     val onQuickSendEditItem: ((Long, String, String) -> Unit)? get() = toolPanel.onQuickSendEditItem
     val onQuickSendFormFocusChange: ((Boolean) -> Unit)? get() = toolPanel.onQuickSendFormFocusChange
     val onQuickSendCodeFocusChange: ((Boolean) -> Unit)? get() = toolPanel.onQuickSendCodeFocusChange
+    val onAddPersonalKaomoji: (() -> Unit)? get() = toolPanel.onAddPersonalKaomoji
     // FloatingCallbacks
     val onFloatingModeChange: ((Boolean) -> Unit)? get() = floating.onFloatingModeChange
     val onFloatingKeyboardDrag: ((dx: Float, dy: Float) -> Unit)? get() = floating.onFloatingKeyboardDrag
@@ -256,6 +280,8 @@ data class GlideCallbacks(
     val t9GlideComposition: () -> String = { "" },
     /** 滑行（九键、中文 26 键）按前文排序用的上文：光标前已上屏的字，正在组合时再接上组合里排第一的那句；null 表示未知。 */
     val glideLeftContext: () -> String? = { null },
+    /** 中文手写候选显示、上屏的写法：开着「繁體輸出」时是简转台湾正体，否则 null 原样（#1295；和前文一样，滑行、手写共用这一类）。 */
+    val handwritingOutput: () -> ((String) -> String)? = { null },
     val onCalibratedGlide: ((String, List<String>, Long?, com.kingzcheung.xime.glide.GlideEndpoints?) -> Unit)? = null,
 )
 
@@ -265,6 +291,8 @@ data class T9Callbacks(
     val t9LeftContext: () -> String? = { null },
     /** 在原按键队列里提交空闲状态的 1，返回 false 时仍按分词键处理。 */
     val onT9CommitIdleOne: (suspend () -> Boolean)? = null,
+    /** 九键退格前先退当前末尾的辅助码（声调、笔画或引导态），返回 true 表示本次退格已消费。 */
+    val onT9ConsumeAuxDelete: (() -> Boolean)? = null,
     val onT9UnconsumedDelete: (suspend (com.kingzcheung.xime.keyboard.RepeatInput?) -> Unit)? = null,
     var onT9RefreshAfterPreeditEdit: (() -> Unit)? = null,
     val onT9ReplaceFullPinyin: ((String) -> Unit)? = null,
@@ -331,6 +359,8 @@ data class PreeditEditCallbacks(
      */
     var onExitPreeditEditor: (() -> Unit)? = null,
     var onPreeditKeyInput: ((String) -> Boolean)? = null,
+    var onConsumeStrokeDelete: (() -> Boolean)? = null,
+    var onStrokeFilterSpace: (() -> Boolean)? = null,
     var onSentenceHorizontalDelete: (() -> Unit)? = null,
     /** Touch cursor gestures can enter preedit editing; physical arrows never call this. */
     var onPreeditCursorMove: ((String) -> Boolean)? = null,
@@ -349,6 +379,8 @@ data class UndoCallbacks(
     val startDeleteHold: (() -> DeleteHoldSession)? = null,
     /** 长按删除候选后键盘顶上的「撤销」：把刚删的放回。 */
     val onUndoForget: (() -> Unit)? = null,
+    /** 左右滑走「已忘记…」那一行：只收起提示（和 3 秒到时、按键收起同一条路），词库结果不动。 */
+    val onDismissForgetUndo: (() -> Unit)? = null,
 )
 
 /** 候选长按卡片（删除、固定、拆词重选）和候选展开页。见 [KeyboardCallbacks]。 */
@@ -362,8 +394,12 @@ data class CandidateMenuCallbacks(
     val onGlobalCandidateSelect: ((Int) -> Unit)? = null,
     /** Revalidate only a short tap when the rendered list has since been replaced. */
     val updatedTapIndex: (com.kingzcheung.xime.service.CandidateState, Int, Boolean) -> Int? = { _, _, _ -> null },
+    /** 同上，另外接住「点的时候又打进了字母」：只给手指点候选用，空格不用，见 typedAheadTapIndex。 */
+    val movedTapIndex: (com.kingzcheung.xime.service.CandidateState, Int, Boolean) -> Int? = updatedTapIndex,
     /** 候选展开页长按删除自造词：globalIndex 为跨页全量候选列表中的索引。 */
     val onGlobalCandidateDelete: ((Int) -> Unit)? = null,
+    /** 长按联想词或英文补全词选「忘记」：word 为要忘掉的词。 */
+    val onAssociationDelete: ((String) -> Unit)? = null,
     /**
      * 长按候选里的表情选了一个肤色：照常选这个候选（index；global 为真时是展开列表的全局索引），上屏时表情换成 toned
      * （原表情 base）。null＝不出肤色。
@@ -419,9 +455,13 @@ data class ClipboardCallbacks(
     /** 表情搜索：同一个搜索框（打开、关闭、回车同剪贴板搜索），[onEmojiSearchSelect] 上屏点中的表情。 */
     val onEmojiSearchOpen: (() -> Unit)? = null,
     val onEmojiSearchSelect: ((String) -> Unit)? = null,
-    /** 剪贴板长按「翻译」：用 AI 改写翻这条记录；[clipboardTranslateAvailable] 为 false 时菜单里没有这一项。 */
+    /** 剪贴板长按「翻译」：打开输入法自带的独立翻译面板；[clipboardTranslateAvailable] 为 false 时菜单里没有这一项。 */
     val onClipboardTranslate: ((String) -> Unit)? = null,
-    val clipboardTranslateAvailable: () -> Boolean = { false },
+    val clipboardTranslateAvailable: () -> Boolean = { true },
+    /** 剪贴板翻译面板「复制」：把译文写入系统剪贴板并提示。 */
+    val onClipboardTranslateCopy: ((String) -> Unit)? = null,
+    /** 剪贴板翻译面板「配置在线接口 / 接口设置」：跳转到翻译接口设置页。 */
+    val onOpenTranslateSettings: (() -> Unit)? = null,
     /**
      * 从剪贴板面板主动拉取远端剪贴板内容（仅剪贴板同步已启用时非空）。
      * 由剪贴板面板导航头的「拉取」按钮触发。
@@ -460,11 +500,19 @@ data class ToolPanelCallbacks(
     val onToolPanelTextChange: ((String) -> Unit)? = null,
     val onShowQuickSendForm: (() -> Unit)? = null,
     val onReviewOcrText: ((String) -> Unit)? = null,
+    /** 将拍照识别确认后的文本直接上屏到当前（或返回后的原外部）宿主输入框。 */
+    val onCommitOcrText: ((String) -> Unit)? = null,
+    /** 关闭拍照识别确认浮窗并收尾（不跳转剪贴板面板，同时结束透明宿主）。 */
+    val onCloseOcrReview: (() -> Unit)? = null,
+    /** 当前是否具备可直接上屏的目标宿主输入框。 */
+    val canCommitOcrToHost: (() -> Boolean)? = null,
     val onHideQuickSendForm: (() -> Unit)? = null,
     val onQuickSendEditItem: ((Long, String, String) -> Unit)? = null,
     val onQuickSendFormFocusChange: ((Boolean) -> Unit)? = null,
     /** 快捷发送表单"触发编码"输入框焦点变化（决定按键输入路由到编码框）。 */
     val onQuickSendCodeFocusChange: ((Boolean) -> Unit)? = null,
+    /** 打开「添加颜文字」键盘输入框，保存或取消后回到「颜文字 › 我的」。 */
+    val onAddPersonalKaomoji: (() -> Unit)? = null,
 )
 
 /** 悬浮键盘：切换、拖动、旋转、改大小。见 [KeyboardCallbacks]。 */

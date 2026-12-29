@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.kingzcheung.xime.settings.SettingsPreferences
+import com.kingzcheung.xime.ui.keyboard.anyKeySlide
 import com.kingzcheung.xime.ui.keyboard.rememberSwipeHintsEnabled
 
 /**
@@ -19,7 +20,7 @@ import com.kingzcheung.xime.ui.keyboard.rememberSwipeHintsEnabled
 internal fun CornerHintVisibilitySettings(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val hints = rememberSwipeHintsEnabled()
-    val symbolsOn = com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences().cornerSymbolInput
+    val symbolsOn = com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences().anyKeySlide(com.kingzcheung.xime.ui.keyboard.KeySlide.CORNER)
     // 12-07：「上方角标提示」「下方角标提示」两个开关合成一行四选一，一眼看到键上会画哪几个角标；存的仍是两个值。
     val choice = CornerHintChoice.of(hints.up, hints.down)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -27,7 +28,7 @@ internal fun CornerHintVisibilitySettings(modifier: Modifier = Modifier) {
             val alpha = if (symbolsOn) 1f else 0.38f
             Text("键上显示的角标", style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha))
-            Text(if (!symbolsOn) "「上下滑输入符号」关着" else when (choice) {
+            Text(if (!symbolsOn) "每种键盘的「输入角标」都关着" else when (choice) {
                 CornerHintChoice.BOTH -> "右上角和左下角的小符号都画"
                 CornerHintChoice.UP -> "只画右上角的小符号"
                 CornerHintChoice.DOWN -> "只画左下角的小符号"

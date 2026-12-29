@@ -38,6 +38,7 @@ internal fun KaomojiKeyboard(onSelect: (String) -> Unit, modifier: Modifier = Mo
     accentColor: Color = MaterialTheme.colorScheme.primary,
     onCategoryFeedback: (() -> Unit)? = null,
     picked: ArrayDeque<String> = remember { ArrayDeque() },
+    onAddPersonalKaomoji: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var recent by remember { mutableStateOf(RecentUsageStore.get(context, RecentUsageStore.KEY_RECENT_KAOMOJI)) }
@@ -75,9 +76,36 @@ internal fun KaomojiKeyboard(onSelect: (String) -> Unit, modifier: Modifier = Mo
         onSelect(face)
     }
     Column(modifier.fillMaxSize()) {
+        // 分类栏在上面，同表情（他 12-13：从上面打开的面板，操作在上面）。
+        ExpressionPanelBar(textColor, Modifier.weight(1f)) {
+            LazyRow(Modifier.weight(1f).wheelPages(pager).testTag("kaomoji-categories"), state = tabs,
+                horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                item {
+                    ExpressionTab("我的", pager.currentPage == personalPage, textColor, accentColor, Modifier.testTag("kaomoji-personal")) {
+                        onCategoryFeedback?.invoke(); scope.launch { pager.animateScrollToPage(personalPage) }
+                    }
+                }
+                item {
+                    ExpressionTab("最近", pager.currentPage == recentPage, textColor, accentColor, Modifier.testTag("kaomoji-recent")) {
+                        onCategoryFeedback?.invoke(); scope.launch { pager.animateScrollToPage(recentPage) }
+                    }
+                }
+                itemsIndexed(categories) { index, item ->
+                    ExpressionTab(item.name, pager.currentPage == index + firstCategory, textColor, accentColor, Modifier.testTag("kaomoji-category:$index")) {
+                        onCategoryFeedback?.invoke(); scope.launch { pager.animateScrollToPage(index + firstCategory) }
+                    }
+                }
+            }
+        }
         HorizontalPager(pager, Modifier.weight(3f).fillMaxWidth().testTag("kaomoji-pages")) { page ->
         if (page == personalPage) {
-            PersonalKaomojiPage(textColor, accentColor, pick, onCategoryFeedback) {
+            PersonalKaomojiPage(
+                text = textColor,
+                accent = accentColor,
+                pick = pick,
+                feedback = onCategoryFeedback,
+                onOpenInput = onAddPersonalKaomoji,
+            ) {
                 recent = RecentUsageStore.get(context, RecentUsageStore.KEY_RECENT_KAOMOJI)
             }
             return@HorizontalPager
@@ -112,26 +140,6 @@ internal fun KaomojiKeyboard(onSelect: (String) -> Unit, modifier: Modifier = Mo
             }
             }
         }
-        }
-        ExpressionPanelBar(textColor, Modifier.weight(1f)) {
-            LazyRow(Modifier.weight(1f).wheelPages(pager).testTag("kaomoji-categories"), state = tabs,
-                horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                item {
-                    ExpressionTab("我的", pager.currentPage == personalPage, textColor, accentColor, Modifier.testTag("kaomoji-personal")) {
-                        onCategoryFeedback?.invoke(); scope.launch { pager.animateScrollToPage(personalPage) }
-                    }
-                }
-                item {
-                    ExpressionTab("最近", pager.currentPage == recentPage, textColor, accentColor, Modifier.testTag("kaomoji-recent")) {
-                        onCategoryFeedback?.invoke(); scope.launch { pager.animateScrollToPage(recentPage) }
-                    }
-                }
-                itemsIndexed(categories) { index, item ->
-                    ExpressionTab(item.name, pager.currentPage == index + firstCategory, textColor, accentColor, Modifier.testTag("kaomoji-category:$index")) {
-                        onCategoryFeedback?.invoke(); scope.launch { pager.animateScrollToPage(index + firstCategory) }
-                    }
-                }
-            }
         }
     }
 }

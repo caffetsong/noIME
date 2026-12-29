@@ -74,6 +74,21 @@ private fun ThemeSettingsPage(
     val viewModel: ThemeSettingsViewModel = viewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    // 打开「主题与外观」或切去换壁纸/开关系统调色板回来时，立刻刷新莫奈取色预览与当前配色。
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner, context) {
+        fun syncDynamic() {
+            if (com.kingzcheung.xime.ui.theme.KeyboardThemes.refreshDynamicSchemes(context)) {
+                viewModel.refreshThemes()
+            }
+        }
+        syncDynamic()
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) syncDynamic()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val glass = FrostedGlassProfiles(
         rememberKeyboardInputPreferences(false).frostedGlass,
         rememberKeyboardInputPreferences(true).frostedGlass,
@@ -91,6 +106,8 @@ private fun ThemeSettingsPage(
     val schemeId = if (imageOn) com.kingzcheung.xime.ui.theme.CustomImageTheme.baseFor(context, uiState.colorTheme)
         else com.kingzcheung.xime.ui.theme.KeyboardThemes.getThemeById(uiState.colorTheme).id
     val schemes = uiState.colorThemes.filter { it.id != com.kingzcheung.xime.ui.theme.CustomImageTheme.ID }
+    val colorSchemes = schemes.filter { it.look == null }
+    val designThemes = schemes.filter { it.look != null }
     fun applyScheme(theme: KeyboardColorScheme) {
         if (imageOn && com.kingzcheung.xime.ui.theme.CustomImageTheme.canUnderlay(theme)) {
             com.kingzcheung.xime.ui.theme.CustomImageTheme.setBase(context, theme.id)
@@ -171,7 +188,10 @@ private fun ThemeSettingsPage(
                     // 其实是同一件事的三档。合成一行三选一：不透明 / 玻璃 / 液态玻璃；存的值不变。
                     val liquidOn = glass.dark.enabled && com.kingzcheung.xime.ui.theme.LiquidGlass.enabled(context)
                     val material = when { !glass.dark.enabled -> 0; liquidOn -> 2; else -> 1 }
+                    // 12-15 扁平主题和玻璃二选一：选着扁平主题时这一行停用，存的选择不动，换回别的主题照旧。
+                    val themeAllowsGlass = FrostedGlassPreferences.themeAllowsGlass(context, uiState.colorTheme)
                     SettingsChoiceRow("玻璃效果", when {
+                        !themeAllowsGlass -> "设计主题自带材质外观，换配色方案后恢复"
                         material == 0 -> "键盘不透明"
                         uiState.colorTheme == com.kingzcheung.xime.ui.theme.CustomImageTheme.ID ->
                             "背景是我的图片：图保持清楚，只有按键半透明"
@@ -180,25 +200,29 @@ private fun ThemeSettingsPage(
                         else -> "键盘变成半透明玻璃，换主题时保留"
                     }) {
                         Column {
-                            SettingsSegmented(listOf(0, 1, 2), material,
+                            SettingsSegmented(listOf(0, 1, 2), if (themeAllowsGlass) material else 0,
                                 { when (it) { 0 -> "不透明"; 1 -> "玻璃"; else -> "液态玻璃" } }, "glass-material",
+                                enabled = themeAllowsGlass,
                                 key = { when (it) { 0 -> "off"; 1 -> "glass"; else -> "liquid" } }) { next ->
                                 changeAppearance(context, onThemeChanged) {
                                     if ((next > 0) != glass.dark.enabled) FrostedGlassPreferences.saveProfiles(context, glass.withEnabled(next > 0))
                                     SettingsPreferences.setGlassLiquid(context, next == 2)
                                 }
                             }
-                            if (material > 0) PerformanceCostNote(if (material == 2) com.kingzcheung.xime.settings.PerformanceCosts.Item.LIQUID_GLASS
-                                else com.kingzcheung.xime.settings.PerformanceCosts.Item.GLASS, Modifier.padding(top = 6.dp))
+                            // 液态玻璃叠在玻璃上，表里只记多出来的那部分，这里要两样加起来（#1291）。
+                            if (material == 1 && themeAllowsGlass) PerformanceCostNote(com.kingzcheung.xime.settings.PerformanceCosts.Item.GLASS, Modifier.padding(top = 6.dp))
+                            if (material == 2 && themeAllowsGlass) PerformanceCostTotalNote(
+                                setOf(com.kingzcheung.xime.settings.PerformanceCosts.Item.GLASS, com.kingzcheung.xime.settings.PerformanceCosts.Item.LIQUID_GLASS),
+                                label = "性能开销", tag = "liquid-glass", modifier = Modifier.padding(top = 6.dp))
                         }
                     }
                     // 11-15「有用户想加强液态玻璃的效果」：三档，标准就是原来的样子、是默认。液态玻璃开着才显示。
-                    if (glass.dark.enabled && com.kingzcheung.xime.ui.theme.LiquidGlass.enabled(context)) {
+                    if (themeAllowsGlass && glass.dark.enabled && com.kingzcheung.xime.ui.theme.LiquidGlass.enabled(context)) {
                         LiquidGlassStrengthChoice(com.kingzcheung.xime.ui.theme.LiquidGlass.strength(context)) { level ->
                             changeAppearance(context, onThemeChanged) { SettingsPreferences.setGlassLiquidStrength(context, level.id) }
                         }
                     }
-                    if (glass.dark.enabled) {
+                    if (themeAllowsGlass && glass.dark.enabled) {
                         SettingsItem(icon = Icons.TwoTone.Opacity, title = "透明度与模糊",
                             subtitle = "浅色、深色分开设置", showArrow = true,
                             onClick = { showGlassSettings = true })
@@ -230,7 +254,7 @@ private fun ThemeSettingsPage(
                 )
             }
             
-            schemes.chunked(3).forEach { rowThemes ->
+            colorSchemes.chunked(3).forEach { rowThemes ->
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -255,6 +279,53 @@ private fun ThemeSettingsPage(
                 
                 item {
                     Spacer(modifier = Modifier.height(1.dp))
+                }
+            }
+
+            if (designThemes.isNotEmpty()) {
+                item {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "设计主题",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.settingsSearchAnchor("设计主题", bleed = 6.dp, bleedVertical = 4.dp)
+                            .fillMaxWidth().padding(bottom = 6.dp)
+                    )
+                    Text(
+                        text = "自带独立字体、键帽造型与图标风格。点击可预览。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 6.dp)
+                    )
+                }
+
+                designThemes.chunked(3).forEach { rowThemes ->
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowThemes.forEach { theme ->
+                                KeyboardThemeCard(
+                                    theme = theme,
+                                    glass = glass,
+                                    isSelected = schemeId == theme.id,
+                                    onClick = {
+                                        previewTheme = theme
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            repeat(3 - rowThemes.size) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+
+                    item {
+                        Spacer(modifier = Modifier.height(1.dp))
+                    }
                 }
             }
             
@@ -307,7 +378,11 @@ private fun ThemeSettingsPage(
             item {
                 SettingsSection(title = "桌面图标") {
                     SettingsItem(icon = Icons.TwoTone.Apps, title = "图标设置",
-                        subtitle = if (com.kingzcheung.xime.ui.theme.IconAppearance.linked) "与视觉样式同步" else "独立选择",
+                        subtitle = when {
+                            com.kingzcheung.xime.ui.theme.IconAppearance.followTheme -> "跟随主题色"
+                            com.kingzcheung.xime.ui.theme.IconAppearance.linked -> "与视觉样式同步"
+                            else -> "独立选择"
+                        },
                         onClick = openIcons, showArrow = true)
                 }
             }
@@ -343,14 +418,13 @@ private fun ThemeSettingsPage(
 
 /**
  * 「我的图片」上压的遮罩，一行一条：左边浅色／深色，中间滑条，右边百分比。越高图片越淡、按键文字越清楚，0% 是原图。
- * 浅色、深色各一条，按显示的 1% 精度吸附，能滑回默认的 72%。
- * 拖动时只改数字，松手才存并刷新键盘；默认 72%，与原来一样。
+ * 浅色默认 30%、深色默认 70%，按显示的 1% 精度吸附；拖动时只改数字，松手才存并刷新键盘。
  */
 @Composable
-internal fun CustomImageVeilSlider(dark: Boolean, onChanged: () -> Unit) {
+internal fun CustomImageVeilSlider(dark: Boolean, resetToken: Int = 0, onChanged: () -> Unit) {
     val context = LocalContext.current
     val title = if (dark) "深色遮罩" else "浅色遮罩"
-    var veil by remember { mutableStateOf(com.kingzcheung.xime.ui.theme.CustomImageTheme.veil(context, dark)) }
+    var veil by remember(dark, resetToken) { mutableStateOf(com.kingzcheung.xime.ui.theme.CustomImageTheme.veil(context, dark)) }
     Row(Modifier.settingsSearchAnchor(title).fillMaxWidth().padding(horizontal = 16.dp),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
         Text(if (dark) "深色" else "浅色", style = MaterialTheme.typography.bodyMedium,
@@ -459,7 +533,15 @@ private fun CustomImageThemeSection(currentThemeId: String, imageTheme: Boolean,
                     }
                 },
                 onAdd = { slidePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                onRemoveSlide = { src -> scope.launch(Dispatchers.IO) { com.kingzcheung.xime.ui.theme.CustomImageTheme.removeSlide(context, src) } },
+                onRemoveSlide = { src ->
+                    scope.launch {
+                        withContext(Dispatchers.IO) { runCatching { com.kingzcheung.xime.ui.theme.CustomImageTheme.removeSlide(context, src) } }
+                            .onFailure {
+                                com.kingzcheung.xime.util.FileLogger.e("Appearance", "Slide removal failed", it)
+                                com.kingzcheung.xime.ui.i18n.UiToast.makeText(context, "没有删除成功，请重试", android.widget.Toast.LENGTH_LONG).show()
+                            }
+                    }
+                },
                 onAdjustSlide = { src -> editingSlide = src },
                 onApplySlideToOthers = { src ->
                     scope.launch(Dispatchers.IO) {
@@ -474,14 +556,35 @@ private fun CustomImageThemeSection(currentThemeId: String, imageTheme: Boolean,
             )
             // 遮罩只管「我的图片」：图片关着时调它看不到任何变化，不放出来。
             if (imageOn) {
+                var veilResetToken by remember { mutableStateOf(0) }
+                val lightVeilNow = com.kingzcheung.xime.ui.theme.CustomImageTheme.veil(context, false)
+                val darkVeilNow = com.kingzcheung.xime.ui.theme.CustomImageTheme.veil(context, true)
+                val veilCustom = kotlin.math.abs(lightVeilNow - com.kingzcheung.xime.ui.theme.CustomImageTheme.DEFAULT_VEIL_LIGHT) >= 0.005f ||
+                    kotlin.math.abs(darkVeilNow - com.kingzcheung.xime.ui.theme.CustomImageTheme.DEFAULT_VEIL_DARK) >= 0.005f
                 Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp)) {
-                    Text("遮罩", style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.padding(horizontal = 16.dp))
-                    Text("越高图片越淡、字越清楚",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp))
-                    CustomImageVeilSlider(dark = false, onChanged = onImageChanged)
-                    CustomImageVeilSlider(dark = true, onChanged = onImageChanged)
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("遮罩", style = MaterialTheme.typography.bodyLarge)
+                            Text("越高图片越淡、字越清楚",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (veilCustom) {
+                            TextButton(onClick = {
+                                changeAppearance(context, onImageChanged) {
+                                    com.kingzcheung.xime.ui.theme.CustomImageTheme.resetVeil(context)
+                                    com.kingzcheung.xime.ui.theme.KeyboardThemes.reload(context)
+                                    veilResetToken++
+                                }
+                            }) {
+                                Text("恢复默认", style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+                    CustomImageVeilSlider(dark = false, resetToken = veilResetToken, onChanged = onImageChanged)
+                    CustomImageVeilSlider(dark = true, resetToken = veilResetToken, onChanged = onImageChanged)
                 }
             }
         }

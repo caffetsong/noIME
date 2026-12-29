@@ -20,40 +20,88 @@ class SemicolonShiftKeyTest {
     }
 
     /**
-     * 12-08/12-09 统一辅助码候选栏入口（方案 B）：
-     * - 不再占用 Shift 键或九键「符」键，统一在候选栏右侧进入；
-     * - 仅开「双拼直接辅助」且未开「笔画与声调辅助」时隐藏「辅」键，省出候选宽度；
-     * - 开启笔画与声调、间接辅助、全拼/九键或已打开补码时显示「辅」键。
+     * 12-10 辅助码方案与触发方式解耦：
+     * - 选用形码表（小鹤形码/自然码）或开启声调笔画，绝不会自动强制显示「辅」键（chipTriggerEnabled = false）；
+     * - 仅当用户显式开启「候选栏显示『辅』键」（chipTriggerEnabled = true）且当前存在可用的辅助码（strokeToneEnabled 或 shapeAuxActive）时才在组词中显示；
+     * - 开了「辅」键时，补码已处于打开态（auxCodeOpen = true）始终显示以便收起；没开时 ; 引导打开补码也不显示（12-13）。
      */
     @Test
-    fun auxChipShowsOnCandidateBarAcrossSupportedLayoutsWhileComposing() {
-        assertFalse(auxCodeChipShown(auxEnabled = true, layoutSupports = true, isAsciiMode = false,
-            isComposing = false, inputText = "", auxCodeOpen = false))
-        assertTrue(auxCodeChipShown(auxEnabled = true, layoutSupports = true, isAsciiMode = false,
-            isComposing = true, inputText = "hc", auxCodeOpen = false))
-        assertTrue(auxCodeChipShown(auxEnabled = true, layoutSupports = true, isAsciiMode = false,
-            isComposing = true, inputText = "74", auxCodeOpen = false))
-        assertTrue(auxCodeChipShown(auxEnabled = true, layoutSupports = true, isAsciiMode = false,
-            isComposing = false, inputText = "", auxCodeOpen = true))
-        assertFalse(auxCodeChipShown(auxEnabled = false, layoutSupports = true, isAsciiMode = false,
-            isComposing = true, inputText = "hc", auxCodeOpen = false))
-        assertFalse(auxCodeChipShown(auxEnabled = true, layoutSupports = true, isAsciiMode = true,
-            isComposing = true, inputText = "hc", auxCodeOpen = false))
-        // 纯双拼直接辅助（未开笔画声调且当前方案布局支持直接辅助）→ 隐藏「辅」键。
-        assertFalse(auxCodeChipShown(auxEnabled = true, layoutSupports = true, isAsciiMode = false,
-            isComposing = true, inputText = "hc", auxCodeOpen = false,
-            strokeToneEnabled = false, directAuxActive = true))
-        // 同配置下切到全拼或九键（directAuxActive = false）→ 照常显示「辅」键。
-        assertTrue(auxCodeChipShown(auxEnabled = true, layoutSupports = true, isAsciiMode = false,
-            isComposing = true, inputText = "hao", auxCodeOpen = false,
-            strokeToneEnabled = false, directAuxActive = false))
-        // 开了笔画与声调辅助时，即使同时开直接辅助也要显示「辅」键。
-        assertTrue(auxCodeChipShown(auxEnabled = true, layoutSupports = true, isAsciiMode = false,
-            isComposing = true, inputText = "hc", auxCodeOpen = false,
-            strokeToneEnabled = true, directAuxActive = true))
-        // 已经打开补码时必须显示「辅」键，方便收起。
-        assertTrue(auxCodeChipShown(auxEnabled = true, layoutSupports = true, isAsciiMode = false,
-            isComposing = true, inputText = "hc", auxCodeOpen = true,
-            strokeToneEnabled = false, directAuxActive = true))
+    fun auxChipShowsOnlyWhenExplicitChipTriggerIsEnabled() {
+        // 默认未开「候选栏显示『辅』键」：即便开了小鹤形码（shapeAuxActive = true）或笔画声调，也绝不显示「辅」键。
+        assertFalse(auxCodeChipShown(
+            layoutSupports = true, isAsciiMode = false, isComposing = true, inputText = "xiao",
+            auxCodeOpen = false, chipTriggerEnabled = false, strokeToneEnabled = false, shapeAuxActive = true,
+        ))
+        assertFalse(auxCodeChipShown(
+            layoutSupports = true, isAsciiMode = false, isComposing = true, inputText = "74",
+            auxCodeOpen = false, chipTriggerEnabled = false, strokeToneEnabled = true, shapeAuxActive = false,
+        ))
+        // 显式开启「候选栏显示『辅』键」：未组词不显示，组词且有有效辅助码时显示。
+        assertFalse(auxCodeChipShown(
+            layoutSupports = true, isAsciiMode = false, isComposing = false, inputText = "",
+            auxCodeOpen = false, chipTriggerEnabled = true, strokeToneEnabled = true, shapeAuxActive = false,
+        ))
+        assertTrue(auxCodeChipShown(
+            layoutSupports = true, isAsciiMode = false, isComposing = true, inputText = "xiao",
+            auxCodeOpen = false, chipTriggerEnabled = true, strokeToneEnabled = false, shapeAuxActive = true,
+        ))
+        assertTrue(auxCodeChipShown(
+            layoutSupports = true, isAsciiMode = false, isComposing = true, inputText = "74",
+            auxCodeOpen = false, chipTriggerEnabled = true, strokeToneEnabled = true, shapeAuxActive = false,
+        ))
+        // 九键无实体键盘且未开笔画声调（shapeAuxActive = false, strokeToneEnabled = false）：即便开了「辅」键开关也不显示空按钮。
+        assertFalse(auxCodeChipShown(
+            layoutSupports = true, isAsciiMode = false, isComposing = true, inputText = "74",
+            auxCodeOpen = false, chipTriggerEnabled = true, strokeToneEnabled = false, shapeAuxActive = false,
+        ))
+        // 英文模式不显示。
+        assertFalse(auxCodeChipShown(
+            layoutSupports = true, isAsciiMode = true, isComposing = true, inputText = "hc",
+            auxCodeOpen = false, chipTriggerEnabled = true, strokeToneEnabled = true, shapeAuxActive = true,
+        ))
+        // 12-13 他：全拼 + 小鹤形码，没开「辅」键，按 ; 引导打开了补码 → 也不出「辅」键（只看触发方式，不看开了哪种形码）。
+        assertFalse(auxCodeChipShown(
+            layoutSupports = true, isAsciiMode = false, isComposing = true, inputText = "xiao",
+            auxCodeOpen = true, chipTriggerEnabled = false, strokeToneEnabled = false, shapeAuxActive = true,
+        ))
+        // 开了「辅」键：补码开着时一直显示，方便收起（含刚上屏、拼音已空的那一下）。
+        assertTrue(auxCodeChipShown(
+            layoutSupports = true, isAsciiMode = false, isComposing = true, inputText = "hc",
+            auxCodeOpen = true, chipTriggerEnabled = true, strokeToneEnabled = false, shapeAuxActive = true,
+        ))
+        assertTrue(auxCodeChipShown(
+            layoutSupports = true, isAsciiMode = false, isComposing = false, inputText = "",
+            auxCodeOpen = true, chipTriggerEnabled = true, strokeToneEnabled = true, shapeAuxActive = false,
+        ))
+    }
+
+    @Test
+    fun strokeTonePadAndExpandedStrokeRowRespectSwitches() {
+        // 关闭「笔画与声调辅助」后，无论是小鹤/自然码还是 14 键/九键/26 键，点「辅」都绝不弹声调笔画小键盘。
+        assertFalse(com.kingzcheung.xime.service.AuxCodeController.shouldUsePad(
+            hardware = false, strokeToneEnabled = false, hasShapeSchema = true, canTypeShapeLetters = true))
+        assertFalse(com.kingzcheung.xime.service.AuxCodeController.shouldUsePad(
+            hardware = false, strokeToneEnabled = false, hasShapeSchema = true, canTypeShapeLetters = false))
+        assertFalse(com.kingzcheung.xime.service.AuxCodeController.shouldUsePad(
+            hardware = false, strokeToneEnabled = false, hasShapeSchema = false, canTypeShapeLetters = true))
+        // 即使开启了「笔画与声调辅助」，只要选了小鹤/自然码形码表，在 14 键/26 键上按「辅」仍优先敲形码字母对，不弹笔画声调小键盘。
+        assertFalse(com.kingzcheung.xime.service.AuxCodeController.shouldUsePad(
+            hardware = false, strokeToneEnabled = true, hasShapeSchema = true, canTypeShapeLetters = true))
+        // 仅在开启「笔画与声调辅助」且（未选形码表，或当前为九键无法敲字母）时才弹笔画声调小键盘。
+        assertTrue(com.kingzcheung.xime.service.AuxCodeController.shouldUsePad(
+            hardware = false, strokeToneEnabled = true, hasShapeSchema = false, canTypeShapeLetters = true))
+        assertTrue(com.kingzcheung.xime.service.AuxCodeController.shouldUsePad(
+            hardware = false, strokeToneEnabled = true, hasShapeSchema = true, canTypeShapeLetters = false))
+
+        // 展开候选页底部「笔画筛选」行：笔画与声调辅助和键盘笔画辅助都关闭时绝不出现。
+        assertFalse(expandedStrokeFilterShown(
+            isAsciiMode = false, showHandwritingCandidates = false, hasStrokeTable = true,
+            isChinese = true, strokeToneEnabled = false, strokeAssistSlideEnabled = false))
+        assertTrue(expandedStrokeFilterShown(
+            isAsciiMode = false, showHandwritingCandidates = false, hasStrokeTable = true,
+            isChinese = true, strokeToneEnabled = true, strokeAssistSlideEnabled = false))
+        assertTrue(expandedStrokeFilterShown(
+            isAsciiMode = false, showHandwritingCandidates = false, hasStrokeTable = true,
+            isChinese = true, strokeToneEnabled = false, strokeAssistSlideEnabled = true))
     }
 }

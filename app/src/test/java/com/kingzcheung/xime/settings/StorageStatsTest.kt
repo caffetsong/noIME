@@ -1,6 +1,8 @@
 package com.kingzcheung.xime.settings
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeNotNull
 import org.junit.Rule
 import org.junit.Test
@@ -10,7 +12,7 @@ import java.nio.file.Files
 import java.nio.file.attribute.BasicFileAttributes
 
 /**
- * StorageStats 纯逻辑单测：目录递归求和与总计（不依赖 Android Context）。
+ * StorageStats 纯逻辑单测：目录递归求和、总计、可选类目隐藏与外部目录精确清理。
  */
 class StorageStatsTest {
 
@@ -78,6 +80,51 @@ class StorageStatsTest {
             category(50L),
         )
         assertEquals(400L, StorageStats.totalSize(categories))
+    }
+
+    @Test
+    fun `0字节可选外部类目自动隐藏但非零时展示且可清理`() {
+        val visible = StorageStats.filterVisibleCategories(
+            listOf(
+                StorageStats.Category(StorageStats.ID_MODELS, "离线模型", "", 0L, clearable = true),
+                StorageStats.Category(StorageStats.ID_SPEECH_TUNING, "语音调优录音", "", 0L, clearable = true),
+                StorageStats.Category(StorageStats.ID_PERSONAL_HANDWRITING, "个人手写模型", "", 805_000_000L, clearable = true),
+                StorageStats.Category(StorageStats.ID_OTHER, "其他数据", "", 1024L, clearable = false),
+            )
+        )
+        assertEquals(
+            listOf(StorageStats.ID_MODELS, StorageStats.ID_PERSONAL_HANDWRITING, StorageStats.ID_OTHER),
+            visible.map { it.id }
+        )
+    }
+
+    @Test
+    fun `清理外部临时数据只删写明的快照和临时文件，不认识的一律留着`() {
+        val ext = tmp.newFolder("ext")
+        val speech = File(ext, "speech_tuning").apply { mkdirs(); File(this, "a.pcm").writeText("123") }
+        val hw = File(ext, "handwriting_models").apply { mkdirs(); File(this, "m.onnx").writeText("456") }
+        val dev = File(ext, "cyime-dev").apply { mkdirs(); File(this, "snap.tsv").writeText("789") }
+        val learn = File(ext, "learn.tsv").apply { writeText("abc") }
+        val unlearn = File(ext, "unlearn.tsv").apply { writeText("d") }
+        // 本机实测代价表、以后的版本新加的目录、用户 adb 推进来的东西：不认识就不删（12-13 P0 排查 R03）。
+        val perf = File(ext, "perf-costs.json").apply { writeText("{}") }
+        val future = File(ext, "future_dir").apply { mkdirs(); File(this, "keep.bin").writeText("k") }
+        val caption = File(ext, "caption-feed.wav").apply { writeText("w") }
+
+        assertEquals(1L + 3 + 3, StorageStats.devExportTargets(ext).sumOf { StorageStats.directorySize(it) })
+        assertTrue(StorageStats.clearDevExports(ext))
+        assertFalse(dev.exists())
+        assertFalse(learn.exists())
+        assertFalse(unlearn.exists())
+        assertTrue(perf.exists())
+        assertTrue(File(future, "keep.bin").exists())
+        assertTrue(caption.exists())
+        assertTrue(File(speech, "a.pcm").exists())
+        assertTrue(File(hw, "m.onnx").exists())
+        assertTrue(StorageStats.clearDevExports(null))
+
+        assertTrue(StorageStats.clearFileTargets(listOf(speech, hw, caption)))
+        assertEquals(2L + 1, StorageStats.directorySize(ext))
     }
 
     private fun category(size: Long, clearable: Boolean = true) = StorageStats.Category(

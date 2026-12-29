@@ -37,4 +37,6 @@ interface ICaptionService {
     boolean isHeld(IBinder session);
     /** 几个人在说话：0 自动（最多 6 人），1–6 按这个人数分 */
     void setPeopleCount(int count);
+    /** 「二次校正」：下一次 start 起，每句定稿后用这个目录的 Qwen3-ASR 再校一遍；空串 = 不校正 */
+    void setCorrection(String modelDir);
 }

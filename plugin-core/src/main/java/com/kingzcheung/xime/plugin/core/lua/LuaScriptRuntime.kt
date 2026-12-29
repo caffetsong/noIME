@@ -36,7 +36,8 @@ import kotlinx.coroutines.launch
  * ## 沙箱与隔离
  * - **一个插件一个 state**：每个 [LuaScriptRuntime] 持有独立的 `Globals`（独立 Lua 状态），
  *   插件间全局环境（`_G` 变量）、`require` 模块缓存完全隔离；一个插件的脚本错误不影响其他插件。
- * - **危险库剥离**：不加载 io/os，剥离 luajava（Java 反射）、loadfile/dofile（任意文件加载）
+ * - **白名单标准库**（[LuaSandbox]）：只装 string/table/math/bit32/coroutine 和基础函数；
+ *   io/os/luajava/debug 不装，`package` 只剩 `loaded`，loadfile/dofile 去掉，只能 load 源码
  * - **受限 require**：只能从插件包 libs/ 目录加载 .lua 模块，禁止路径穿越与 Java 类
  * - **宿主白名单 API**：仅注入 `host`（见 [LuaHostApi]）：config/log/resource
  */
@@ -60,6 +61,11 @@ class LuaScriptRuntime(
 
     companion object {
         private const val TAG = "LuaRuntime"
+
+        /** `require(名字)` 能拿到的宿主内置 Lua 模块（资源路径）。插件 libs/ 里同名的文件不会盖掉它们。 */
+        internal val BUILTIN_LUA_MODULES = mapOf(
+            "cyime_ai" to "/com/kingzcheung/xime/plugin/core/builtin/cyime_ai.lua",
+        )
 
         /** 插件业务调用（load/call/onLoad/onUnload）超时：覆盖同步 HTTP 最长 30s 与用户自定义
          *  timeout，超时后插件被标记中毒（不再执行任何 Lua 代码，直到宿主重载插件）。 */
@@ -489,10 +495,9 @@ class LuaScriptRuntime(
     }
 
     private fun buildSandbox(): Globals {
-        // JsePlatform 自动配置 compiler 与 loader；随后剥离全部危险库
-        val g = org.luaj.vm2.lib.jse.JsePlatform.standardGlobals()
-        // Keep the instruction hook private: plugins must not replace/disable it.
-        g.load(object : org.luaj.vm2.lib.DebugLib() {
+        // 白名单构造：只有纯计算的标准库，见 LuaSandbox。
+        // 执行预算钩子由宿主私有持有：插件拿不到 debug 表，不能替换或关掉它。
+        val g = LuaSandbox.newGlobals(object : org.luaj.vm2.lib.DebugLib() {
             private var instructions = 0
             override fun onInstruction(pc: Int, v: Varargs?, top: Int) {
                 if (++instructions and 1023 == 0) {
@@ -503,16 +508,6 @@ class LuaScriptRuntime(
             override fun onCall(c: org.luaj.vm2.LuaClosure?, args: Varargs?, stack: Array<LuaValue>?) {}
             override fun onReturn() {}
         })
-        g.get("package").get("loaded").set("debug", LuaValue.NIL)
-
-        // 危险库剥离：io/os（文件与系统调用）、luajava（Java 反射）、loadfile/dofile（任意文件加载）、
-        // debug（getregistry/getmetatable 可篡改宿主注入表与注册表，扩大攻击面）
-        g.set("os", LuaValue.NIL)
-        g.set("io", LuaValue.NIL)
-        g.set("luajava", LuaValue.NIL)
-        g.set("loadfile", LuaValue.NIL)
-        g.set("dofile", LuaValue.NIL)
-        g.set("debug", LuaValue.NIL)
 
         g.set("print", luaFunction { args ->
             api.log(args.tojstring())
@@ -530,6 +525,16 @@ class LuaScriptRuntime(
                     loadedModules[name]?.let { return@luaFunction it }
                     if (name == "chaizi_data") {
                         val module = BuiltinChaiziModule.createLuaTable()
+                        loadedModules[name] = module
+                        return@luaFunction module
+                    }
+                    // 宿主内置 Lua 模块（翻译、AI 改写、AI 回复共用的 AI 接口，见 builtin/cyime_ai.lua）：
+                    // 在调用它的插件的沙箱里跑，用的是那个插件自己的 host。
+                    BUILTIN_LUA_MODULES[name]?.let { path ->
+                        val source = LuaScriptRuntime::class.java.getResourceAsStream(path)
+                            ?.use { it.readBytes().toString(Charsets.UTF_8) }
+                            ?: throw LuaError("module '$name' missing from host")
+                        val module = g.load(source, "@$name").call().takeIf { it.istable() } ?: LuaValue.TRUE
                         loadedModules[name] = module
                         return@luaFunction module
                     }

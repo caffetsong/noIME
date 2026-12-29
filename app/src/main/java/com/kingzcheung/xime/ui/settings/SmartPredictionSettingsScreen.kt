@@ -219,6 +219,7 @@ fun SmartPredictionSettingsContent(
             item {
                 LearningDataControls(
                     unique = uiState.cacheSize, observations = uiState.observations,
+                    phrasePairs = uiState.phrasePairs,
                     profileSize = uiState.profileSize, busy = uiState.isSaving,
                     status = uiState.learningStatus,
                     onSave = viewModel::saveUserData, onRefresh = viewModel::refreshCacheSize,
@@ -252,13 +253,14 @@ internal fun PredictionSwitches(chineseEnabled: Boolean, loading: Boolean, onChi
 
 @Composable
 internal fun LearningDataControls(
-    unique: Int, observations: Long, profileSize: Int, busy: Boolean, status: String,
+    unique: Int, observations: Long, phrasePairs: Int = 0, profileSize: Int, busy: Boolean, status: String,
     onSave: () -> Unit, onRefresh: () -> Unit, onExport: () -> Unit, onImport: () -> Unit,
 ) {
     SettingsSection(title = "用户学习数据") {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("本机学习：$unique 种组合 · 累计 $observations 次")
-            Text("个人语料方案：$profileSize 条联想", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("词组搭配：$phrasePairs 种")
+            if (profileSize > 0) Text("个人语料方案：$profileSize 条联想", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("打字时自动学习，可导入导出。",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             // Stack actions so large fonts and narrow keyboards cannot clip labels.

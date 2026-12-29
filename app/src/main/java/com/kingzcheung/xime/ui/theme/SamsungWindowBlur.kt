@@ -58,7 +58,7 @@ internal object SamsungWindowBlur {
                 methods.fourCorners.invoke(builder, cornerRadiiPx[0], cornerRadiiPx[2], cornerRadiiPx[6], cornerRadiiPx[4])
             } else {
                 val uniform = if (cornerRadiiPx != null && cornerRadiiPx.size == 8)
-                    minOf(cornerRadiiPx[0], cornerRadiiPx[2], cornerRadiiPx[4], cornerRadiiPx[6]) else cornerRadiusPx
+                    maxOf(cornerRadiiPx[0], cornerRadiiPx[2], cornerRadiiPx[4], cornerRadiiPx[6]) else cornerRadiusPx
                 methods.corners.invoke(builder, uniform)
             }
             methods.apply.invoke(view, methods.build.invoke(builder))

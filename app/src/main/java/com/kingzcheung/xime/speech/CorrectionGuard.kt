@@ -79,8 +79,54 @@ object CorrectionGuard {
         // 5. 禁止明显语种或文字体系漂移（例如翻译成外语）
         if (!preservesScriptProfile(orig, cand)) return false
 
+        // 5b. 禁止删掉或残缺改写原有英文词/专有名词（如 Gemini Claude → Germanymanclo / Codex → Cex）
+        if (!preservesLatinWords(orig, cand)) return false
+
         // 6. 限制大幅扩写/缩写与归一化编辑距离
         return withinEditBudget(orig, cand)
+    }
+
+    private fun preservesLatinWords(orig: String, cand: String): Boolean {
+        val rawOrig = extractMatches(EN_WORD_REGEX, orig)
+        if (rawOrig.isEmpty()) return true
+        val rawCand = extractMatches(EN_WORD_REGEX, cand)
+        val origWords = dedupAdjacentWords(rawOrig.map { it.lowercase() })
+        val candWords = dedupAdjacentWords(rawCand.map { it.lowercase() })
+        val origSig = origWords.filter { it.length >= 3 }
+        if (origSig.isEmpty()) return true
+        if (candWords.isEmpty()) return false
+
+        val l1 = origWords.sumOf { it.length }
+        val l2 = candWords.sumOf { it.length }
+        // 多词英文被粘连成一个单 token（如 Gemini Claude → Germanymanclo），除非确属原词拼合（如 why fi / geminicloude）
+        if (origWords.size >= 2 && candWords.size == 1 && (origSig.size >= 2 || l1 >= 7)) {
+            val joined = origWords.joinToString("")
+            val cpJoined = toCodePoints(joined)
+            val cpCand = toCodePoints(candWords[0])
+            if (levenshtein(cpJoined, cpCand) > maxOf(1, joined.length / 4)) return false
+        }
+
+        // 每个较长英文词（>= 4 字母，如 Codex / Gemini / Claude）必须在候选中有保留或高相似拼写修正，不能被删掉或砍短
+        val candJoinedPairs = (0 until candWords.size - 1).map { candWords[it] + candWords[it + 1] }
+        val allCandTargets = candWords + candJoinedPairs
+        for (ow in origWords) {
+            if (ow.length < 4) continue
+            val owCp = toCodePoints(ow)
+            val maxEdits = maxOf(1, ow.length / 3)
+            val matched = allCandTargets.any { cw ->
+                cw == ow || (cw.length >= ow.length - 1 && levenshtein(owCp, toCodePoints(cw)) <= maxEdits)
+            }
+            if (!matched) return false
+        }
+        if (l2 + 2 < l1 && candWords.size < origWords.size) return false
+        return true
+    }
+
+    private fun dedupAdjacentWords(words: List<String>): List<String> {
+        if (words.size <= 1) return words
+        val out = ArrayList<String>(words.size)
+        for (w in words) if (out.isEmpty() || out.last() != w) out.add(w)
+        return out
     }
 
     private fun hasDisallowedFormattingOrWrapper(orig: String, cand: String): Boolean {

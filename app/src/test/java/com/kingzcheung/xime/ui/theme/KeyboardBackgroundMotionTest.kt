@@ -191,5 +191,8 @@ class KeyboardBackgroundMotionTest {
         assertFalse("省电", BackgroundMotionGate.systemAllows(powerSave = true, animationsOn = true))
         assertFalse("关了动画", BackgroundMotionGate.systemAllows(powerSave = false, animationsOn = false))
         assertTrue(BackgroundMotionGate.systemAllows(powerSave = false, animationsOn = true))
+        assertEquals(BackgroundMotionBlockReason.POWER_SAVE, backgroundMotionBlockReason(powerSave = true, animationsOn = true))
+        assertEquals(BackgroundMotionBlockReason.ANIMATIONS_DISABLED, backgroundMotionBlockReason(powerSave = false, animationsOn = false))
+        assertEquals(null, backgroundMotionBlockReason(powerSave = false, animationsOn = true))
     }
 }

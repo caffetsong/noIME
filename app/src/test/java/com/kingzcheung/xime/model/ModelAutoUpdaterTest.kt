@@ -49,9 +49,31 @@ class ModelAutoUpdaterTest {
             assertEquals("v1.2", ModelAutoUpdater.pendingUpdate(hand, hand.versions.first { it.version == old }, null)?.version)
         val ngram = CandidateModelCatalog.models.first { it.id == CandidateModelCatalog.NGRAM }
         val latest = ModelAutoUpdater.latestVersion(ngram)!!
-        for (old in ngram.versions.drop(1)) assertEquals(latest.version, ModelAutoUpdater.pendingUpdate(ngram, old, null)?.version)
+        for (old in ngram.versions.drop(1).filterNot { it.alternative })
+            assertEquals(latest.version, ModelAutoUpdater.pendingUpdate(ngram, old, null)?.version)
         val grammar = CandidateModelCatalog.models.first { it.id == CandidateModelCatalog.GRAMMAR }
         assertNull(ModelAutoUpdater.pendingUpdate(grammar, grammar.versions.last(), null))
+    }
+
+    /**
+     * #1214、#1229：r6pro 和 r5pro 是同一代里的两种选择，谁装着都不自动换成另一种。2026-12-22 起默认是 r6pro：
+     * 装着 r5pro 的老用户在 Wi-Fi 下也不自动换，想换在版本卡片上换。
+     */
+    @Test fun alternativeOfTheNewestVersionIsNotTreatedAsOld() {
+        val ngram = CandidateModelCatalog.models.first { it.id == CandidateModelCatalog.NGRAM }
+        val r7 = ngram.versions.first { it.version == "v11b-190m-r7pro" }
+        val r6 = ngram.versions.first { it.version == "v10d-r6pro" }
+        val r5 = ngram.versions.first { it.version == "v10d-dr5pro" }
+        assertEquals(r7, ModelAutoUpdater.latestVersion(ngram))
+        assertTrue(r6.alternative)
+        assertTrue(r5.alternative)
+        for (installed in listOf(r5, r6, r7)) {
+            assertNull(ModelAutoUpdater.pendingUpdate(ngram, installed, null))
+            // 前面出了新一代：照常算有新版，除非用户固定在这一版。
+            val next = ngram.copy(versions = listOf(ModelVersion(version = "v12")) + ngram.versions)
+            assertEquals("v12", ModelAutoUpdater.pendingUpdate(next, installed, null)?.version)
+            assertNull(ModelAutoUpdater.pendingUpdate(next, installed, installed.version))
+        }
     }
 
     @Test fun failedAttemptsBackOffAndStopAfterLimit() {

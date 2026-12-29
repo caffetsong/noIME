@@ -36,6 +36,8 @@ bool IsPinned(const std::string& code, const std::string& text);
 int PinnedPlace(const std::string& code, const std::string& text);
 // 1-based place of `text` in the menu of the active code as it is shown now; 0 when not among the first 200.
 int MenuPlace(rime::Context* context, const std::string& text);
+// Moved down after the user deleted it under the active code (sentence_block.h).
+bool Blocked(rime::Context* context, const std::string& text);
 // Pins (only a text the menu of the active code offers) to the front or unpins `text` for the active code,
 // saves the file and refreshes the menu. True when the pin state now is the requested one. `schema` is recorded
 // with a new pin (empty: unknown).

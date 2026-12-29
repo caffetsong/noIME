@@ -26,7 +26,21 @@ object WindowsPairingProtocol {
         return peer.copy(name = name, token = token)
     }
 
-    fun localOrigin(value: String): String {
+    fun isOverlayAddress(address: InetAddress): Boolean {
+        val b = address.address
+        return b.size == 4 && (b[0].toInt() and 0xff) == 100 && ((b[1].toInt() and 0xff) in 64..127)
+    }
+
+    /** 本地网络里的地址。二维码、自动发现给出的只认这种。 */
+    fun localOrigin(value: String): String = origin(value, sharedRange = false)
+
+    /**
+     * 已经配对的电脑自己通过 `/api/status` 的 `overlay` 给出的地址：除了本地网络，还放行 100.64.0.0/10
+     * （Tailscale 等组网软件用的，#1234）。运营商也用这个地址段，所以只在有配对钥匙、证书指纹对得上的连接里用。
+     */
+    fun peerOrigin(value: String): String = origin(value, sharedRange = true)
+
+    private fun origin(value: String, sharedRange: Boolean): String {
         val uri = URI(value)
         require(uri.scheme == "https" && uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null)
         require(uri.path.isNullOrEmpty() || uri.path == "/")
@@ -35,7 +49,8 @@ object WindowsPairingProtocol {
         val address = InetAddress.getByName(host)
         val bytes = address.address
         require(address.isLoopbackAddress || address.isSiteLocalAddress || address.isLinkLocalAddress ||
-            (bytes.size == 16 && (bytes[0].toInt() and 0xfe) == 0xfc))
+            (bytes.size == 16 && (bytes[0].toInt() and 0xfe) == 0xfc) ||
+            (sharedRange && isOverlayAddress(address)))
         require(uri.port in 1..65535)
         return value.trimEnd('/')
     }
@@ -113,5 +128,24 @@ object WindowsPairingProtocol {
         require(text.isNotBlank() && !text.contains('\u0000') && profile.size <= 65536)
         require(profile.hash == json.getString("hash") && profile.size == json.getLong("size"))
         return profile
+    }
+
+    fun profileOrImage(json: JSONObject): ClipboardProfile {
+        if (json.getString("type") == "image") {
+            val dataName = if (json.isNull("data_name")) null else json.getString("data_name")
+            val source = if (json.isNull("source")) null else json.optString("source").takeIf { it.isNotEmpty() }
+            val candidate = ClipboardProfile(
+                type = "image",
+                hash = json.getString("hash"),
+                text = json.optString("text", ""),
+                hasData = json.getBoolean("has_data"),
+                dataName = dataName,
+                size = json.getLong("size"),
+                source = source,
+            )
+            require(candidate.isValidImageOffer())
+            return candidate
+        }
+        return profile(json)
     }
 }

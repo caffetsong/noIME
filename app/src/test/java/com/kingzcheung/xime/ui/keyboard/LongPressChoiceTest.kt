@@ -1,6 +1,8 @@
 package com.kingzcheung.xime.ui.keyboard
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LongPressChoiceTest {
@@ -40,6 +42,22 @@ class LongPressChoiceTest {
         assertEquals("commit" to "ß", route("ß", spanish))
         // 其他键盘照旧直接上屏。
         assertEquals("commit" to "á", route("á"))
+    }
+
+    @Test
+    fun accentPickedFromAnUppercaseBubbleIsNotAnExplicitLowercase() {
+        // 句首自动大写时气泡显示 Ñ（[longPressShownLabel] 跟着键帽），选了 Ñ 不能当成特意选小写，否则句首上屏 ñ。
+        val spanish = com.kingzcheung.xime.settings.LetterLanguage.SPANISH.extraLetters
+        val service = com.kingzcheung.xime.service.ExplicitLowercase
+        service.consume("")
+        var value = ""
+        commitLongPressChoice("ñ", { value = "commit:$it" }, { value = it }, spanish, shown = "Ñ")
+        assertEquals("ñ", value)
+        assertFalse(service.isPending("ñ"))
+        // 气泡显示的就是小写：照旧算特意选小写（#465）。
+        commitLongPressChoice("ñ", { value = "commit:$it" }, { value = it }, spanish, shown = "ñ")
+        assertTrue(service.isPending("ñ"))
+        service.consume("ñ")
     }
 
     @Test

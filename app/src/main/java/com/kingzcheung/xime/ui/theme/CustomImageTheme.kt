@@ -30,11 +30,12 @@ object CustomImageTheme {
     /** 动态背景的轮播图片：同一前缀（[isCustomImage] 照样认、删除图片时一起删），换主图时留着。 */
     private const val SLIDE_PREFIX = FILE_PREFIX + "slide-"
     /**
-     * 遮罩强度，与大漠流金一致。照片纯黑（浅色）或纯白（深色）处压过之后，
-     * 按键文字对底仍有 6:1 以上，次要的候选文字约 3.5:1。
+     * 图片默认遮罩预设（12-28 用户拍板）：浅色 30%（保留照片通透色彩，配合 30% 玻璃按键），深色 70%（压暗高亮背景保证白字对比度）。
      */
-    private const val OVERLAY_ALPHA = 0.72f
-    /** 用户调过的遮罩（背景图片 › 浅色遮罩／深色遮罩）；没调过按 [OVERLAY_ALPHA]。 */
+    const val DEFAULT_VEIL_LIGHT = 0.30f
+    const val DEFAULT_VEIL_DARK = 0.70f
+    fun defaultVeil(dark: Boolean): Float = if (dark) DEFAULT_VEIL_DARK else DEFAULT_VEIL_LIGHT
+    /** 用户调过的遮罩（背景图片 › 浅色遮罩／深色遮罩）；没调过按 [defaultVeil]。 */
     private const val KEY_VEIL_LIGHT = "custom_theme_image_veil_light"
     private const val KEY_VEIL_DARK = "custom_theme_image_veil_dark"
     /** 遮罩最高 90%：再高图片几乎看不见，和不用图片一样。 */
@@ -85,14 +86,24 @@ object CustomImageTheme {
         if (currentThemeId == ID) SettingsPreferences.getPrefsPublic(context).getString(KEY_BASE, null) ?: SoftBlueTheme.ID
         else currentThemeId
 
-    /** 图片上压的遮罩（0 不压，越大图片越淡、按键文字越清楚）；浅色、深色各自一份。 */
-    fun veil(context: Context, dark: Boolean): Float =
-        SettingsPreferences.getPrefsPublic(context).getFloat(if (dark) KEY_VEIL_DARK else KEY_VEIL_LIGHT, OVERLAY_ALPHA)
-            .takeIf { it.isFinite() }?.coerceIn(0f, MAX_VEIL) ?: OVERLAY_ALPHA
+    /** 图片上压的遮罩（0 不压，越大图片越淡、按键文字越清楚）；浅色默认 30%、深色默认 70%，各自独立保存。 */
+    fun veil(context: Context, dark: Boolean): Float {
+        val prefs = SettingsPreferences.getPrefsPublic(context)
+        val raw = if (dark) prefs.getFloat(KEY_VEIL_DARK, DEFAULT_VEIL_DARK)
+            else prefs.getFloat(KEY_VEIL_LIGHT, DEFAULT_VEIL_LIGHT)
+        return raw.takeIf { it.isFinite() }?.coerceIn(0f, MAX_VEIL) ?: defaultVeil(dark)
+    }
 
     fun setVeil(context: Context, dark: Boolean, value: Float) {
         SettingsPreferences.getPrefsPublic(context).edit()
             .putFloat(if (dark) KEY_VEIL_DARK else KEY_VEIL_LIGHT, value.coerceIn(0f, MAX_VEIL)).apply()
+    }
+
+    fun resetVeil(context: Context) {
+        SettingsPreferences.getPrefsPublic(context).edit()
+            .remove(KEY_VEIL_LIGHT)
+            .remove(KEY_VEIL_DARK)
+            .apply()
     }
 
     /** 已存的摆放；旧版本没有这一项，按原来的居中铺满。 */
@@ -109,7 +120,7 @@ object CustomImageTheme {
 
     /** 调整页预览用：[baseId] 的配色加上还没存的 [src] 与 [placement]，遮罩用已存的 [veilLight]/[veilDark]。 */
     internal fun preview(themes: List<KeyboardColorScheme>, baseId: String, src: String, placement: ThemeImagePlacement,
-        veilLight: Float = OVERLAY_ALPHA, veilDark: Float = OVERLAY_ALPHA) =
+        veilLight: Float = DEFAULT_VEIL_LIGHT, veilDark: Float = DEFAULT_VEIL_DARK) =
         resolveBase(themes, baseId)?.let { scheme(it, src, placement, veilLight, veilDark) }
 
     /**

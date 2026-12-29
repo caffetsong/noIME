@@ -1,6 +1,11 @@
 package com.kingzcheung.xime.ui.caption
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.PowerManager
+import androidx.core.content.ContextCompat
 
 /** A window the floating bar can be drawn in (public: the services implementing it are). */
 interface CaptionFloatHost {
@@ -23,6 +28,10 @@ interface CaptionFloatHost {
  *
  * One bar at a time: when a call starts, the call bar takes over and this one pauses and hides;
  * after hang-up it resumes (see [CallCaptionService]).
+ *
+ * Screen off (12-14): nobody can see a floating bar, so the microphone / sound capture stops and starts
+ * again when the screen comes back on. Before, a tablet kept listening 42 minutes after the screen went
+ * off (17:47–18:29) and could not sleep. Calls keep their own bar and are not touched here.
  */
 internal object CaptionFloat {
     private const val PREFS = "caption_mode"
@@ -68,12 +77,79 @@ internal object CaptionFloat {
         controller = page
         shownOn = host
         host.showFloat(page)
+        watchScreen(context)
+        // The page usually stops because the screen went off: then nothing floats visibly, stop listening now.
+        if (!interactive(context)) screenOff()
         return true
+    }
+
+    private var screenReceiver: BroadcastReceiver? = null
+    private var screenContext: Context? = null
+    /** Listening was stopped because the screen went off; it starts again when the screen comes on. */
+    private var pausedForScreen = false
+
+    private fun interactive(context: Context): Boolean =
+        context.getSystemService(PowerManager::class.java)?.isInteractive ?: true
+
+    private fun watchScreen(context: Context) {
+        if (screenReceiver != null) return
+        val app = context.applicationContext ?: context
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, intent: Intent) {
+                when (intent.action) {
+                    Intent.ACTION_SCREEN_OFF -> screenOff()
+                    Intent.ACTION_SCREEN_ON -> screenOn()
+                }
+            }
+        }
+        val filter = IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON) }
+        if (runCatching { ContextCompat.registerReceiver(app, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED) }.isSuccess) {
+            screenReceiver = receiver
+            screenContext = app
+        }
+    }
+
+    private fun stopWatchingScreen() {
+        pausedForScreen = false
+        val receiver = screenReceiver ?: return
+        runCatching { screenContext?.unregisterReceiver(receiver) }
+        screenReceiver = null
+        screenContext = null
+    }
+
+    internal fun screenOff() {
+        val c = controller ?: return
+        val active = c.status == CaptionController.Status.Listening || c.status == CaptionController.Status.Starting ||
+            c.status == CaptionController.Status.Held
+        if (!active) return
+        pausedForScreen = true
+        c.pause()
+    }
+
+    /** Hang-up with the floating captions waiting: start now, or when the screen comes on if it is off. */
+    internal fun startUnlessScreenOff(context: Context, c: CaptionController) {
+        if (c === controller && !interactive(context)) { c.resumeOnForeground = false; pausedForScreen = true; return }
+        c.resumeOnForeground = false
+        c.start()
+    }
+
+    internal fun screenOn() {
+        if (!pausedForScreen) return
+        pausedForScreen = false
+        val c = controller ?: return
+        // During a call the call bar owns the microphone: the floating captions go on after hang-up.
+        val call = service?.takeIf { it.busyWithCall }
+        if (call != null) { c.resumeOnForeground = true; call.resumeFloatAfterCall(); return }
+        c.resumeOnForeground = false
+        c.start()
     }
 
     /** The page is back (or a new page opened): returns the floating controller, if any, and hides the bar. */
     fun giveBack(): CaptionController? {
         val c = controller ?: return null
+        // Back on the page (it resumes itself in onStart when it had been listening).
+        if (pausedForScreen) c.resumeOnForeground = true
+        stopWatchingScreen()
         controller = null
         shownOn?.hideFloat()
         shownOn = null
@@ -83,6 +159,7 @@ internal object CaptionFloat {
     /** Closed from the bar: captions stop; the page continues them when it is opened again. */
     fun closed() {
         shownOn = null
+        stopWatchingScreen()
         val c = controller ?: return
         controller = null
         // Nothing floats any more: the capture grant (and the system's capture icon) goes too; the page asks again.

@@ -95,31 +95,32 @@ class FixedKeyboardBottomInsetTest {
         assertEquals(17, SettingsPreferences.getKeyboardBottomPaddingDp(activity))
     }
 
-    /** 决策表在固定键盘上的结果（OPPO：navigation_mode 写得不可靠，只看它的厂商开关和 inset）。 */
+    /** 统一窗口几何模型：只看真实可见的可点/按钮/缺口区域，不再按品牌硬编码猜谜。 */
     @Test fun autoFollowsTheDecisionTable() {
         ShadowBuild.setManufacturer("OPPO")
-        // 4 navigation_mode=2：贴到底，只躲屏幕缺口；系统报的可点区域（常是整条按钮框）不留位（11-03）。
+        // 手势导航无可见按钮：直接贴到底，仅避让屏幕底部缺口。
         mode(2)
         assertEquals(0, measure())
         assertEquals(16, measure(cutout = 16))
-        assertEquals(0, measure(controls = 48))
-        assertEquals(16, measure(controls = 48, cutout = 16))
-        mode(0)
-        // 5 可点区域占满：三键。
+        // 手势导航下系统显式报告了可点按钮区（tappable=48）：统一保护按键不被挡。
         assertEquals(48, measure(controls = 48))
-        // 6 navigation_mode 写 0，但底下没有能按的东西（11-08「别让我看到底下有缝」）：贴到底。
-        assertEquals(0, measure())
+        assertEquals(48, measure(controls = 48, cutout = 16))
+        mode(0)
+        // 可点区域占满：三键。
+        assertEquals(48, measure(controls = 48))
+        // 遗留 navigation_mode=0 但 mandatory 明显比导航栏矮（手势条）且无可点区：贴到底。
         assertEquals(0, measure(mandatory = 18))
-        assertEquals(16, measure(cutout = 16))
-        // 7 整条都是强制手势区、可点区域没报：说不清，整条留着。
+        assertEquals(16, measure(cutout = 16, mandatory = 18))
+        // 整条 nav=48 且 mode=0、mandatory=48（或 0）：三键整条留。
         assertEquals(48, measure(mandatory = 48))
-        // 4 厂商开关开着：手势。
+        assertEquals(48, measure())
+        // 厂商手势开关开启且无显式可点区：手势贴底。
         Settings.Secure.putInt(activity.contentResolver, "hide_navigationbar_enable", 1)
         assertEquals(0, measure(mandatory = 48))
-        // 3 厂商开关关着：三键，inset 什么都没报也整条留。
+        // 厂商手势开关关闭且 mode=0：三键整条留。
         Settings.Secure.putInt(activity.contentResolver, "hide_navigationbar_enable", 0)
         assertEquals(48, measure())
-        // 开关矛盾（mode=2 而厂商开关关）：看 inset。
+        // mode=2 无可点区贴底；有可点区保护。
         mode(2)
         assertEquals(0, measure())
         assertEquals(48, measure(controls = 48))
@@ -211,10 +212,11 @@ class FixedKeyboardBottomInsetTest {
             .setInsets(WindowInsets.Type.tappableElement(), Insets.of(0, 0, 0, 30))
             .setInsets(WindowInsets.Type.mandatorySystemGestures(), Insets.of(0, 0, 0, 18)).build()
         val normal = extractBottomInset(insets, activity.window)
-        assertEquals(0, fixedKeyboardMinimumInsetPx(insets, activity.window, normal))
+        assertEquals(30, fixedKeyboardMinimumInsetPx(insets, activity.window, normal))
         assertEquals(30, floatingMinimumInsetPx(activity.window, insets, normal))
         val zoneOnly = WindowInsets.Builder().setInsets(WindowInsets.Type.navigationBars(), Insets.of(0, 0, 0, 48))
             .setInsets(WindowInsets.Type.mandatorySystemGestures(), Insets.of(0, 0, 0, 18)).build()
+        assertEquals(0, fixedKeyboardMinimumInsetPx(zoneOnly, activity.window, 48))
         assertEquals(18, floatingMinimumInsetPx(activity.window, zoneOnly, 48))
         assertEquals(48, SettingsPreferences.getFloatingOffsetY(activity, defaultDp = 48))
         // 手势区没报：按 32dp 留，拖条整段都能拖。
@@ -233,8 +235,9 @@ class FixedKeyboardBottomInsetTest {
         mode(0)
         val insets = WindowInsets.Builder().setInsets(WindowInsets.Type.navigationBars(), Insets.of(0, 0, 0, 48)).build()
         val line = bottomNavDiagnostic(activity, readBottomNav(insets, activity, activity.window),
-            SettingsPreferences.KeyboardBottomPosition.AUTO, -4, 44)
-        for (part in listOf("Android ", "CyIME ", "navigation_mode=0", "导航栏 48", "第2步 三键", "底部位置 自动 调整 -4 dp", "留 44 dp"))
+            SettingsPreferences.KeyboardBottomPosition.AUTO, 0, 44, reservedPx = 4, windowGapPx = 0,
+            navBarColorArgb = 0xFF1A1A1D.toInt(), lightNavIcons = false)
+        for (part in listOf("Android ", "CyIME ", "mode=0", "nav=48", "三键(safe=48dp)", "winGap=0px", "hostGap=4px", "kept=44dp", "navBg=#FF1A1A1D", "lightIcons=false"))
             org.junit.Assert.assertTrue("$part 不在 $line", part in line)
         SettingsPreferences.setKeyboardBottomDiagnostic(activity, line)
         assertEquals(line, SettingsPreferences.getKeyboardBottomDiagnostic(activity))
@@ -242,19 +245,13 @@ class FixedKeyboardBottomInsetTest {
 
     @Test fun vendorKeyboardBarTracksTheSystemSwitchAndActualControls() {
         mode(2)
-        for ((maker, key) in listOf("vivo" to "navigation_gesture_on", "iQOO" to "navigation_gesture_on",
-            "OPPO" to "hide_navigationbar_enable", "OnePlus" to "hide_navigationbar_enable", "realme" to "hide_navigationbar_enable")) {
+        // 统一当帧几何不再按品牌猜谜：任何厂商只要显式报告了 tappable > 0 就保护，为 0 就贴底。
+        for (maker in listOf("vivo", "iQOO", "OPPO", "OnePlus", "realme", "Xiaomi", "samsung")) {
             ShadowBuild.setManufacturer(maker)
-            val resolver = activity.contentResolver
-            Settings.Secure.putInt(resolver, key, 1)
-            Settings.Secure.putString(resolver, "show_keyboard_button", null)
             assertEquals(maker, 48, measure(controls = 48, mandatory = 48))
-            assertEquals(maker, 0, measure(controls = 48, mandatory = 16))
-            Settings.Secure.putInt(resolver, "show_keyboard_button", 1)
             assertEquals(maker, 48, measure(controls = 48, mandatory = 16))
             assertEquals(maker, 0, measure(controls = 0, mandatory = 16))
-            Settings.Secure.putInt(resolver, "show_keyboard_button", 0)
-            assertEquals(maker, 0, measure(controls = 48, mandatory = 48))
+            assertEquals(maker, 0, measure(controls = 0, mandatory = 48))
         }
     }
 
@@ -279,6 +276,9 @@ class FixedKeyboardBottomInsetTest {
     @Test fun onlySpaceAlreadyReservedOutsideTheKeyboardIsDeducted() {
         assertEquals(126, remainingBottomInsetPx(126, 0, 126))
         assertEquals(0, remainingBottomInsetPx(126, 126, 126))
+        // 48/49/50 px 连续抵扣，不再因为 OEM 多 2 px 就跳回整条 48 px。
+        assertEquals(0, remainingBottomInsetPx(48, 49, 48))
+        assertEquals(0, remainingBottomInsetPx(48, 50, 48))
         assertEquals(87, remainingBottomInsetPx(126, 39, 126))
         assertEquals(57, remainingBottomInsetPx(96, 39, 126))
         assertEquals(0, remainingBottomInsetPx(0, 39, 126))
@@ -304,9 +304,9 @@ class FixedKeyboardBottomInsetTest {
         val exact = android.view.View.MeasureSpec.EXACTLY
         decor.measure(android.view.View.MeasureSpec.makeMeasureSpec(360, exact), android.view.View.MeasureSpec.makeMeasureSpec(800, exact))
         decor.layout(0, 0, 360, 800)
-        // 第 3 步：系统按钮条 18 + 4 = 22，可点区域不再另算。
+        // 合并窗口内按钮框 (22) 与更高的可点区域 (32)，绝不丢掉更高的系统可点区。
         assertEquals(22, measure())
-        assertEquals(22, measure(controls = 32))
+        assertEquals(32, measure(controls = 32))
         frame.visibility = android.view.View.GONE
         assertEquals(0, measure())
         val host = android.view.View(activity)
@@ -369,7 +369,7 @@ class FixedKeyboardBottomInsetTest {
         assertEquals(460, fixedKeyboardTopPx(460, 340, 340, 800, null, 244, 36))
     }
 
-    /** 「贴到最底」说的是不给导航按钮留位：系统在键盘下面画了按钮那条也贴到屏幕底边；另两档照旧留着那条（11-10）。 */
+    /** 显式传入旧档位参数时仍兼容迁移；默认统一走自动当帧几何。 */
     @Test fun flushIgnoresTheSystemImeButtonsButTheOtherChoicesKeepThem() {
         mode(2)
         val decor = activity.window.decorView as android.widget.FrameLayout
@@ -379,13 +379,13 @@ class FixedKeyboardBottomInsetTest {
         val exact = android.view.View.MeasureSpec.EXACTLY
         decor.measure(android.view.View.MeasureSpec.makeMeasureSpec(360, exact), android.view.View.MeasureSpec.makeMeasureSpec(800, exact))
         decor.layout(0, 0, 360, 800)
-        SettingsPreferences.setKeyboardBottomPosition(activity, SettingsPreferences.KeyboardBottomPosition.FLUSH)
-        assertEquals(0, measure())
-        assertEquals(12, measure(cutout = 12))
-        SettingsPreferences.setKeyboardBottomPosition(activity, SettingsPreferences.KeyboardBottomPosition.AUTO)
-        assertEquals(48, measure())
-        SettingsPreferences.setKeyboardBottomPosition(activity, SettingsPreferences.KeyboardBottomPosition.KEEP_BUTTONS)
-        assertEquals(48, measure())
+        val insets = WindowInsets.Builder().setInsets(WindowInsets.Type.navigationBars(), Insets.of(0, 0, 0, 48)).build()
+        val withCutout = WindowInsets.Builder().setInsets(WindowInsets.Type.navigationBars(), Insets.of(0, 0, 0, 48))
+            .apply { @Suppress("DEPRECATION") setDisplayCutout(DisplayCutout(Rect(0, 0, 0, 12), emptyList())) }.build()
+        assertEquals(0, fixedKeyboardMinimumInsetPx(insets, activity.window, 48, SettingsPreferences.KeyboardBottomPosition.FLUSH))
+        assertEquals(12, fixedKeyboardMinimumInsetPx(withCutout, activity.window, 48, SettingsPreferences.KeyboardBottomPosition.FLUSH))
+        assertEquals(48, fixedKeyboardMinimumInsetPx(insets, activity.window, 48, SettingsPreferences.KeyboardBottomPosition.AUTO))
+        assertEquals(48, fixedKeyboardMinimumInsetPx(insets, activity.window, 48, SettingsPreferences.KeyboardBottomPosition.KEEP_BUTTONS))
     }
 
     /** 键盘调节的底边把手要放在系统画的「切换输入法 / 收起键盘」那条上面（11-10 用户截图）：量出那条的上沿。 */
@@ -432,9 +432,7 @@ class FixedKeyboardBottomInsetTest {
                 .setTappableElementInsets(Insets.of(0, 0, 0, tappable)).build()
             return fixedKeyboardBottomInsetPx(insets, activity.window, extractBottomInset(insets, activity.window))
         }
-        assertEquals(0, measureQ(48))
-        assertEquals(0, measureQ(0))
-        SettingsPreferences.setKeyboardBottomPosition(activity, SettingsPreferences.KeyboardBottomPosition.KEEP_BUTTONS)
         assertEquals(48, measureQ(48))
+        assertEquals(0, measureQ(0))
     }
 }

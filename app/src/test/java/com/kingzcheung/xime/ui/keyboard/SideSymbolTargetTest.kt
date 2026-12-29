@@ -33,6 +33,16 @@ class SideSymbolTargetTest {
         assertEquals(listOf("；", "：", "！", "？", "，", "。"), SideSymbolTarget.HANDWRITING_ROW.resolve(null))
     }
 
+    @Test fun defaultPunctuationFollowsFullAndHalfWidth() {
+        // GitHub 620：九键侧栏切到半角还是出「，」。没自己设置的栏，默认标点按全角/半角出。
+        assertEquals(listOf(";", ":", "!", "?", ",", "."), SideSymbolTarget.HANDWRITING_ROW.resolve(null, full = false))
+        assertEquals(listOf("；", "：", "！", "？", "，", "。"), SideSymbolTarget.HANDWRITING_ROW.resolve(null, full = true))
+        // 自己填的格照填的出，只有补齐的默认格换宽度。
+        assertEquals(listOf("！", ",", "."), SideSymbolTarget.HANDWRITING.resolve(listOf("！"), full = false))
+        // 数字和运算符不分全角半角。
+        assertEquals(listOf("+", "-", "*", "/"), SideSymbolTarget.NUMBER.resolve(null, full = true))
+    }
+
     @Test fun numberRailKeepsItsOperatorsUntilEditedAlone() {
         // 旧的共用列表不顶掉数字键盘左栏：没单独改过就是原来的 + - * /。
         val shared = KeyboardInputPreferences(fixedSymbols = "，\n。\n……")

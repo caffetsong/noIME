@@ -51,6 +51,27 @@ internal object PairedSymbols {
         return literal to CommitCaret.NONE
     }
 
+    /**
+     * 屏幕/实体键盘字面符号上屏决策：
+     * - 显式成对键（如符号面板「（）」「()」「“”」）始终整对上屏且光标居中；
+     * - 符号面板（[fromSymbolPanel] = true）上已并排提供双括号与单括号键，点单括号键一律只上屏该单边符号，不重复补另一半；
+     * - 主打字键盘（角标、长按、侧栏）在开启「输入成对符号」时对单边开头符号自动补全配对。
+     */
+    fun resolveLiteralCommit(
+        literal: String,
+        hardware: Boolean,
+        hostSwallowsText: Boolean,
+        pairedSymbolsEnabled: Boolean,
+        fromSymbolPanel: Boolean = false,
+    ): Pair<String, CommitCaret> {
+        val wholePair = if (hardware) null else wholePairCaret(literal)
+        return when {
+            wholePair != null -> literal to (if (hostSwallowsText) CommitCaret.NONE else wholePair)
+            !hardware && !fromSymbolPanel && !hostSwallowsText && pairedSymbolsEnabled -> commitFor(literal)
+            else -> literal to CommitCaret.NONE
+        }
+    }
+
     /** 光标正好夹在一对空符号中间（如 “|”）。 */
     fun isEmptyPairAround(before: CharSequence?, after: CharSequence?): Boolean {
         val open = before?.lastOrNull()?.toString() ?: return false

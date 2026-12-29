@@ -278,7 +278,18 @@ object EmojiData {
 
     /** 系统字体画不画得出来；判断不了时当画得出。 */
     fun canDraw(emoji: String): Boolean =
-        glyphPaint.let { paint -> paint == null || runCatching { paint.hasGlyph(emoji) }.getOrDefault(true) }
+        glyphPaint.let { paint -> paint == null || runCatching { hasDrawableGlyph(emoji, paint::hasGlyph) }.getOrDefault(true) }
+
+    /**
+     * 「一个字符 + U+FE0F」（🈶️ 这类）整串查不到时，再查字符本身：有的系统字体、用户换的字体画得出字符，
+     * 只是没登记它的表情变体，整串查会说没有，面板里就少了能正常显示的表情（#1220、#1221）。
+     * 多个字符拼成的（家庭、旗帜、键帽）拼不出来会散成几个，照旧按整串查。
+     */
+    internal fun hasDrawableGlyph(emoji: String, hasGlyph: (String) -> Boolean): Boolean {
+        if (hasGlyph(emoji)) return true
+        val base = emoji.removeSuffix("\uFE0F")
+        return base != emoji && base.isNotEmpty() && base.codePointCount(0, base.length) == 1 && hasGlyph(base)
+    }
 
     /**
      * 长按的肤色：系统字体有这些肤色才给（👯、🤼 的肤色是 Emoji 17.0 才有的，旧字体画成表情加方块）。

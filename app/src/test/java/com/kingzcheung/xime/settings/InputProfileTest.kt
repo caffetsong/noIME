@@ -38,8 +38,9 @@ class InputProfileTest {
 
     @Test fun `scheme preview uses requested codes without applying Flypy to other variants`() {
         assertEquals("pin'yin", InputProfiles.schemePreview(entry("rime_ice").profile))
-        assertEquals("xn'he'ul'pb", InputProfiles.schemePreview(entry("double_pinyin_flypy").profile))
-        assertNotEquals("xn'he'ul'pb", InputProfiles.schemePreview(entry("double_pinyin_mspy").profile))
+        assertEquals("ul'pb", InputProfiles.schemePreview(entry("double_pinyin_flypy").profile))
+        assertEquals("ul'pb", InputProfiles.schemePreview(entry("double_pinyin_flypy_14jian").profile))
+        assertNotEquals("ul'pb", InputProfiles.schemePreview(entry("double_pinyin_mspy").profile))
     }
 
     @Test fun `scheme options retain concrete double pinyin variants and real targets`() {

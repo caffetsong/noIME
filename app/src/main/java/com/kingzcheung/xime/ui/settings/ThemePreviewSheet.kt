@@ -1,6 +1,23 @@
 package com.kingzcheung.xime.ui.settings
 
-import com.kingzcheung.xime.ui.theme.LocalSelectedCandidateWeight
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.em
+import com.kingzcheung.xime.keyboard.ToolbarButton
+import com.kingzcheung.xime.ui.keyboard.AppFonts
+import com.kingzcheung.xime.ui.keyboard.actionKeyIcon
+import com.kingzcheung.xime.ui.keyboard.keyHintColor
+import com.kingzcheung.xime.ui.theme.LocalThemeLook
+import com.kingzcheung.xime.ui.theme.ThemeEnterStyle
+import com.kingzcheung.xime.ui.theme.ThemeIcons
+import com.kingzcheung.xime.ui.theme.ThemeLook
+import com.kingzcheung.xime.ui.theme.ThemeSpaceStyle
+import com.kingzcheung.xime.ui.theme.currentThemeLook
+import com.kingzcheung.xime.ui.theme.themeKeyShadow
+import com.kingzcheung.xime.viewmodel.ShiftMode
 import com.kingzcheung.xime.ui.theme.KeyShapes
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -77,9 +94,9 @@ import com.kingzcheung.xime.ui.theme.KeyboardThemes
 import com.kingzcheung.xime.ui.theme.keyboardBackground
 import kotlinx.coroutines.launch
 
-private val QWERTY_ROW0 = listOf("Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P")
-private val QWERTY_ROW1 = listOf("A", "S", "D", "F", "G", "H", "J", "K", "L")
-private val QWERTY_ROW2 = listOf("Z", "X", "C", "V", "B", "N", "M")
+private val QWERTY_ROW0 = listOf("Q" to "1", "W" to "2", "E" to "3", "R" to "4", "T" to "5", "Y" to "6", "U" to "7", "I" to "8", "O" to "9", "P" to "0")
+private val QWERTY_ROW1 = listOf("A" to "@", "S" to "*", "D" to "`", "F" to "%", "G" to "\\", "H" to "-", "J" to "+", "K" to "(", "L" to ")")
+private val QWERTY_ROW2 = listOf("Z" to "!", "X" to "\"", "C" to "'", "V" to ":", "B" to ";", "N" to "/", "M" to "?")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -89,7 +106,8 @@ fun ThemePreviewSheet(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    val glass = remember(theme.id) { FrostedGlassPreferences.readProfiles(context) }
+    val glass = remember(theme.id) { FrostedGlassPreferences.readProfiles(context).let {
+        if (FrostedGlassPreferences.themeAllowsGlass(context, theme.id)) it else it.withEnabled(false) } }
     AppearancePreviewSheet(theme.name, theme, glass, onApply, onDismiss)
 }
 
@@ -229,7 +247,8 @@ private fun ThemePreviewPager(
                         .background(glassPreviewHost(preview.isDark)) else Modifier),
                 contentAlignment = Alignment.Center,
             ) {
-                CompositionLocalProvider(LocalKeyboardInputPreferences provides KeyboardInputPreferences(
+                val basePrefs = com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences(preview.isDark)
+                CompositionLocalProvider(LocalKeyboardInputPreferences provides basePrefs.copy(
                     frostedGlass = previewGlass)) {
                     ThemeKeyboardPreview(
                         theme = theme,
@@ -298,7 +317,10 @@ internal fun ThemeKeyboardPreview(
     val specialKeyColor = com.kingzcheung.xime.ui.theme.resolvedSpecialKeyColor(theme, isDark,
         (if (isDark) kbColors.specialKeyBgColorDark else kbColors.specialKeyBgColor)?.let(longToColor))
     val enterKeyColor = KeyboardThemes.getEnterKeyColor(colorThemeId, isDark)
-    val specialTextColor = if (isDark) Color.White else KeyboardThemes.getSpecialKeyTextColor(colorThemeId, false)
+    val enterTextColor = KeyboardThemes.getEnterKeyTextColor(colorThemeId, isDark)
+    val deleteKeyColor = KeyboardThemes.getDeleteKeyColor(colorThemeId, isDark)
+    val deleteTextColor = KeyboardThemes.getDeleteKeyTextColor(colorThemeId, isDark)
+    val specialTextColor = KeyboardThemes.getSpecialKeyTextColor(colorThemeId, isDark)
     val textColor = KeyboardThemes.getKeyTextColorOverride(colorThemeId, isDark)
         ?: if (isDark) longToColor(kbColors.keyTextColorDark) else longToColor(kbColors.keyTextColor)
     val keyColor = KeyboardThemes.getKeyBgColorOverride(colorThemeId, isDark)
@@ -308,13 +330,28 @@ internal fun ThemeKeyboardPreview(
         else longToColor(kbColors.candidateTextColor)
     val selectedTextColor = KeyboardThemes.getCandidateSelectedTextColorOverride(colorThemeId, isDark)
         ?: if (isDark) theme.candidateSelectedTextColorDark else theme.candidateSelectedTextColorLight
+    val candidateBarBg = if (isDark) theme.candidateBarBgDark else theme.candidateBarBgLight
+    val dividerColor = KeyboardThemes.getDividerColor(colorThemeId, isDark)
     val context = LocalContext.current
     val candidateTextSize = SettingsPreferences.getCandidateTextSize(context)
+    val showCornerHints = remember(context) { SettingsPreferences.isSwipeUpHintsEnabled(context) }
 
-    val cornerRadius = KeysConfigHelper.getKeyboardKeyConfig().cornerRadius.dp
+    val look = theme.look
+    val baseCorner = look?.cornerRadius ?: KeysConfigHelper.configuredKeyCornerRadius()
+    val cornerRadius = look?.resolveCornerRadius(KeyShapes.current.radius(baseCorner).dp, 30f)
+        ?: KeyShapes.current.radius(baseCorner).dp
+    val baseShadow = KeysConfigHelper.getKeyboardShadow()
+    val previewShadow = baseShadow.copy(
+        enabled = look?.shadow ?: baseShadow.enabled,
+        shapeRadius = cornerRadius.value.toInt(),
+    )
+    val hGap = (4f * (look?.visualGapScaleX ?: 1f)).coerceIn(3f, 6f).dp
+    val vPad = (2f * (look?.visualGapScaleY ?: 1f)).coerceIn(1.5f, 3.4f).dp
 
     CompositionLocalProvider(
+        LocalThemeLook provides look,
         LocalKeyCornerRadius provides cornerRadius,
+        LocalPreviewKeyShadow provides previewShadow,
     ) {
         Box(
             modifier = modifier
@@ -324,108 +361,161 @@ internal fun ThemeKeyboardPreview(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
+                    .padding(bottom = 8.dp),
             ) {
-                // 主题预览只有 50dp 高，字号最多按 22sp 画（候选栏放大见 candidateBarTextSp）。
-                CandidateBarPreview(accent, candidateTextColor, selectedTextColor,
-                    com.kingzcheung.xime.ui.keyboard.candidateBarTextSp(candidateTextSize))
+                // 主题预览栏：左侧展示候选与选中胶囊样式，右侧同步展示工具栏图标与展开箭头风格。
+                CandidateBarPreview(
+                    accent = accent,
+                    textColor = candidateTextColor,
+                    selectedTextColor = selectedTextColor,
+                    barBackground = if (look?.candidateBarDistinctSurface == true) candidateBarBg else Color.Transparent,
+                    dividerColor = dividerColor,
+                    isDark = isDark,
+                    textSize = com.kingzcheung.xime.ui.keyboard.candidateBarTextSp(candidateTextSize),
+                )
 
-                Column(modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)) {
-                    // Row 1: QWERTYUIOP
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(horizontal = 4.dp),
+                ) {
+                    val keyPad = Modifier.padding(horizontal = 0.5.dp, vertical = vPad)
+                    // Row 1: QWERTYUIOP + 右上角数字角标
                     Box(modifier = Modifier.weight(1f)) {
                         Row(
                             modifier = Modifier.fillMaxSize(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(hGap),
                         ) {
-                            QWERTY_ROW0.forEach { key ->
+                            QWERTY_ROW0.forEach { (key, hint) ->
                                 PreviewKey(
-                                    key,
-                                    keyColor,
-                                    textColor,
-                                    1f,
-                                    extraModifier = Modifier.padding(0.5.dp, 2.dp)
+                                    label = key,
+                                    color = keyColor,
+                                    textColor = textColor,
+                                    weight = 1f,
+                                    cornerHint = hint.takeIf { showCornerHints },
+                                    isTypingKey = true,
+                                    extraModifier = keyPad,
                                 )
                             }
                         }
                     }
 
-                    // Row 2: ASDFGHJKL
+                    // Row 2: ASDFGHJKL + 右上角符号角标
                     Box(modifier = Modifier.weight(1f)) {
                         Row(
                             modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(hGap),
                         ) {
-                            QWERTY_ROW1.forEach { key ->
+                            QWERTY_ROW1.forEach { (key, hint) ->
                                 PreviewKey(
-                                    key,
-                                    keyColor,
-                                    textColor,
-                                    1f,
-                                    extraModifier = Modifier.padding(0.5.dp, 2.dp)
+                                    label = key,
+                                    color = keyColor,
+                                    textColor = textColor,
+                                    weight = 1f,
+                                    cornerHint = hint.takeIf { showCornerHints },
+                                    isTypingKey = true,
+                                    extraModifier = keyPad,
                                 )
                             }
                         }
                     }
 
-                    // Row 3: Shift ZXCVBNM Backspace
+                    // Row 3: Shift + ZXCVBNM + Backspace（展示主题图标与退格专属强调色）
                     Row(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
                             .fillMaxHeight(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(hGap),
                     ) {
                         PreviewKey(
                             label = "",
-                            icon = rememberVectorPainter(com.kingzcheung.xime.ui.keyboard.ShiftKeyIcons.Off),
-                            color = specialKeyColor, textColor = specialTextColor, weight = 1.4f,
-                            extraModifier = Modifier.padding(0.5.dp, 2.dp)
+                            icon = rememberVectorPainter(
+                                com.kingzcheung.xime.ui.keyboard.ShiftKeyIcons.forMode(ShiftMode.OFF, look?.iconStyle)
+                            ),
+                            color = specialKeyColor,
+                            textColor = specialTextColor,
+                            weight = 1.4f,
+                            extraModifier = keyPad,
                         )
 
                         Row(
                             modifier = Modifier
                                 .weight(7f)
                                 .fillMaxHeight(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(hGap),
                         ) {
-                            QWERTY_ROW2.forEach { key ->
+                            QWERTY_ROW2.forEach { (key, hint) ->
                                 PreviewKey(
-                                    key,
-                                    keyColor,
-                                    textColor,
-                                    1f,
-                                    extraModifier = Modifier.padding(0.5.dp, 2.dp)
+                                    label = key,
+                                    color = keyColor,
+                                    textColor = textColor,
+                                    weight = 1f,
+                                    cornerHint = hint.takeIf { showCornerHints },
+                                    isTypingKey = true,
+                                    extraModifier = keyPad,
                                 )
                             }
                         }
 
+                        val deleteVector = ThemeIcons.backspace(look?.iconStyle) ?: Icons.AutoMirrored.Filled.Backspace
                         PreviewKey(
                             label = "",
-                            icon = rememberVectorPainter(Icons.AutoMirrored.Filled.Backspace),
-                            color = specialKeyColor, textColor = specialTextColor, weight = 1.4f,
-                            extraModifier = Modifier.padding(0.5.dp, 2.dp)
+                            icon = rememberVectorPainter(deleteVector),
+                            color = deleteKeyColor,
+                            textColor = deleteTextColor,
+                            weight = 1.4f,
+                            extraModifier = keyPad,
                         )
                     }
 
-                    // Row 4: 和真键盘默认底排一样（符号、数字是两个键）：!@# 123 ， 空格 。 地球 确定
+                    // Row 4: !@# 123 ， 空格 。 地球 回车（完整还原空格胶囊、地球图标与回车胶囊/复合键帽）
                     val bottom = com.kingzcheung.xime.ui.keyboard.QwertyBottomRowWeights.Standard
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(hGap),
                     ) {
-                        val keyPad = Modifier.padding(0.5.dp, 2.dp)
-                        PreviewKey("!@#", specialKeyColor, specialTextColor, bottom.mode, extraModifier = keyPad)
-                        PreviewKey("123", specialKeyColor, specialTextColor, bottom.mode, extraModifier = keyPad)
+                        val symbolVector = ThemeIcons.symbolMode(look?.iconStyle)
+                        PreviewKey(
+                            label = if (symbolVector != null) "" else "!@#",
+                            color = specialKeyColor,
+                            textColor = specialTextColor,
+                            weight = bottom.mode,
+                            icon = symbolVector?.let { rememberVectorPainter(it) },
+                            fontSize = 11.sp,
+                            extraModifier = keyPad,
+                        )
+                        PreviewKey("123", specialKeyColor, specialTextColor, bottom.mode, fontSize = 12.sp, extraModifier = keyPad)
                         PreviewKey("，", keyColor, textColor, bottom.punctuation, extraModifier = keyPad)
-                        PreviewKey("空格", keyColor, textColor, bottom.space - bottom.punctuation, fontSize = 9.sp, extraModifier = keyPad)
+                        PreviewSpaceKey(
+                            color = keyColor,
+                            textColor = textColor,
+                            weight = bottom.space - bottom.punctuation,
+                            extraModifier = keyPad,
+                        )
                         PreviewKey("。", keyColor, textColor, bottom.punctuation, extraModifier = keyPad)
-                        PreviewKey("", specialKeyColor, specialTextColor, bottom.language,
-                            icon = rememberVectorPainter(Icons.Default.Language), extraModifier = keyPad)
-                        PreviewKey("确定", enterKeyColor, specialTextColor, bottom.enter, extraModifier = keyPad)
+                        val globeVector = ThemeIcons.globe(look?.iconStyle) ?: Icons.Default.Language
+                        PreviewKey(
+                            label = "",
+                            color = specialKeyColor,
+                            textColor = specialTextColor,
+                            weight = bottom.language,
+                            icon = rememberVectorPainter(globeVector),
+                            extraModifier = keyPad,
+                        )
+                        val enterVector = actionKeyIcon("回车", look?.iconStyle)
+                        PreviewKey(
+                            label = "",
+                            icon = rememberVectorPainter(enterVector),
+                            color = enterKeyColor,
+                            textColor = enterTextColor,
+                            weight = bottom.enter,
+                            enterStyle = look?.enterStyle,
+                            extraModifier = keyPad,
+                        )
                     }
                 }
             }
@@ -438,36 +528,102 @@ private fun CandidateBarPreview(
     accent: Color,
     textColor: Color,
     selectedTextColor: Color,
+    barBackground: Color,
+    dividerColor: Color,
+    isDark: Boolean,
     textSize: Int,
 ) {
+    val look = currentThemeLook()
+    val glass = LocalKeyboardInputPreferences.current.frostedGlass
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .height(50.dp)
-            .padding(horizontal = 8.dp),
+            .background(if (glass.enabled) Color.Transparent else barBackground)
+            .then(
+                if (!glass.enabled && look?.toolbarBottomHairline == true) {
+                    Modifier.drawBehind {
+                        val strokePx = 0.8.dp.toPx()
+                        drawLine(
+                            color = dividerColor,
+                            start = Offset(10.dp.toPx(), size.height - strokePx / 2f),
+                            end = Offset((size.width - 10.dp.toPx()).coerceAtLeast(10.dp.toPx()), size.height - strokePx / 2f),
+                            strokeWidth = strokePx,
+                        )
+                    }
+                } else Modifier
+            )
+            .padding(horizontal = 10.dp),
         verticalArrangement = Arrangement.Center,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val leadingDisc = look?.toolbarLeadingDisc(isDark)
+            if (leadingDisc != null) {
+                val pebbleCorner = 6.5.dp
+                val shadowAlpha = if (isDark) 0.24f else 0.085f
+                Box(
+                    modifier = Modifier
+                        .size(width = 15.0.dp, height = 15.8.dp)
+                        .drawBehind {
+                            drawRoundRect(
+                                color = Color.Black.copy(alpha = shadowAlpha),
+                                topLeft = Offset(0f, 1.1.dp.toPx()),
+                                size = size,
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(pebbleCorner.toPx()),
+                            )
+                        }
+                        .clip(RoundedCornerShape(pebbleCorner))
+                        .background(leadingDisc),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(4.4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.96f)))
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+            }
             PreviewCandidate(
                 text = "NoIME",
                 isSelected = true,
                 accent = accent,
                 textColor = textColor,
                 selectedTextColor = selectedTextColor,
-                textSize = textSize
+                isDark = isDark,
+                textSize = textSize,
             )
-            Spacer(modifier = Modifier.width(4.dp))
+            Spacer(modifier = Modifier.width(6.dp))
             PreviewCandidate(
                 text = "输入法",
                 isSelected = false,
                 accent = accent,
                 textColor = textColor,
                 selectedTextColor = selectedTextColor,
-                textSize = textSize
+                isDark = isDark,
+                textSize = textSize,
             )
+            Spacer(modifier = Modifier.weight(1f))
+            // 工具栏与展开箭头图标风格实时预览
+            val iconStyle = look?.iconStyle
+            val sampleTools = listOf(ToolbarButton.EMOJI, ToolbarButton.SCHEMA, ToolbarButton.VOICE)
+            sampleTools.forEach { btn ->
+                val vec = ThemeIcons.toolbar(btn, active = false, voiceReady = false, style = iconStyle) ?: btn.icon
+                Icon(
+                    imageVector = vec,
+                    contentDescription = null,
+                    tint = textColor.copy(alpha = 0.85f),
+                    modifier = Modifier.padding(horizontal = 5.dp).size(18.dp),
+                )
+            }
+            val expandVec = ThemeIcons.expandChevron(iconStyle)
+            if (expandVec != null) {
+                Icon(
+                    imageVector = expandVec,
+                    contentDescription = null,
+                    tint = textColor.copy(alpha = 0.85f),
+                    modifier = Modifier.padding(start = 4.dp).size(18.dp),
+                )
+            }
         }
     }
 }
@@ -479,21 +635,146 @@ private fun PreviewCandidate(
     accent: Color,
     textColor: Color,
     selectedTextColor: Color,
+    isDark: Boolean,
     textSize: Int,
 ) {
+    val look = currentThemeLook()
+    val isPill = look?.candidatePillShape == true
+    val fill = if (!isSelected) Color.Transparent
+        else look?.candidateSelectedFill(isDark) ?: accent.copy(alpha = 0.2f)
+    val selectedWeight = look?.chineseLabelWeight ?: com.kingzcheung.xime.ui.theme.LocalSelectedCandidateWeight.current
+    val weight = if (isSelected) selectedWeight else (look?.chineseLabelWeight ?: FontWeight.Normal)
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(5.dp))
-            .background(if (isSelected) accent.copy(alpha = 0.2f) else Color.Transparent)
-            .padding(horizontal = 6.dp, vertical = 4.dp),
+            .clip(if (isPill) CircleShape else RoundedCornerShape(5.dp))
+            .background(fill)
+            .padding(horizontal = if (isPill && isSelected) 11.dp else 6.dp, vertical = 4.dp),
     ) {
         Text(
             text = text,
-            color = if (isSelected && LocalSelectedCandidateWeight.current != FontWeight.Normal) selectedTextColor else textColor,
+            color = if (isSelected && (isPill || selectedWeight != FontWeight.Normal)) selectedTextColor else textColor,
             fontSize = textSize.sp,
-            fontWeight = if (isSelected) LocalSelectedCandidateWeight.current else FontWeight.Normal,
+            fontWeight = weight,
             maxLines = 1,
         )
+    }
+}
+
+private val LocalPreviewKeyShadow = androidx.compose.runtime.staticCompositionLocalOf<com.kingzcheung.xime.settings.KeyboardShadowConfig?> { null }
+
+@Composable
+private fun RowScope.PreviewSpaceKey(
+    color: Color,
+    textColor: Color,
+    weight: Float,
+    extraModifier: Modifier = Modifier,
+) {
+    val look = currentThemeLook()
+    val glass = LocalKeyboardInputPreferences.current.frostedGlass
+    val shadow = LocalPreviewKeyShadow.current ?: KeysConfigHelper.getKeyboardShadow()
+    val spaceStyle = look?.spaceStyle
+    val isCapsule = spaceStyle != null
+    val effectiveColor = if (look != null) look.varyKeyTone(color, "space_capsule") else color
+    val cornerRadius = LocalKeyCornerRadius.current
+    val shadowModifier = Modifier.themeKeyShadow(
+        look = look,
+        shadowEnabled = shadow.enabled,
+        shadowElevation = shadow.elevation.dp,
+        cornerRadius = cornerRadius,
+        backgroundColor = effectiveColor,
+        frostedGlassEnabled = glass.enabled,
+        capsule = isCapsule,
+        crispColor = ::crispShadowColor,
+    )
+    val isDarkCap = effectiveColor.luminance() < 0.45f
+    Box(
+        modifier = extraModifier
+            .weight(weight)
+            .fillMaxHeight()
+            .fillMaxWidth()
+            .then(shadowModifier)
+            .clip(if (isCapsule) CircleShape else RoundedCornerShape(cornerRadius))
+            .background(frostedKeyColor(effectiveColor, textColor, glass)),
+        contentAlignment = Alignment.Center,
+    ) {
+        when (spaceStyle) {
+            ThemeSpaceStyle.GEO_CAPSULE -> {
+                val tickColor = textColor.copy(alpha = 0.16f)
+                Row(
+                    Modifier.fillMaxWidth(0.58f).fillMaxHeight(0.42f),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Box(Modifier.width(1.dp).fillMaxHeight().background(tickColor))
+                    Box(Modifier.width(1.dp).fillMaxHeight().background(tickColor))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val dotColor = textColor.copy(alpha = 0.38f)
+                    repeat(3) {
+                        Box(Modifier.size(3.2.dp).clip(CircleShape).background(dotColor))
+                    }
+                }
+            }
+            ThemeSpaceStyle.SOFT_CAPSULE -> {
+                val textShadow = look.textShadow(isDarkCap)
+                val baseStyle = LocalTextStyle.current
+                val keyFont = AppFonts.keyFontFamilyFor(look)
+                val chevronVec = ThemeIcons.spaceChevron(look.iconStyle)
+                val chevronSlot = 13.dp
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (chevronVec != null) {
+                            Spacer(Modifier.width(chevronSlot))
+                        }
+                        androidx.compose.material3.Text(
+                            text = "空格",
+                            fontSize = 10.5.sp,
+                            lineHeight = 12.sp,
+                            color = textColor,
+                            fontWeight = look.weightForLabel("空格"),
+                            letterSpacing = 0.28.em,
+                            fontFamily = keyFont,
+                            style = if (textShadow != null) baseStyle.copy(shadow = textShadow) else baseStyle,
+                            maxLines = 1,
+                        )
+                        if (chevronVec != null) {
+                            Box(Modifier.width(chevronSlot), contentAlignment = Alignment.CenterEnd) {
+                                Icon(
+                                    imageVector = chevronVec,
+                                    contentDescription = null,
+                                    tint = textColor.copy(alpha = 0.25f),
+                                    modifier = Modifier.size(10.dp),
+                                )
+                            }
+                        }
+                    }
+                    if (!LocalKeyboardInputPreferences.current.hideFunctionKeyHints) {
+                        Spacer(Modifier.height(1.dp))
+                        androidx.compose.material3.Text(
+                            text = "SPACE AND VOICE",
+                            fontSize = 5.0.sp,
+                            lineHeight = 5.8.sp,
+                            color = textColor.copy(alpha = 0.48f),
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.04.em,
+                            fontFamily = keyFont,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+            null -> {
+                Text(
+                    text = "空格",
+                    fontSize = 10.sp,
+                    color = textColor,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 
@@ -504,26 +785,29 @@ private fun RowScope.PreviewKey(
     textColor: Color,
     weight: Float,
     icon: Painter? = null,
-    fontSize: androidx.compose.ui.unit.TextUnit = 14.sp,
+    cornerHint: String? = null,
+    isTypingKey: Boolean = false,
+    enterStyle: ThemeEnterStyle? = null,
+    fontSize: TextUnit = 15.sp,
     extraModifier: Modifier = Modifier,
 ) {
+    val look = currentThemeLook()
     val glass = LocalKeyboardInputPreferences.current.frostedGlass
-    val shadow = KeysConfigHelper.getKeyboardShadow()
-    val density = LocalDensity.current
-    val shadowModifier = remember(shadow, KeyShapes.current, density, color, glass.enabled) {
-        if (shadow.enabled && !glass.enabled) {
-            val offsetPx = with(density) { shadow.elevation.dp.toPx() }
-            val cornerPx = with(density) { KeyShapes.current.radius(shadow.shapeRadius).dp.toPx() }
-            Modifier.drawBehind {
-                drawRoundRect(
-                    color = crispShadowColor(color),
-                    topLeft = Offset(0f, offsetPx),
-                    size = size,
-                    cornerRadius = CornerRadius(cornerPx),
-                )
-            }
-        } else Modifier
-    }
+    val shadow = LocalPreviewKeyShadow.current ?: KeysConfigHelper.getKeyboardShadow()
+    val effectiveColor = if (isTypingKey && look != null) look.varyKeyTone(color, label) else color
+    val isCapsule = enterStyle == ThemeEnterStyle.CAPSULE
+    val cornerRadius = LocalKeyCornerRadius.current
+    val shadowModifier = Modifier.themeKeyShadow(
+        look = look,
+        shadowEnabled = shadow.enabled,
+        shadowElevation = shadow.elevation.dp,
+        cornerRadius = cornerRadius,
+        backgroundColor = effectiveColor,
+        frostedGlassEnabled = glass.enabled,
+        capsule = isCapsule,
+        crispColor = ::crispShadowColor,
+    )
+    val isDarkKey = effectiveColor.luminance() < 0.45f
 
     Box(
         modifier = extraModifier
@@ -531,25 +815,55 @@ private fun RowScope.PreviewKey(
             .fillMaxHeight()
             .fillMaxWidth()
             .then(shadowModifier)
-            .clip(RoundedCornerShape(LocalKeyCornerRadius.current))
-            .background(frostedKeyColor(color, textColor, glass)),
+            .clip(if (isCapsule) CircleShape else RoundedCornerShape(cornerRadius))
+            .background(frostedKeyColor(effectiveColor, textColor, glass)),
         contentAlignment = Alignment.Center,
     ) {
+        if (enterStyle == ThemeEnterStyle.SOFT_COMPOUND && !glass.enabled) {
+            val innerTint = lerp(effectiveColor, textColor, if (isDarkKey) 0.16f else 0.088f)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 4.5.dp, vertical = 4.dp)
+                    .clip(CircleShape)
+                    .background(innerTint),
+            )
+        }
         if (icon != null) {
             Icon(
                 painter = icon,
                 contentDescription = null,
                 tint = textColor,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(19.dp),
             )
         } else {
-            Text(
+            val scaledSp = (fontSize.value * (look?.scaleForLabel(label) ?: 1f)).sp
+            val textShadow = look?.textShadow(isDarkKey)
+            val baseStyle = LocalTextStyle.current
+            androidx.compose.material3.Text(
                 text = label,
-                fontSize = fontSize,
+                fontSize = scaledSp,
                 color = textColor,
-                fontWeight = FontWeight.Medium,
+                fontWeight = look?.weightForLabel(label) ?: FontWeight.Medium,
+                letterSpacing = look?.letterSpacingForLabel(label) ?: TextUnit.Unspecified,
+                fontFamily = AppFonts.keyFontFamilyFor(look),
+                style = if (textShadow != null) baseStyle.copy(shadow = textShadow) else baseStyle,
+                textAlign = TextAlign.Center,
                 maxLines = 1,
             )
+            if (!cornerHint.isNullOrEmpty()) {
+                val hintPrefs = LocalKeyboardInputPreferences.current
+                val previewHintSp = 8f * hintPrefs.cornerHintScale
+                androidx.compose.material3.Text(
+                    text = cornerHint,
+                    fontSize = previewHintSp.sp,
+                    lineHeight = (previewHintSp * 1.12f).sp,
+                    color = keyHintColor(textColor, glass, look?.cornerHintAlpha ?: 0.5f, hintPrefs.cornerHintOpacity),
+                    fontWeight = FontWeight.Normal,
+                    maxLines = 1,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 1.5.dp, end = 3.5.dp),
+                )
+            }
         }
     }
 }

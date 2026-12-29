@@ -518,6 +518,27 @@ class HardwareCandidateNavigationTest {
         assertEquals(listOf(9, 6, 5), sizes)
     }
 
+    // 他 12-16：悬浮候选卡一组放 5 个，右方向键走过第 5 个翻到下一组，再左移回来：回来的这组照样 5 个、
+    // 高亮在第 5 个（编号 5），不能按 10 个分组、把高亮放到看不见的编号 0 上。
+    @Test fun walkingBackReturnsToTheGroupAsItWasShown() {
+        val navigation = HardwareCandidateNavigation()
+        navigation.reportShown(twentyCandidates.candidates.take(10), 5)
+        val first = HardwareCandidateSnapshot(1, pinyin26, twentyCandidates, false, windowStep = navigation.step(twentyCandidates))
+        assertEquals(5, first.words.size)
+        assertTrue(navigation.moveWindow(twentyCandidates, 1, stride = first.words.size))
+        assertEquals(5, navigation.windowStart(twentyCandidates))
+        // 第二组量出来放得下 6 个（字短）：只管第二组，不改第一组怎么分。
+        navigation.reportShown(twentyCandidates.candidates.drop(5).take(10), 6)
+        assertTrue(navigation.moveWindow(twentyCandidates, -1))
+        assertEquals(0, navigation.windowStart(twentyCandidates))
+        assertEquals(5, navigation.step(twentyCandidates, 0))
+        val back = HardwareCandidateSnapshot(1, pinyin26, twentyCandidates, false,
+            windowStart = 0, windowStep = navigation.step(twentyCandidates, 0))
+        assertEquals((1..5).map { "候选$it" }, back.words)
+        navigation.highlightTail(back)
+        assertEquals(4, navigation.selectedIndex(back))
+    }
+
     @Test fun anUnmeasuredRowKeepsTheNumberedTen() {
         val navigation = HardwareCandidateNavigation()
         assertEquals(HARDWARE_PAGE_SIZE, navigation.step(twentyCandidates))
@@ -582,5 +603,77 @@ class HardwareCandidateNavigationTest {
             physicalCandidateDecision(HardwareCandidateKey.SPACE, snapshot(), true))
         assertEquals(HardwareCandidateDecision.LiteralSpace,
             physicalCandidateDecision(HardwareCandidateKey.SPACE, snapshot(CandidateState(), english = true), false))
+    }
+
+    /** 12-10 用户反馈：贴底且首项为长整句时，不能把本组候选步长缩成 1 或把 12 项拆成 6+6，数字键 2..0 必须正常选满前 10 个候选。 */
+    @Test fun bottomDockedScrollableStripKeepsFullNumberedWindowAfterLongFirstSentence() {
+        val longSentencePage = CandidateState(
+            inputText = "ceshiceshiceshi",
+            isComposing = true,
+            candidates = listOf("测失策失策失策是", "测试", "侧室", "测视", "策士", "测", "侧", "册", "策", "厕", "恻", "测绘"),
+            hasNextPage = true,
+            engineRevision = 21L,
+        )
+        val navigation = HardwareCandidateNavigation()
+        // 即使此前悬浮态曾上报过只放下 1 个，切到贴底可横向滑动条并清除/覆盖步长后，2..0 数字键仍必须正常选词。
+        navigation.reportShown(longSentencePage.candidates.take(10), 1)
+        navigation.clearShown()
+        assertEquals(HARDWARE_PAGE_SIZE, navigation.step(longSentencePage))
+        val dockedSnapshot = HardwareCandidateSnapshot(1, pinyin26, longSentencePage, false,
+            windowStart = navigation.windowStart(longSentencePage), windowStep = HARDWARE_PAGE_SIZE, fixedStride = true)
+        assertEquals(10, dockedSnapshot.words.size)
+        for (digit in 1..9) {
+            assertEquals(HardwareCandidateDecision.Confirm(digit, false),
+                physicalCandidateDecision(HardwareCandidateKey.DIGIT, dockedSnapshot, true, digitIndex = digit))
+        }
+        assertTrue(navigation.moveWindow(longSentencePage, 1, stepOverride = HARDWARE_PAGE_SIZE, fixedStride = true))
+        assertEquals(10, navigation.windowStart(longSentencePage))
+    }
+
+    /** 12-10 用户反馈：物理键盘左右键逐个选候选词，走到组末翻到下一组首项，按左键翻回上一组时高亮落在上一组末项，空格确认高亮词。 */
+    @Test fun physicalLeftAndRightArrowsStepAcrossWindowsAndSpaceCommitsHighlightedCandidate() {
+        val navigation = HardwareCandidateNavigation()
+        val firstWindow = HardwareCandidateSnapshot(1, pinyin26, twentyCandidates, false,
+            windowStart = navigation.windowStart(twentyCandidates), windowStep = HARDWARE_PAGE_SIZE, fixedStride = true)
+        assertEquals(10, firstWindow.words.size)
+        // 连续按右键走到第 10 个候选（index = 9）。
+        for (expected in 1..9) {
+            assertEquals(
+                HardwareCandidateDecision.Highlight(expected),
+                navigation.decide(HardwareCandidateKey.RIGHT, firstWindow, true, pageAtBoundary = true),
+            )
+        }
+        assertEquals(9, navigation.selectedIndex(firstWindow))
+        assertEquals(
+            HardwareCandidateDecision.Confirm(9, false),
+            navigation.decide(HardwareCandidateKey.SPACE, firstWindow, true, pageAtBoundary = true),
+        )
+        // 再按一下右键：在组末触发翻到下一组（候选 11..20）。
+        assertEquals(
+            HardwareCandidateDecision.Page(1, wholeWindow = true),
+            navigation.decide(HardwareCandidateKey.RIGHT, firstWindow, true, pageAtBoundary = true),
+        )
+        assertTrue(navigation.moveWindow(twentyCandidates, 1, stride = firstWindow.words.size, fixedStride = true))
+        val secondWindow = HardwareCandidateSnapshot(1, pinyin26, twentyCandidates, false,
+            windowStart = navigation.windowStart(twentyCandidates), windowStep = HARDWARE_PAGE_SIZE, fixedStride = true)
+        assertEquals(10, secondWindow.windowStart)
+        // 在第二组首项（index = 0）按左键：翻回第一组，并通过 highlightTail 定位在第一组末项（index = 9）。
+        assertEquals(
+            HardwareCandidateDecision.Page(-1, wholeWindow = false),
+            navigation.decide(HardwareCandidateKey.LEFT, secondWindow, true, pageAtBoundary = true),
+        )
+        assertTrue(navigation.moveWindow(twentyCandidates, -1, fixedStride = true))
+        val backToFirst = HardwareCandidateSnapshot(1, pinyin26, twentyCandidates, false,
+            windowStart = navigation.windowStart(twentyCandidates), windowStep = HARDWARE_PAGE_SIZE, fixedStride = true)
+        navigation.highlightTail(backToFirst)
+        assertEquals(9, navigation.selectedIndex(backToFirst))
+        assertEquals(
+            HardwareCandidateDecision.Highlight(8),
+            navigation.decide(HardwareCandidateKey.LEFT, backToFirst, true, pageAtBoundary = true),
+        )
+        assertEquals(
+            HardwareCandidateDecision.Confirm(8, false),
+            navigation.decide(HardwareCandidateKey.SPACE, backToFirst, true, pageAtBoundary = true),
+        )
     }
 }

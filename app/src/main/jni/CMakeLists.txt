@@ -243,3 +243,23 @@ add_library(cyime_cpubench SHARED
 )
 target_compile_options(cyime_cpubench PRIVATE -O2)
 target_link_options(cyime_cpubench PRIVATE "-Wl,-z,max-page-size=16384")
+
+# Qualcomm Hexagon HTP NPU 动态加载桥（SenseVoiceQnn.kt，仅 arm64-v8a + 构建机提供 QNN_SDK_ROOT 时启用；
+# 未提供 QNN_SDK_ROOT 的环境如 F-Droid 仍可正常编译空桩并自动回退 CPU）。
+add_library(cyime_qnn SHARED
+    qnn/cyime_qnn_jni.cc
+)
+target_compile_features(cyime_qnn PRIVATE cxx_std_17)
+target_compile_options(cyime_qnn PRIVATE -O2)
+if(ANDROID_ABI STREQUAL "arm64-v8a")
+  if(NOT QNN_SDK_ROOT AND DEFINED ENV{QNN_SDK_ROOT})
+    set(QNN_SDK_ROOT "$ENV{QNN_SDK_ROOT}")
+  endif()
+  if(QNN_SDK_ROOT AND EXISTS "${QNN_SDK_ROOT}/include/QNN/QnnInterface.h")
+    target_compile_definitions(cyime_qnn PRIVATE CYIME_ENABLE_QNN=1)
+    target_include_directories(cyime_qnn PRIVATE "${QNN_SDK_ROOT}/include/QNN")
+    target_compile_options(cyime_qnn PRIVATE "-ffile-prefix-map=${QNN_SDK_ROOT}=")
+  endif()
+endif()
+target_link_libraries(cyime_qnn log dl)
+target_link_options(cyime_qnn PRIVATE "-Wl,-z,max-page-size=16384")

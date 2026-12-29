@@ -2,11 +2,13 @@ package com.kingzcheung.xime.ui.keyboard
 
 import com.kingzcheung.xime.keyboard.KeyboardPage
 import com.kingzcheung.xime.keyboard.OverlayRoute
+import kotlin.math.roundToInt
 
-/** 剪贴板及其拆词页、工具栏排列页共用同一套面板高度。 */
+/** 剪贴板及其拆词页、翻译页、工具栏排列页共用同一套面板高度。 */
 internal fun clipboardPanelCanExpand(page: KeyboardPage, resizing: Boolean, compact: Boolean): Boolean =
     !resizing && !compact && (page as? KeyboardPage.Overlay)?.route.let {
-        it is OverlayRoute.Clipboard || it is OverlayRoute.SplitWords || it is OverlayRoute.ToolbarCustomize
+        it is OverlayRoute.Clipboard || it is OverlayRoute.Phrases || it is OverlayRoute.SplitWords ||
+            it is OverlayRoute.ClipboardTranslate || it is OverlayRoute.ToolbarCustomize
     }
 
 internal data class ClipboardPanelBounds(val collapsed: Int, val expanded: Int) {
@@ -25,7 +27,45 @@ internal data class ClipboardPanelBounds(val collapsed: Int, val expanded: Int) 
             else -> wasExpanded
         }
     }
+
+    /**
+     * Where a released drag rests (他 12-13「剪贴板自定义大小 无效」：以前只认原高和最高两档，拖到想要的高度一松手就弹走)。
+     * null = back to the normal height. A slow release stays where the finger left it, up or down; a quick
+     * flick goes to the end it points at; a release near either end goes to that end. A small slow pull
+     * from the normal height still returns (the 20% of [shouldExpand]), so a brushed toolbar does not
+     * resize the panel.
+     */
+    fun settle(height: Float, startHeight: Float = collapsed.toFloat(),
+        wasExpanded: Boolean = false, velocityY: Float = 0f): Float? {
+        if (expanded <= collapsed) return null
+        val velocity = velocityY.takeIf { it.isFinite() } ?: 0f
+        if (velocity <= -CLIPBOARD_PANEL_FLING) return expanded.toFloat()
+        if (velocity >= CLIPBOARD_PANEL_FLING) return null
+        val rest = clamp(height)
+        if (!wasExpanded && rest - startHeight < (expanded - collapsed) * .2f) return null
+        val snap = maxOf(CLIPBOARD_PANEL_SNAP, (expanded - collapsed) * .08f)
+        return when {
+            rest >= expanded - snap -> expanded.toFloat()
+            rest <= collapsed + snap -> null
+            else -> rest
+        }
+    }
+
+    /** The pulled-up height for a remembered share of the range (1 = highest). */
+    fun pulled(share: Float): Int = if (expanded <= collapsed) collapsed else
+        (collapsed + (expanded - collapsed) * clipboardPanelShare(share)).roundToInt().coerceIn(collapsed, expanded)
+
+    fun shareOf(height: Float): Float = if (expanded <= collapsed) 1f else
+        clipboardPanelShare((height - collapsed) / (expanded - collapsed))
 }
+
+/** Release speed (dp/s) that counts as a flick to the top or back down. */
+internal const val CLIPBOARD_PANEL_FLING = 300f
+
+/** A release this close (dp) to either end goes to that end. */
+internal const val CLIPBOARD_PANEL_SNAP = 24f
+
+internal fun clipboardPanelShare(share: Float): Float = if (share.isFinite()) share.coerceIn(0f, 1f) else 1f
 
 /** Reserved space includes system bars, bottom padding and (when floating) the card's bottom offset. */
 internal fun clipboardPanelBounds(normal: Int, screen: Int, reserved: Int): ClipboardPanelBounds {

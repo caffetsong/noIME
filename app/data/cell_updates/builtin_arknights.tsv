@@ -1,4 +1,318 @@
 # 明日方舟词库的在线补词：每行 词<TAB>拼音（拼音小写，每个字一个音节，空格分开）。
 # 加完运行 py -3 -B scripts\dict\publish_word_updates.py；手机键盘收起后一天内自动更新。
 # 下次打包时可以把这些词并进 tools/dictionaries/arknights/ 的词表，并进后这里留着也不会重复。
+万国信使	wan guo xin shi
+专业人士分队	zhuan ye ren shi fen dui
+东国	dong guo
+中坚寻访	zhong jian xun fang
+中坚甄选	zhong jian zhen xuan
+中继器	zhong ji qi
+临光家	lin guang jia
+乌萨斯	wu sa si
+乌萨斯内卫	wu sa si nei wei
+乌萨斯学生自治团	wu sa si xue sheng zi zhi tuan
+云母	yun mu
+亚历山德丽娜	ya li shan de li na
+代理人分队	dai li ren fen dui
+以人为本分队	yi ren wei ben fen dui
+伊万杰利斯塔	yi wan jie li si ta
+伊比利亚	yi bi li ya
+伊比利亚审判庭	yi bi li ya shen pan ting
+众魂	zhong hun
+伦蒂尼姆	lun di ni mu
+作战记录	zuo zhan ji lu
+佣兵	yong bing
+依律镇抚	yi lv zhen fu
+促融共竞	cu rong gong jing
+保存者	bao cun zhe
+信用交易所	xin yong jiao yi suo
+傀影与猩红孤钻	kui ying yu xing hong gu zuan
+克里斯滕	ke li si teng
+内化宇宙	nei hua yu zhou
+冻河	dong he
+净罪作战	jing zui zuo zhan
+切利妮娜	qie li ni na
+切削液	qie xiao ye
+初旬	chu xun
+前文明	qian wen ming
+博闻广记分队	bo wen guang ji fen dui
+卡兹戴尔	ka zi dai er
+卡尔顿	ka er dun
+双子女皇	shuang zi nv huang
+双王记	shuang wang ji
+变形者集群	bian xing zhe ji qun
+叶莲娜	ye lian na
+司岁台	si sui tai
+司岁台分队	si sui tai fen dui
+后勤分队	hou qin fen dui
+启示	qi shi
+哥伦比亚	ge lun bi ya
+商贾分队	shang gu fen dui
+喀兰贸易	ka lan mao yi
+因地制宜分队	yin di zhi yi fen dui
+团结阵线分队	tuan jie zhen xian fen dui
+土块	tu kuai
+地质调查分队	di zhi diao cha fen dui
+地面突破分队	di mian tu po fen dui
+坍缩	tan suo
+坍缩体	tan suo ti
+坍缩值	tan suo zhi
+埃芒加德	ai mang jia de
+堡垒战术分队	bao lei zhan shu fen dui
+塑灵术师	su ling shu shi
+塞西莉亚	sai xi li ya
+多维合作	duo wei he zuo
+多边贸易分队	duo bian mao yi fen dui
+大弓	da gong
+大炎	da yan
+大理寺	da li si
+大祭司	da ji si
+大群	da qun
+大荒城	da huang cheng
+天使之城	tian shi zhi cheng
+天师府	tian shi fu
+天师府分队	tian shi fu fen dui
+天灾	tian zai
+太傅	tai fu
+奥尔佳	ao er jia
+奶羊	nai yang
+如星空般深蓝	ru xing kong ban shen lan
+宁辞秋	ning ci qiu
+安史之乱	an shi zhi luan
+安多恩	an duo en
+定向甄选	ding xiang zhen xuan
+审判官	shen pan guan
+审判庭	shen pan ting
+家具零件	jia ju ling jian
+密文板	mi wen ban
+寻访参数模型	xun fang can shu mo xing
+小自在	xiao zi zai
+尚蜀	shang shu
+尤里卡	you li ka
+岁兽	sui shou
+岁影回音分队	sui ying hui yin fen dui
+岁片	sui pian
+岁的界园志异	sui de jie yuan zhi yi
+崔林特尔梅	cui lin te er mei
+巡空者	xun kong zhe
+左宣辽	zuo xuan liao
+左将军	zuo jiang jun
+巨兽	ju shou
+巫王	wu wang
+巴别塔	ba bie ta
+巴别塔恶灵	ba bie ta e ling
+帕尔维斯	pa er wei si
+干员密录	gan yuan mi lu
+平凡即是喜乐	ping fan ji shi xi le
+应急承重小组	ying ji cheng zhong xiao zu
+应急理智顶液	ying ji li zhi ding ye
+开拓者分队	kai tuo zhe fen dui
+异想天开分队	yi xiang tian kai fen dui
+引航者试炼	yin hang zhe shi lian
+弗莱蒙特	fu lai meng te
+弦惊	xian jing
+弧光作战	hu guang zuo zhan
+强制重启	qiang zhi chong qi
+彩虹小队	cai hong xiao dui
+征服者传说	zheng fu zhe chuan shuo
+德托莱多	de tuo lai duo
+德米特里	de mi te li
+心胜于物分队	xin sheng yu wu fen dui
+思绪	si xu
+恩斯特	en si te
+息潮的代价	xi chao de dai jia
+感染生物	gan ran sheng wu
+感染者	gan ran zhe
+手性屈光体	shou xing qu guang ti
+技巧概要	ji qiao gai yao
+抗干扰指数	kang gan rao zhi shu
+折光	zhe guang
+拉特兰公证所	la te lan gong zheng suo
+拉特兰教宗	la te lan jiao zong
+拟态学者分队	ni tai xue zhe fen dui
+指挥分队	zhi hui fen dui
+探索者的银凇止境	tan suo zhe de yin song zhi jing
+撼地者	han di zhe
+整合运动	zheng he yun dong
+文明开化分队	wen ming kai hua fen dui
+文明的存续	wen ming de cun xu
+文月	wen yue
+旅骨	lv gu
+无瑕之日	wu xia zhi ri
+无胄盟	wu zhou meng
+旧日重燃	jiu ri chong ran
+星星不愿入睡	xing xing bu yuan ru shui
+普瑞赛斯	pu rui sai si
+朝陇山	zhao long shan
+本源研修分队	ben yuan yan xiu fen dui
+本源近卫	ben yuan jin wei
+本源铁卫	ben yuan tie wei
+杜卡雷	du ka lei
+构想	gou xiang
+柳德米拉	liu de mi la
+标准寻访	biao zhun xun fang
+格拉斯哥帮	ge la si ge bang
+梁洵	liang xun
+棋行险着分队	qi xing xian zhao fen dui
+森蚺	sen ran
+槐天裴	huai tian pei
+武者	wu zhe
+死魂灵	si hun ling
+水月与深蓝之树	shui yue yu shen lan zhi shu
+永恒狩猎分队	yong heng shou lie fen dui
+汐斯塔	xi si ta
+沃尔西尼	wo er xi ni
+沉沦者的黑流树海	chen lun zhe de hei liu shu hai
+沉默之章	chen mo zhi zhang
+法术造物	fa shu zao wu
+泥岩小队	ni yan xiao dui
+泰拉	tai la
+泰拉大陆	tai la da lu
+浊燃作战	zhuo ran zuo zhan
+浮士德	fu shi de
+海嗣	hai si
+涤墨作战	di mo zuo zhan
+液化醚吸聚体	ye hua mi xi ju ti
+液化高能气体	ye hua gao neng qi ti
+深海猎人	shen hai lie ren
+温蒂戈	wen di ge
+游击手	you ji shou
+游客分队	you ke fen dui
+源石宇宙	yuan shi yu zhou
+源石计划	yuan shi ji hua
+源石造物	yuan shi zao wu
+滑稽喜剧	hua ji xi ju
+潮曦作战	chao xi zuo zhan
+炎国	yan guo
+炎魔	yan mo
+点刺成锭分队	dian ci cheng ding fen dui
+炼金师	lian jin shi
+烛火	zhu huo
+熔炉还魂记	rong lu huan hun ji
+燧石	sui shi
+物尽其用分队	wu jin qi yong fen dui
+特勤分队	te qin fen dui
+特训分队	te xun fen dui
+特里蒙	te li meng
+狗剩	gou sheng
+独眼巨人	du yan ju ren
+猎潮的骑士	lie chao de qi shi
+玉门	yu men
+玻利瓦尔	bo li wa er
+理智合剂	li zhi he ji
+理智顶液	li zhi ding ye
+生活至上分队	sheng huo zhi shang fen dui
+电极单元	dian ji dan yuan
+白垩	bai e
+百灶	bai zao
+监工专员	jian gong zhuan yuan
+盛大揭幕	sheng da jie mu
+直至冬夜降临	zhi zhi dong ye jiang lin
+矛头分队	mao tou fen dui
+知学分队	zhi xue fen dui
+短暂光芒	duan zan guang mang
+石棺	shi guan
+矿石杀手	kuang shi sha shou
+矿石病	kuang shi bing
+研究分队	yan jiu fen dui
+破坏战术分队	po huai zhan shu fen dui
+碎骨	sui gu
+秉烛人	bing zhu ren
+科学主义分队	ke xue zhu yi fen dui
+科西切	ke xi qie
+移动城市	yi dong cheng shi
+突击战术分队	tu ji zhan shu fen dui
+策士	ce shi
+米莎	mi sha
+米诺斯	mi nuo si
+类凝结核	lei ning jie he
 精一队	jing yi dui
+精英干员	jing ying gan yuan
+红松骑士团	hong song qi shi tuan
+终始	zhong shi
+维多利亚	wei duo li ya
+维度重构	wei du chong gou
+耀阳	yao yang
+联锁竞赛	lian suo jing sai
+聚能动力单元	ju neng dong li dan yuan
+自深处的一瞥	zi shen chu de yi pie
+至纯源石	zhi chun yuan shi
+舞会终场	wu hui zhong chang
+花团锦簇分队	hua tuan jin cu fen dui
+莎草	suo cao
+莎草	sha cao
+莱塔尼亚	lai ta ni ya
+莱欧斯小队	lai ou si xiao dui
+莱特	lai te
+莱茵生命	lai yin sheng ming
+菲舍尔	fei she er
+萨卡兹	sa ka zi
+萨卡兹的无终奇语	sa ka zi de wu zhong qi yu
+萨米	sa mi
+落子无悔	luo zi wu hui
+蒸汽骑士	zheng qi qi shi
+蓝图测绘分队	lan tu ce hui fen dui
+蓝天使	lan tian shi
+血骑士	xue qi shi
+血魔大君	xue mo da jun
+行商	xing shang
+行铃	xing ling
+裂空炮手	lie kong pao shou
+西西里夫人	xi xi li fu ren
+观测者	guan ce zhe
+调度者	diao du zhe
+贝尔纳多	bei er na duo
+质检专员	zhi jian zhuan yuan
+费尔迪南	fei er di nan
+贾斯汀	jia si ting
+贾维团伙	jia wei tuan huo
+资质凭证	zi zhi ping zheng
+赦罪师	she zui shi
+赫尔昏佐伦	he er hun zuo lun
+越过群山	yue guo qun shan
+踏足遍历分队	ta zu bian li fen dui
+达里奥	da li ao
+迈凯伦	mai kai lun
+远程战术分队	yuan cheng zhan shu fen dui
+通宝	tong bao
+通用凭证	tong yong ping zheng
+遁入阇那	dun ru she na
+邪魔	xie mo
+郁金香	yu jin xiang
+采购凭证	cai gou ping zheng
+重相位对映体	zhong xiang wei dui ying ti
+铜钱	tong qian
+银枪天马	yin qiang tian ma
+镜匠	jing jiang
+长卷留痕	chang juan liu hen
+闪击	shan ji
+阵地射手	zhen di she shou
+阿丽娜	a li na
+阿兹卡班	a zi ka ban
+阿图罗	a tu luo
+阿尔萨斯	a er sa si
+阿巴阿巴	a ba a ba
+陈晖洁	chen hui jie
+限定寻访	xian ding xun fang
+陨星	yun xing
+雅赛努斯	ya sai nu si
+集群分队	ji qun fen dui
+雪鸡	xue ji
+雷姆必拓	lei mu bi tuo
+静谧时代	jing mi shi dai
+风暴眼	feng bao yan
+风絮	feng xu
+食腐者之王	shi fu zhe zhi wang
+高台突破分队	gao tai tu po fen dui
+高级凭证	gao ji ping zheng
+高规格分队	gao gui ge fen dui
+魂灵护送分队	hun ling hu song fen dui
+魂灵熔炉	hun ling rong lu
+魏彦吾	wei yan wu
+鱼贩	yu fan
+鲤氏侦探事务所	li shi zhen tan shi wu suo
+麦克雷	mai ke lei
+黑白入玄	hei bai ru xuan
+黑角	hei jiao
+黑钢国际	hei gang guo ji
+龙门近卫局	long men jin wei ju

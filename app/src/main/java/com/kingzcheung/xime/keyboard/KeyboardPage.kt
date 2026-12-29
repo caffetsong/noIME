@@ -38,8 +38,11 @@ sealed interface OverlayRoute {
     data object Ocr : OverlayRoute
     data object SchemaList : OverlayRoute
     data class Clipboard(val tab: Int = 0, val phrases: Boolean = false) : OverlayRoute
+    /** 独立常用语面板（与剪贴板彻底隔离，默认自带「常用」分组）。 */
+    data object Phrases : OverlayRoute
     data object ToolbarCustomize : OverlayRoute
     data class SplitWords(val text: String) : OverlayRoute
+    data class ClipboardTranslate(val text: String) : OverlayRoute
     data object Symbol : OverlayRoute
     data object Emoji : OverlayRoute
     data object Edit : OverlayRoute

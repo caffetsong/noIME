@@ -35,11 +35,11 @@ class T9RailOptionsTest {
         val fuzzyS = NineKeyFuzzyReadings(null, setOf(Fuzzy.S))
         val long = listOf("qiu" to 3, "shu" to 3, "si" to 2, "s" to 1)
         val groups = T9InputController.railOptions(long, "748743", fuzzyS)
-        assertEquals(listOf("qiu", "shu/su", "si/shi", "s"), groups.map { it.label })
+        assertEquals(listOf("qiu", "shu", "si", "s"), groups.map { it.label })
         assertEquals(SyllableOption("shu", 3, aliases = listOf("su")), groups[1])
         val short = listOf("pu" to 2, "qu" to 2, "ru" to 2, "su" to 2)
         val reverse = T9InputController.railOptions(short, "78743", fuzzyS)
-        assertEquals(listOf("pu", "qu", "ru", "su/shu"), reverse.map { it.label })
+        assertEquals(listOf("pu", "qu", "ru", "su"), reverse.map { it.label })
         assertEquals(2, reverse.last().digitLength)
         assertEquals(short.map { it.first }, T9InputController.railOptions(short, "78743", null).map { it.label })
     }

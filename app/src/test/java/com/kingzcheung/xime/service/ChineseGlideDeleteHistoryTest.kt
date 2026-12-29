@@ -33,6 +33,26 @@ class ChineseGlideDeleteHistoryTest {
         assertNull(history.last(state("nihaox", 5)))
     }
 
+    /** 停一下整理只换候选、不动编码（12-25）：退格照样删一个字，接着滑下一笔前面几笔也还认得。 */
+    @Test fun refinementAfterAPauseKeepsTheHistory() {
+        val history = ChineseGlideDeleteHistory()
+        val first = state("nihao", 2)
+        val second = state("nihao'shijie", 3)
+        history.record(state("", 1), first, "nihao", listOf("ni", "hao"))
+        history.record(first, second, "shijie", listOf("shi", "jie"))
+        val refined = second.copy(revision = 4)
+        history.refined(3, refined)
+        assertEquals("nihao'shi", history.last(refined)?.remainingInput)
+        // 整理前内容已经变过的不跟：版本对不上。
+        history.refined(9, refined.copy(revision = 10))
+        assertNull(history.last(refined.copy(revision = 10)))
+        history.record(state("", 11), state("nihao", 12), "nihao", listOf("ni", "hao"))
+        history.refined(12, state("nihao", 13))
+        history.record(state("nihao", 13), state("nihao'ma", 14), "ma", listOf("ma"))
+        history.removed(state("nihao", 15))
+        assertEquals("ni", history.last(state("nihao", 15))?.remainingInput)
+    }
+
     @Test fun undoingClearPreservesTheLatestGlide() {
         val history = ChineseGlideDeleteHistory()
         val initial = state("", 1)

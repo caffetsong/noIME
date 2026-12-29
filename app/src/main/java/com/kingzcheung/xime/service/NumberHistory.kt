@@ -29,6 +29,12 @@ internal object NumberHistory {
         if (!on) clear(context)
     }
 
+    /**
+     * 每清空一次加一（GitHub 1034）：输入那边先读开关、挂起读输入框、回来再记；中间关掉开关时，旧的那次记录
+     * 不能在清空之后又写回文件。记录时记下当时的代次，写文件前对一下，对不上或开关已关就不写。
+     */
+    @Volatile private var generation = 0
+
     @Volatile private var memory: NumberMemory? = null
     private val saver by lazy { Executors.newSingleThreadExecutor { Thread(it, "number-history").apply { isDaemon = true } } }
 
@@ -42,20 +48,33 @@ internal object NumberHistory {
     /** 已经读过时给内存里的那份（主线程用，不碰文件）；还没读过返回 null。 */
     fun loaded(): NumberMemory? = memory
 
-    /** 记一次用到 [number]，在后台写文件。 */
+    /** 记一次用到 [number]，在后台写文件。开关关着时不记（关掉前就开始、关掉后才走到这里的那次也不记）。 */
     fun record(context: Context, number: String, now: Long = System.currentTimeMillis()) {
+        if (!isEnabled(context)) return
         val m = load(context)
-        if (!m.record(number, now)) return
+        // 和 [clear] 同一把锁：开关、内存、代次一起看，关掉之后不会再往内存里记。
+        val (started, text) = synchronized(this) {
+            if (!isEnabled(context) || !m.record(number, now)) return
+            generation to m.serialize()
+        }
         val target = file(context)
-        val text = m.serialize()
-        saver.execute { NumberMemory.write(target, text) }
+        saver.execute {
+            // 排在清空后面的写入：清空已经把文件删了，这次不能再写回来。
+            if (started == generation && isEnabled(context)) NumberMemory.write(target, text)
+        }
     }
 
     fun clear(context: Context) {
-        memory?.clear()
+        synchronized(this) {
+            generation++
+            memory?.clear()
+        }
         val target = file(context)
         saver.execute { target.delete() }
     }
+
+    /** 测试用：等后台排着的写入、删除都做完。 */
+    internal fun awaitWrites() { saver.submit {}.get() }
 }
 
 /** 记下的数字：号码 → 用了几次、最后一次什么时候。线程安全。 */

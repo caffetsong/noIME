@@ -16,7 +16,9 @@
 #include <rime/resource.h>
 #include <rime/service.h>
 #include <t9_ngram_model.h>
+#include <t9_rail_choice.h>
 #include <t9_sentence_scorer.h>
+#include <text_before.h>
 
 #ifdef __ANDROID__
 #include <android/log.h>
@@ -29,10 +31,42 @@ namespace rime {
 T9ScriptOptions::T9ScriptOptions() = default;
 T9ScriptOptions::~T9ScriptOptions() = default;
 
+namespace {
+// The entries of `touch` (NearSearchCorrector::RefreshTouch: "5,412,634;6;?") with a key that costs at most `border`.
+vector<std::pair<size_t, string>> T9BorderTaps(const string& touch, double border) {
+  vector<std::pair<size_t, string>> taps;
+  size_t place = 0;
+  for (size_t from = 0; from < touch.size(); ++place) {
+    const size_t to = std::min(touch.find(';', from), touch.size());
+    string near;
+    for (size_t at = touch.find(',', from); at < to;) {
+      const size_t next = std::min(touch.find(',', at + 1), to);
+      if (next > at + 2 && std::atof(touch.substr(at + 2, next - at - 2).c_str()) / 10.0 <= border)
+        near += touch.substr(at, next - at);
+      at = next;
+    }
+    if (!near.empty()) taps.emplace_back(place, near);
+    from = to + 1;
+  }
+  return taps;
+}
+}  // namespace
+
+namespace {
+// t9/person_names: the table of surnames and given names the word model reads with it (person_names.h).
+void T9UseNames(Config* config, const T9NgramModel* ngram) {
+  string names;
+  if (ngram && config->GetString("t9/person_names", &names) && !names.empty())
+    ngram->UseNames(T9ScriptOptions::T9DeployedPath(names + ".txt"));
+}
+}  // namespace
+
 void T9ScriptOptions::LoadT9Options(Config* config, Context* context) {
-  // Text committed before the composition, set by the app (RimeEngine.setT9LeftContext);
+  // Text before the letters read here: committed before the composition, set by the app (RimeEngine.setT9LeftContext),
+  // and the words picked so far, numbers as they are said (text_before.h);
   // `context` is the engine context parameter added by PinyinSyllableSelection.cmake.
-  if (context) t9_left_context_ = context->get_property("cyime_left_context");
+  if (context) t9_left_context_ = cyime::TextRead(context);
+  if (context) t9_rail_choice_ = context->get_property(cyime::kRailChoice);
   if (context) t9_neighbors_ = context->get_property("cyime_neighbors");
   if (!config) return;
   // 九键打字时纠错 (translator/cyime_merged_neighbor_option) reads a different syllable graph on and off: like the
@@ -40,6 +74,28 @@ void T9ScriptOptions::LoadT9Options(Config* config, Context* context) {
   string merged_option;
   if (context && config->GetString("translator/cyime_merged_neighbor_option", &merged_option) && !merged_option.empty())
     t9_neighbors_ += context->get_option(merged_option) ? "\x1f+" : "\x1f-";
+  // With the switch on every touch point changes the reading, whatever the schema (an older one has no border).
+  double border = 0;
+  config->GetDouble("translator/cyime_touch_border", &border);
+  if (context && !merged_option.empty() && context->get_option(merged_option)) border = 99.0;
+  double on_pause = 0;
+  config->GetDouble("translator/cyime_touch_border_on_pause", &on_pause);
+  if (context && border > 0) {
+    const string touch = context->get_property("cyime_touch");
+    if (on_pause > border && context->input().size() >= 8) t9_pause_taps_ = T9BorderTaps(touch, on_pause);
+    t9_border_taps_ = T9BorderTaps(touch, border);
+  }
+  config->GetDouble("t9/pause_slip_charge", &t9_pause_slip_charge_);
+  config->GetDouble("t9/pause_slip_weight", &t9_pause_slip_weight_);
+  config->GetDouble("t9/pause_slip_margin", &t9_pause_slip_margin_);
+  config->GetDouble("t9/pause_slip_cut_margin", &t9_pause_slip_cut_margin_);
+  config->GetDouble("translator/cyime_pause_edit_cost", &t9_pause_swap_cost_);
+  double swap = 0;
+  if (config->GetDouble("translator/cyime_pause_swap_cost", &swap) && swap > 0) t9_pause_swap_cost_ = swap;
+  config->GetDouble("t9/pause_edit_reads", &t9_pause_edit_reads_);
+  config->GetDouble("t9/pause_edit_doubt", &t9_pause_edit_doubt_);
+  config->GetDouble("t9/border_slip_margin", &t9_border_slip_margin_);
+  config->GetDouble("t9/border_slip_ahead", &t9_border_slip_ahead_);
   config->GetBool("t9/joint_decoder", &t9_joint_);
   config->GetBool("t9/decoded_cache", &t9_decoded_cache_);
   config->GetBool("t9/sentence_rescore", &t9_sentence_rescore_);
@@ -96,34 +152,54 @@ void T9ScriptOptions::LoadT9Options(Config* config, Context* context) {
     // 26-key: Rime makes translator/max_sentences sentences as usual; the word model only picks
     // which one comes first (pinyin26-word-model-20261018.md, 2026-10-20).
     string ngram_model;
-    if (config->GetString("t9/ngram_model", &ngram_model) && !ngram_model.empty())
+    if (config->GetString("t9/ngram_model", &ngram_model) && !ngram_model.empty()) {
       t9_ngram_ = T9NgramModel::Open(T9ResolveOnce("t9_ngram", ".lm", ngram_model));
+      if (!t9_ngram_) t9_ngram_ = T9NgramModel::Open(T9ResolveOnce("t9_ngram", ".lm", ngram_model + "_builtin"));
+    }
+    T9UseNames(config, t9_ngram_.get());
     config->GetBool("t9/ngram_sentence_start", &t9_ngram_sentence_start_);
     config->GetDouble("t9/merged_tail_word_margin", &t9_merged_tail_word_margin_);
-    config->GetDouble("t9/grammar_zai_bonus", &t9_grammar_zai_bonus_);
-    config->GetDouble("t9/grammar_you_bonus", &t9_grammar_you_bonus_);
-    config->GetDouble("t9/grammar_zai_place_bonus", &t9_grammar_zai_place_bonus_);
-    config->GetDouble("t9/grammar_interjection_bonus", &t9_grammar_interjection_bonus_);
-    config->GetDouble("t9/grammar_ba_bonus", &t9_grammar_ba_bonus_);
-    config->GetDouble("t9/grammar_bian_bonus", &t9_grammar_bian_bonus_);
     config->GetDouble("t9/rescore_rime_weight", &t9_rescore_rime_weight_);
     config->GetDouble("t9/tail_correction_margin", &t9_tail_correction_margin_);
     config->GetDouble("t9/slip_correction_margin", &t9_slip_correction_margin_);
+    config->GetDouble("t9/touch_joint_weight", &t9_touch_joint_weight_);
+    config->GetDouble("t9/touch_joint_slip", &t9_touch_joint_slip_);
+    config->GetDouble("t9/touch_joint_margin", &t9_touch_joint_margin_);
+    config->GetDouble("t9/touch_joint_read_margin", &t9_touch_joint_read_margin_);
+    config->GetBool("t9/touch_joint_without_points", &t9_touch_joint_without_points_);
+    config->GetBool("translator/cyime_user_fuzzy", &t9_user_fuzzy_);
     config->GetBool("t9/slip_whole_words", &t9_slip_whole_words_);
     config->GetInt("t9/initials_choices", &t9_initials_choices_);
     config->GetDouble("t9/initials_lead_margin", &t9_initials_lead_margin_);
     config->GetDouble("t9/near_homophone_penalty", &t9_near_homophone_penalty_);
     config->GetInt("t9/menu_sentences", &t9_menu_sentences_);
     config->GetDouble("t9/menu_sentence_margin", &t9_menu_sentence_margin_);
+    config->GetInt("t9/menu_sentence_chars", &t9_menu_sentence_chars_);
     config->GetInt("t9/menu_prefixes", &t9_menu_prefixes_);
     config->GetInt("t9/model_sentences", &t9_model_sentences_);
     config->GetBool("t9/model_sentences_on_pause", &t9_model_sentences_on_pause_);
     config->GetDouble("t9/model_sentences_rime_weight", &t9_model_sentences_rime_weight_);
     config->GetDouble("t9/model_sentences_fuzzy_penalty", &t9_model_sentences_fuzzy_penalty_);
     config->GetDouble("t9/final_g_word_margin", &t9_final_g_word_margin_);
+    config->GetString("t9/sentence_model", &t9_sentence_model_);
+    config->GetDouble("t9/sentence_weight", &t9_sentence_weight_);
+    config->GetDouble("t9/sentence_margin", &t9_sentence_margin_);
+    config->GetDouble("t9/sentence_skip_margin", &t9_sentence_skip_margin_);
+    config->GetInt("t9/sentence_min_syllables", &t9_sentence_min_syllables_);
+    config->GetInt("t9/sentence_max_candidates", &t9_sentence_max_candidates_);
+    config->GetBool("t9/sentence_reorder_all", &t9_sentence_reorder_all_);
+    config->GetBool("t9/sentence_use_context", &t9_sentence_use_context_);
     int keys_per_syllable = 0;
     config->GetInt("t9/rescore_keys_per_syllable", &keys_per_syllable);
     t9_rescore_keys_per_syllable_ = static_cast<size_t>(std::max(0, keys_per_syllable));
+    // Calibrated double-pinyin prior for the 3.84 MB built-in fallback LM: higher Rime lexical prior prevents
+    // pruned trigram sparse backoff from over-splitting 2-key double-pinyin spans before a full tier is downloaded.
+    if (t9_ngram_ && t9_ngram_->IsBuiltin() && t9_rescore_keys_per_syllable_ == 2) {
+      t9_rescore_rime_weight_ = std::max(t9_rescore_rime_weight_, 0.45);
+      if (t9_near_homophone_penalty_ > 0.0) {
+        t9_near_homophone_penalty_ = std::min(t9_near_homophone_penalty_, 1.5);
+      }
+    }
   }
   {
     // t9/reading_table: ln(count / count of the text's main reading) for minority readings
@@ -131,7 +207,7 @@ void T9ScriptOptions::LoadT9Options(Config* config, Context* context) {
     // 默默地 for momodi because 的 is also read di (目的).
     string readings;
     if (config->GetString("t9/reading_table", &readings) && !readings.empty()) {
-      t9_readings_ = T9LoadReadings(T9ResolveOnce("t9_readings", ".txt", readings));
+      t9_readings_ = T9LoadReadings(T9DeployedPath(readings + ".txt"));
     }
   }
   // t9/model_sentences: the joint decoder runs beside the sentence rescoring and needs its settings too. A translation
@@ -149,37 +225,53 @@ void T9ScriptOptions::LoadT9Options(Config* config, Context* context) {
     budget("t9/pool_budget", t9_pool_budget_, 8, 64);
     budget("t9/dictionary_beam", t9_dictionary_beam_, 8, 64);
     budget("t9/sentence_beam", t9_sentence_beam_, 8, 128);
+    config->GetInt("t9/search_lines", &t9_search_lines_);
+    config->GetInt("t9/search_tried", &t9_search_tried_);
+    config->GetInt("t9/search_beside", &t9_search_beside_);
+    t9_search_lines_ = std::clamp(t9_search_lines_, 0, 32);
+    t9_search_tried_ = std::clamp(t9_search_tried_, std::max(1, t9_search_lines_), 96);
     budget("t9/result_budget", t9_result_budget_, 3, 64);
     int display = static_cast<int>(t9_display_sentences_);
     config->GetInt("t9/display_sentences", &display);
     { int keys = 0; config->GetInt("t9/more_sentences_min_keys", &keys);
       t9_more_sentences_min_keys_ = static_cast<size_t>(std::max(0, keys)); }
     config->GetBool("t9/cache_with_correction", &t9_cache_with_correction_);
+    config->GetDouble("t9/display_sentence_margin", &t9_display_sentence_margin_);
     t9_display_sentences_ = static_cast<size_t>(std::max(0, display));
     if (model_sentences) t9_display_sentences_ = static_cast<size_t>(t9_model_sentences_);
     config->GetDouble("t9/spelling_penalty", &t9_spelling_penalty_);
     config->GetDouble("t9/fuzzy_initial_penalty", &t9_fuzzy_initial_penalty_);
+    config->GetDouble("t9/erhua_alone_cost", &t9_erhua_alone_cost_);
     config->GetDouble("t9/word_penalty", &t9_word_penalty_);
     config->GetDouble("t9/tail_completion_weight", &t9_tail_completion_weight_);
     config->GetString("t9/sentence_model", &t9_sentence_model_);
     config->GetDouble("t9/sentence_weight", &t9_sentence_weight_);
+    config->GetDouble("t9/sentence_margin", &t9_sentence_margin_);
+    config->GetDouble("t9/sentence_skip_margin", &t9_sentence_skip_margin_);
+    config->GetInt("t9/sentence_min_syllables", &t9_sentence_min_syllables_);
+    config->GetInt("t9/sentence_max_candidates", &t9_sentence_max_candidates_);
+    config->GetBool("t9/sentence_reorder_all", &t9_sentence_reorder_all_);
+    config->GetBool("t9/sentence_use_context", &t9_sentence_use_context_);
     string ngram_model;
     if (!model_sentences && config->GetString("t9/ngram_model", &ngram_model) && !ngram_model.empty()) {
       // Not .bin: Rime cleanup moves *.bin in the user directory to trash.
       t9_ngram_ = T9NgramModel::Open(T9ResolveOnce("t9_ngram", ".lm", ngram_model));
+      if (!t9_ngram_) t9_ngram_ = T9NgramModel::Open(T9ResolveOnce("t9_ngram", ".lm", ngram_model + "_builtin"));
+      T9UseNames(config, t9_ngram_.get());
     }
-    config->GetDouble("t9/grammar_zai_bonus", &t9_grammar_zai_bonus_);
-    config->GetDouble("t9/grammar_you_bonus", &t9_grammar_you_bonus_);
-    config->GetDouble("t9/grammar_zai_place_bonus", &t9_grammar_zai_place_bonus_);
-    config->GetDouble("t9/grammar_interjection_bonus", &t9_grammar_interjection_bonus_);
-    config->GetDouble("t9/grammar_ba_bonus", &t9_grammar_ba_bonus_);
-    config->GetDouble("t9/grammar_bian_bonus", &t9_grammar_bian_bonus_);
     config->GetDouble("t9/ngram_user_weight", &t9_ngram_user_weight_);
     config->GetDouble("t9/ngram_user_input_weight", &t9_ngram_user_input_weight_);
+    config->GetDouble("t9/learned_evidence_prior", &t9_learned_evidence_prior_);
+    config->GetDouble("t9/learned_evidence_share", &t9_learned_evidence_share_);
+    config->GetDouble("t9/learned_code_prior", &t9_learned_code_prior_);
     config->GetDouble("t9/ngram_dictionary_prior", &t9_ngram_dictionary_prior_);
     config->GetDouble("t9/whole_word_weight_margin", &t9_whole_word_weight_margin_);
+    config->GetDouble("t9/whole_word_pieces_margin", &t9_whole_word_pieces_margin_);
+    config->GetDouble("t9/whole_word_alone_margin", &t9_whole_word_alone_margin_);
+    config->GetDouble("t9/whole_word_sum_margin", &t9_whole_word_sum_margin_);
     config->GetBool("t9/ngram_sentence_start", &t9_ngram_sentence_start_);
     config->GetDouble("t9/ngram_eos_weight", &t9_ngram_eos_weight_);
+    config->GetDouble("t9/pause_eos_weight", &t9_pause_eos_weight_);
     config->GetDouble("t9/particle_eos_weight", &t9_particle_eos_weight_);
     config->GetBool("t9/particle_bigram_after_start", &t9_particle_bigram_after_start_);
     config->GetDouble("t9/particle_alternative_margin", &t9_particle_alternative_margin_);
@@ -210,6 +302,14 @@ void T9ScriptOptions::LoadT9Options(Config* config, Context* context) {
     if (!model_sentences) config->GetDouble("t9/correction_penalty", &t9_correction_penalty_);
     config->GetBool("t9/prefer_user_entries", &t9_prefer_user_entries_);
     { int whole = 0; config->GetInt("t9/whole_input_phrases", &whole); t9_whole_input_phrases_ = static_cast<size_t>(std::max(0, whole)); }
+    config->GetDouble("t9/shorthand_word", &t9_shorthand_word_);
+    config->GetDouble("t9/shorthand_tail", &t9_shorthand_tail_);
+    config->GetDouble("t9/shorthand_rival", &t9_shorthand_rival_);
+#if defined(CYIME_T9_WORK_COUNTERS)
+    if (const char* v = std::getenv("CYIME_SHORT_WORD")) t9_shorthand_word_ = std::atof(v);
+    if (const char* v = std::getenv("CYIME_SHORT_RIVAL")) t9_shorthand_rival_ = std::atof(v);
+    if (const char* v = std::getenv("CYIME_SHORT_TAIL")) t9_shorthand_tail_ = std::atof(v);
+#endif
     // 26-key uses the decoder only with the word model; without the model file it keeps
     // the ordinary Rime phrase/sentence path rather than dictionary weights + word penalty.
     bool requires_ngram = false;
@@ -227,6 +327,10 @@ void T9ScriptOptions::LoadT9Options(Config* config, Context* context) {
     }
     if (!model_sentences) T9SetGrammarStatus(t9_gram_db_ != nullptr || t9_ngram_ != nullptr);
   }
+}
+
+string T9ScriptOptions::T9DeployedPath(const string& file) {
+  return (Service::instance().deployer().shared_data_dir / file).string();
 }
 
 string T9ScriptOptions::T9ResolveOnce(const char* type_name, const char* suffix, const string& name) {

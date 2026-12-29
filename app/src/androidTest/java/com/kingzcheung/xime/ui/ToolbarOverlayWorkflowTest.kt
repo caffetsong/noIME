@@ -39,7 +39,8 @@ class ToolbarOverlayWorkflowTest {
                 }
             }
         }
-        for (tool in listOf("输入方案", "编辑", "表情", "剪贴板")) {
+        // 按钮的说明就是 ToolbarButton 的 label（ToolbarButtonIcon），从那里取，改名时测试跟着走。
+        for (tool in listOf(com.kingzcheung.xime.keyboard.ToolbarButton.SCHEMA, com.kingzcheung.xime.keyboard.ToolbarButton.EDIT, com.kingzcheung.xime.keyboard.ToolbarButton.EMOJI, com.kingzcheung.xime.keyboard.ToolbarButton.CLIPBOARD).map { it.label }) {
             rule.onNodeWithContentDescription(tool).performTouchInput { down(center); up() }
             rule.onNodeWithContentDescription(tool).assertIsDisplayed().assertIsSelected()
             val toolbar = rule.onNodeWithTag("toolbar-order-row").fetchSemanticsNode().boundsInRoot

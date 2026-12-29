@@ -9,7 +9,7 @@ import com.kingzcheung.xime.ui.common.wheelScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
 import com.kingzcheung.xime.ui.i18n.Text
@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import com.kingzcheung.xime.settings.*
 import com.kingzcheung.xime.ui.theme.liquidGlassEdge
 import kotlin.math.roundToInt
@@ -134,19 +135,20 @@ private fun SchemeTextCard(label: String, preview: String, chosen: Boolean, tag:
             BorderStroke(if (chosen) 1.5.dp else 1.dp, if (chosen) accentColor else contentColor.copy(alpha = idleBorderAlpha(containerColor))),
         color = if (chosen) chosenFill(containerColor, accentColor) else containerColor) {
         Box(Modifier.then(if (liquid) Modifier.liquidGlassEdge(14.dp) else Modifier)
-            .then(if (width != null) Modifier.width(width) else Modifier)
+            .then(if (width != null) Modifier.widthIn(min = width) else Modifier)
             .then(if (height != null) Modifier.height(height) else Modifier.heightIn(min = 48.dp)).testTag(tag)
             .then(if (isAction) Modifier.clickable(role = Role.Button, onClick = onClick)
                 else Modifier.selectable(chosen, role = Role.RadioButton, onClick = onClick))
-            // 「方案管理」卡片窄（88dp 起），两层左右留白占掉 32dp，四个字放不下被截成「方案管」（#491）：动作卡片少留白。
-            .padding(horizontal = if (isAction) 4.dp else 10.dp, vertical = 3.dp), contentAlignment = Alignment.Center) {
-            Column(Modifier.padding(horizontal = if (isAction) 0.dp else 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            // 单层水平留白配合 widthIn(min = width)，避免「智能ABC双拼」「方案管理」等较长名称被裁切。
+            .padding(horizontal = if (isAction) 6.dp else 10.dp, vertical = 3.dp), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (isAction) Icon(Icons.Outlined.Settings, null, Modifier.size(16.dp), tint = contentColor.copy(alpha = .75f))
                 else Text(preview, style = MaterialTheme.typography.labelSmall, color = contentColor.copy(alpha = .75f),
-                    textAlign = TextAlign.Center, maxLines = 1)
-                Text(label, style = MaterialTheme.typography.bodyMedium, color = contentColor, textAlign = TextAlign.Center, maxLines = 1)
+                    textAlign = TextAlign.Center, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                Text(label, style = MaterialTheme.typography.bodyMedium, color = contentColor, textAlign = TextAlign.Center,
+                    maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             }
-            if (chosen) Icon(Icons.Default.Check, "已选中", Modifier.align(Alignment.TopEnd).size(14.dp), tint = accentColor)
+            if (chosen) Icon(Icons.Default.CheckCircle, "已选中", Modifier.align(Alignment.TopEnd).size(14.dp), tint = accentColor)
         }
     }
 }

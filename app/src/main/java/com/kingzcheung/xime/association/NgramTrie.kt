@@ -122,6 +122,31 @@ class NgramTrie {
         root.frequency = 0f
         root.prefixCount = 0
     }
+
+    /** 精确忘掉一条 n-gram 记录，并清理空分支。 */
+    fun remove(ngram: List<String>): Boolean {
+        if (ngram.isEmpty()) return false
+        val path = ArrayList<Pair<TrieNode, String>>(ngram.size)
+        var node = root
+        for (token in ngram) {
+            val next = node.children[token] ?: return false
+            path.add(node to token)
+            node = next
+        }
+        if (node.count <= 0) return false
+        node.count = 0
+        node.frequency = 0f
+        for (i in path.lastIndex downTo 0) {
+            val (parent, token) = path[i]
+            val child = parent.children[token] ?: break
+            if (child.count == 0 && child.children.isEmpty()) {
+                parent.children.remove(token)
+            } else {
+                break
+            }
+        }
+        return true
+    }
     
     fun size(): Int {
         var count = 0

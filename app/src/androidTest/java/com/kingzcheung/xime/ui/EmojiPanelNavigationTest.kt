@@ -111,8 +111,11 @@ class EmojiPanelNavigationTest {
         val pages = rule.onNodeWithTag("emoji-pages").fetchSemanticsNode().boundsInRoot
         org.junit.Assert.assertTrue(selector.top >= panel.top)
         org.junit.Assert.assertTrue(pages.right <= selector.left)
-        org.junit.Assert.assertEquals(panel.top, pages.top, 1f)
-        org.junit.Assert.assertTrue(pages.bottom <= panel.bottom)
+        // 分类栏在上面（他 12-13），表情格子从分类栏下面开始。
+        val bar = rule.onNodeWithTag("expression-controls").fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertEquals(panel.top, bar.top, 1f)
+        org.junit.Assert.assertEquals(bar.bottom, pages.top, 1f)
+        org.junit.Assert.assertEquals(panel.bottom, pages.bottom, 1f)
         rule.onAllNodesWithText("😀").onLast().performClick()
         rule.waitForIdle()
         val bitmap = rule.onNodeWithTag("emoji-panel").captureToImage().asAndroidBitmap()
@@ -144,7 +147,7 @@ class EmojiPanelNavigationTest {
         rule.onNodeWithText("结果11").assertIsDisplayed()
     }
 
-    @Test fun minimumPanelKeepsBottomCategoriesAndRightActionsInBothModes() {
+    @Test fun minimumPanelKeepsTopCategoriesAndRightActionsInBothModes() {
         show(com.kingzcheung.xime.data.EmojiData.categories, width = 380, height = 184, bottomPadding = 20)
         val panel = rule.onNodeWithTag("emoji-panel").fetchSemanticsNode().boundsInRoot
         val bar = rule.onNodeWithTag("expression-controls").fetchSemanticsNode().boundsInRoot
@@ -152,10 +155,12 @@ class EmojiPanelNavigationTest {
         val pages = rule.onNodeWithTag("emoji-pages").fetchSemanticsNode().boundsInRoot
         val enter = rule.onNodeWithTag("expression-enter").fetchSemanticsNode().boundsInRoot
         org.junit.Assert.assertTrue(delete.left >= pages.right && enter.left >= bar.right)
-        org.junit.Assert.assertEquals(pages.top, delete.top, 1f)
-        org.junit.Assert.assertEquals(pages.bottom, bar.top, 1f)
-        org.junit.Assert.assertEquals(panel.bottom - 20f, bar.bottom, 1f)
-        org.junit.Assert.assertEquals(bar.bottom, enter.bottom, 1f)
+        // 分类栏在上面（他 12-13：从上面打开的面板，操作在上面），内容在下面贴着底部留白。
+        org.junit.Assert.assertEquals(panel.top, bar.top, 1f)
+        org.junit.Assert.assertEquals(bar.top, delete.top, 1f)
+        org.junit.Assert.assertEquals(bar.bottom, pages.top, 1f)
+        org.junit.Assert.assertEquals(panel.bottom - 20f, pages.bottom, 1f)
+        org.junit.Assert.assertEquals(pages.bottom, enter.bottom, 1f)
         org.junit.Assert.assertTrue("Most space is content", pages.height >= 120f)
         rule.onNodeWithTag("expression-kaomoji").performClick()
         val kaomojiBar = rule.onNodeWithTag("expression-controls").fetchSemanticsNode().boundsInRoot

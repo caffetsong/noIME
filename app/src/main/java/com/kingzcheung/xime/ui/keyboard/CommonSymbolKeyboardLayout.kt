@@ -28,7 +28,9 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import com.kingzcheung.xime.keyboard.KeyboardDimensions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -62,6 +64,65 @@ private val row3Keys = listOf(
 /** 当前模式下的显示/输出字符 */
 private fun SymbolKey.resolve(asciiMode: Boolean): String = if (asciiMode) ascii else full
 
+/** `!@#` 常用符号页字符键：点按输出键面字符；数字键长按出上标/分数（A45a），别的符号键长按不弹，同 1.16.11。 */
+@Composable
+private fun CommonSymbolKey(
+    text: String,
+    colIndex: Int,
+    colCount: Int,
+    asciiMode: Boolean,
+    onKeyPress: (String) -> Unit,
+    onCommitVariant: (String) -> Unit,
+    keyBackgroundColor: Color,
+    keyTextColor: Color,
+    modifier: Modifier,
+    onKeyPressDown: ((String) -> Unit)?,
+    onSwipeStateChange: (SwipeState, Rect) -> Unit,
+    shadowEnabled: Boolean,
+    shadowElevation: Dp,
+    shadowShapeRadius: Dp,
+    fontSize: TextUnit,
+) {
+    val menu = KeyLongPressCatalog.commonSymbolMenu(text, asciiMode, colIndex, colCount)
+    if (menu == null) {
+        KeyButton(
+            text = text,
+            onClick = { onKeyPress(text) },
+            backgroundColor = keyBackgroundColor,
+            textColor = keyTextColor,
+            modifier = modifier.testTag("common-symbol:$text"),
+            onPress = { onKeyPressDown?.invoke(text) },
+            shadowEnabled = shadowEnabled,
+            shadowElevation = shadowElevation,
+            shadowShapeRadius = shadowShapeRadius,
+            fontSize = fontSize,
+        )
+        return
+    }
+    SwipeableKeyButton(
+        text = text,
+        isTypingKey = text.singleOrNull()?.isDigit() == true,
+        onClick = { onKeyPress(text) },
+        backgroundColor = keyBackgroundColor,
+        textColor = keyTextColor,
+        modifier = modifier.testTag("common-symbol:$text"),
+        onPress = { onKeyPressDown?.invoke(text) },
+        // 数字键右上角标长按默认出的上标（和数字行、123 页同一条，他 12-14）；别的符号键不标。
+        badgeText = KeyLongPressCatalog.digitDefaultSuperscript(text),
+        longPressItems = menu?.items,
+        longPressCenterItems = menu?.centerItems.orEmpty(),
+        longPressFixedOrder = true,
+        longPressMenuFirst = menu != null,
+        longPressTimeoutMillis = LocalKeyboardInputPreferences.current.symbolLongPressMs,
+        onLongPressSelect = onCommitVariant,
+        onSwipeStateChange = onSwipeStateChange,
+        shadowEnabled = shadowEnabled,
+        shadowElevation = shadowElevation,
+        shadowShapeRadius = shadowShapeRadius,
+        fontSize = fontSize,
+    )
+}
+
 @Composable
 fun CommonSymbolKeyboardLayout(
     onKeyPress: (String) -> Unit,
@@ -69,7 +130,7 @@ fun CommonSymbolKeyboardLayout(
     keyBackgroundColor: Color,
     keyTextColor: Color,
     specialKeyBackgroundColor: Color,
-    bubbleBackgroundColor: Color = keyBackgroundColor,
+    bubbleBackgroundColor: Color = specialKeyBackgroundColor,
     keyboardBackgroundColor: Color = Color.Transparent,
     shadowEnabled: Boolean = true,
     shadowElevation: Dp = 1.dp,
@@ -117,7 +178,10 @@ fun CommonSymbolKeyboardLayout(
     // 键缝动效的光层（默认关，关着时是 null）。
     val gapLight = rememberKeyGapLight()
 
-    CompositionLocalProvider(LocalKeyCornerRadius provides keyCornerRadius, LocalLongPressMenuKeyboard provides longPressMenuKeyboard,
+    val resolvedCornerRadius = com.kingzcheung.xime.ui.theme.currentThemeLook()
+        ?.resolveCornerRadius(keyCornerRadius, LocalKeyboardKeyVisualMetrics.current.capShortEdge)
+        ?: com.kingzcheung.xime.ui.theme.KeyShapes.current.radius(keyCornerRadius)
+    CompositionLocalProvider(LocalKeyCornerRadius provides resolvedCornerRadius, LocalLongPressMenuKeyboard provides longPressMenuKeyboard,
         LocalKeyGapLight provides gapLight) {
     Box(
         modifier = bodyModifier
@@ -132,15 +196,17 @@ fun CommonSymbolKeyboardLayout(
         // 键缝动效的光层：最先画 = 在所有键帽底下，只从键缝里露出来。
         KeyGapLightLayer(gapLight, Modifier.matchParentSize())
         KeyboardSwipeBubbleOverlay(swipeBubble, bubbleBackgroundColor, keyTextColor, specialKeyTextColor, keyboardBounds.width)
+        val commitVariant = LocalKeyboardInputActions.current.onCommitExactText
+            ?: LocalKeyboardInputActions.current.onCommitText ?: onKeyPress
         Column(Modifier.fillMaxSize()) {
         LocalKeyboardInputPreferences.current.symbolsFor(SideSymbolTarget.COMMON)?.let { symbols ->
-            FixedSymbolStrip(symbols, LocalKeyboardInputActions.current.onCommitExactText
-                ?: LocalKeyboardInputActions.current.onCommitText ?: onKeyPress)
+            FixedSymbolStrip(symbols, commitVariant)
         }
         Box(Modifier.weight(1f)) {
         if (isLandscape) {
             CommonSymbolLandscapeContent(
                 onKeyPress = onKeyPress,
+                onCommitVariant = commitVariant,
                 row2Keys = row2Keys,
                 row3Keys = row3Keys,
                 keyBackgroundColor = keyBackgroundColor,
@@ -192,13 +258,18 @@ fun CommonSymbolKeyboardLayout(
                         ) {
                             (0..9).forEach { n ->
                                 val digit = ((n + 1) % 10).toString()
-                                KeyButton(
+                                CommonSymbolKey(
                                     text = digit,
-                                    onClick = { onKeyPress(digit) },
-                                    backgroundColor = keyBackgroundColor,
-                                    textColor = keyTextColor,
+                                    colIndex = n,
+                                    colCount = 10,
+                                    asciiMode = localAsciiMode,
+                                    onKeyPress = onKeyPress,
+                                    onCommitVariant = commitVariant,
+                                    keyBackgroundColor = keyBackgroundColor,
+                                    keyTextColor = keyTextColor,
                                     modifier = Modifier.weight(1f),
-                                    onPress = { onKeyPressDown?.invoke(digit) },
+                                    onKeyPressDown = onKeyPressDown,
+                                    onSwipeStateChange = ::processSwipeState,
                                     shadowEnabled = shadowEnabled,
                                     shadowElevation = shadowElevation,
                                     shadowShapeRadius = shadowShapeRadius,
@@ -212,15 +283,20 @@ fun CommonSymbolKeyboardLayout(
                                 .fillMaxWidth()
                                 .weight(1f),
                         ) {
-                            row2Keys.forEach { sym ->
+                            row2Keys.forEachIndexed { colIndex, sym ->
                                 val ch = sym.resolve(localAsciiMode)
-                                KeyButton(
+                                CommonSymbolKey(
                                     text = ch,
-                                    onClick = { onKeyPress(ch) },
-                                    backgroundColor = keyBackgroundColor,
-                                    textColor = keyTextColor,
+                                    colIndex = colIndex,
+                                    colCount = row2Keys.size,
+                                    asciiMode = localAsciiMode,
+                                    onKeyPress = onKeyPress,
+                                    onCommitVariant = commitVariant,
+                                    keyBackgroundColor = keyBackgroundColor,
+                                    keyTextColor = keyTextColor,
                                     modifier = Modifier.weight(1f),
-                                    onPress = { onKeyPressDown?.invoke(ch) },
+                                    onKeyPressDown = onKeyPressDown,
+                                    onSwipeStateChange = ::processSwipeState,
                                     shadowEnabled = shadowEnabled,
                                     shadowElevation = shadowElevation,
                                     shadowShapeRadius = shadowShapeRadius,
@@ -246,15 +322,20 @@ fun CommonSymbolKeyboardLayout(
                                 shadowShapeRadius = shadowShapeRadius,
                                 fontSize = 14.sp,
                             )
-                            row3Keys.forEach { sym ->
+                            row3Keys.forEachIndexed { idx, sym ->
                                 val ch = sym.resolve(localAsciiMode)
-                                KeyButton(
+                                CommonSymbolKey(
                                     text = ch,
-                                    onClick = { onKeyPress(ch) },
-                                    backgroundColor = keyBackgroundColor,
-                                    textColor = keyTextColor,
+                                    colIndex = idx + 1,
+                                    colCount = row3Keys.size + 2,
+                                    asciiMode = localAsciiMode,
+                                    onKeyPress = onKeyPress,
+                                    onCommitVariant = commitVariant,
+                                    keyBackgroundColor = keyBackgroundColor,
+                                    keyTextColor = keyTextColor,
                                     modifier = Modifier.weight(1f),
-                                    onPress = { onKeyPressDown?.invoke(ch) },
+                                    onKeyPressDown = onKeyPressDown,
+                                    onSwipeStateChange = ::processSwipeState,
                                     shadowEnabled = shadowEnabled,
                                     shadowElevation = shadowElevation,
                                     shadowShapeRadius = shadowShapeRadius,
@@ -371,6 +452,7 @@ fun CommonSymbolKeyboardLayout(
 @Composable
 internal fun CommonSymbolLandscapeContent(
     onKeyPress: (String) -> Unit,
+    onCommitVariant: (String) -> Unit = onKeyPress,
     row2Keys: List<SymbolKey>,
     row3Keys: List<SymbolKey>,
     keyBackgroundColor: Color,
@@ -407,15 +489,20 @@ internal fun CommonSymbolLandscapeContent(
                 Row(modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)) {
-                    (1..5).forEach { n ->
+                    (1..5).forEachIndexed { colIndex, n ->
                         val digit = n.toString()
-                        KeyButton(
+                        CommonSymbolKey(
                             text = digit,
-                            onClick = { onKeyPress(digit) },
-                            backgroundColor = keyBackgroundColor,
-                            textColor = keyTextColor,
+                            colIndex = colIndex,
+                            colCount = 10,
+                            asciiMode = isAsciiMode,
+                            onKeyPress = onKeyPress,
+                            onCommitVariant = onCommitVariant,
+                            keyBackgroundColor = keyBackgroundColor,
+                            keyTextColor = keyTextColor,
                             modifier = Modifier.weight(1f),
-                            onPress = { onKeyPressDown?.invoke(digit) },
+                            onKeyPressDown = onKeyPressDown,
+                            onSwipeStateChange = onSwipeStateChange,
                             shadowEnabled = shadowEnabled,
                             shadowElevation = shadowElevation,
                             shadowShapeRadius = shadowShapeRadius,
@@ -426,15 +513,20 @@ internal fun CommonSymbolLandscapeContent(
                 Row(modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)) {
-                    row2Keys.take(5).forEach { sym ->
+                    row2Keys.take(5).forEachIndexed { colIndex, sym ->
                         val ch = sym.resolve(isAsciiMode)
-                        KeyButton(
+                        CommonSymbolKey(
                             text = ch,
-                            onClick = { onKeyPress(ch) },
-                            backgroundColor = keyBackgroundColor,
-                            textColor = keyTextColor,
+                            colIndex = colIndex,
+                            colCount = 10,
+                            asciiMode = isAsciiMode,
+                            onKeyPress = onKeyPress,
+                            onCommitVariant = onCommitVariant,
+                            keyBackgroundColor = keyBackgroundColor,
+                            keyTextColor = keyTextColor,
                             modifier = Modifier.weight(1f),
-                            onPress = { onKeyPressDown?.invoke(ch) },
+                            onKeyPressDown = onKeyPressDown,
+                            onSwipeStateChange = onSwipeStateChange,
                             shadowEnabled = shadowEnabled,
                             shadowElevation = shadowElevation,
                             shadowShapeRadius = shadowShapeRadius,
@@ -457,15 +549,20 @@ internal fun CommonSymbolLandscapeContent(
                         shadowShapeRadius = shadowShapeRadius,
                         fontSize = 12.sp,
                     )
-                    row3Keys.take(4).forEach { sym ->
+                    row3Keys.take(4).forEachIndexed { idx, sym ->
                         val ch = sym.resolve(isAsciiMode)
-                        KeyButton(
+                        CommonSymbolKey(
                             text = ch,
-                            onClick = { onKeyPress(ch) },
-                            backgroundColor = keyBackgroundColor,
-                            textColor = keyTextColor,
+                            colIndex = idx + 1,
+                            colCount = 10,
+                            asciiMode = isAsciiMode,
+                            onKeyPress = onKeyPress,
+                            onCommitVariant = onCommitVariant,
+                            keyBackgroundColor = keyBackgroundColor,
+                            keyTextColor = keyTextColor,
                             modifier = Modifier.weight(1f),
-                            onPress = { onKeyPressDown?.invoke(ch) },
+                            onKeyPressDown = onKeyPressDown,
+                            onSwipeStateChange = onSwipeStateChange,
                             shadowEnabled = shadowEnabled,
                             shadowElevation = shadowElevation,
                             shadowShapeRadius = shadowShapeRadius,
@@ -526,28 +623,38 @@ internal fun CommonSymbolLandscapeContent(
                 Row(modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)) {
-                    (6..9).forEach { n ->
+                    (6..9).forEachIndexed { idx, n ->
                         val digit = n.toString()
-                        KeyButton(
+                        CommonSymbolKey(
                             text = digit,
-                            onClick = { onKeyPress(digit) },
-                            backgroundColor = keyBackgroundColor,
-                            textColor = keyTextColor,
+                            colIndex = 5 + idx,
+                            colCount = 10,
+                            asciiMode = isAsciiMode,
+                            onKeyPress = onKeyPress,
+                            onCommitVariant = onCommitVariant,
+                            keyBackgroundColor = keyBackgroundColor,
+                            keyTextColor = keyTextColor,
                             modifier = Modifier.weight(1f),
-                            onPress = { onKeyPressDown?.invoke(digit) },
+                            onKeyPressDown = onKeyPressDown,
+                            onSwipeStateChange = onSwipeStateChange,
                             shadowEnabled = shadowEnabled,
                             shadowElevation = shadowElevation,
                             shadowShapeRadius = shadowShapeRadius,
                             fontSize = 16.sp,
                         )
                     }
-                    KeyButton(
+                    CommonSymbolKey(
                         text = "0",
-                        onClick = { onKeyPress("0") },
-                        backgroundColor = keyBackgroundColor,
-                        textColor = keyTextColor,
+                        colIndex = 9,
+                        colCount = 10,
+                        asciiMode = isAsciiMode,
+                        onKeyPress = onKeyPress,
+                        onCommitVariant = onCommitVariant,
+                        keyBackgroundColor = keyBackgroundColor,
+                        keyTextColor = keyTextColor,
                         modifier = Modifier.weight(1f),
-                        onPress = { onKeyPressDown?.invoke("0") },
+                        onKeyPressDown = onKeyPressDown,
+                        onSwipeStateChange = onSwipeStateChange,
                         shadowEnabled = shadowEnabled,
                         shadowElevation = shadowElevation,
                         shadowShapeRadius = shadowShapeRadius,
@@ -557,15 +664,20 @@ internal fun CommonSymbolLandscapeContent(
                 Row(modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)) {
-                    row2Keys.drop(5).forEach { sym ->
+                    row2Keys.drop(5).forEachIndexed { idx, sym ->
                         val ch = sym.resolve(isAsciiMode)
-                        KeyButton(
+                        CommonSymbolKey(
                             text = ch,
-                            onClick = { onKeyPress(ch) },
-                            backgroundColor = keyBackgroundColor,
-                            textColor = keyTextColor,
+                            colIndex = 5 + idx,
+                            colCount = 10,
+                            asciiMode = isAsciiMode,
+                            onKeyPress = onKeyPress,
+                            onCommitVariant = onCommitVariant,
+                            keyBackgroundColor = keyBackgroundColor,
+                            keyTextColor = keyTextColor,
                             modifier = Modifier.weight(1f),
-                            onPress = { onKeyPressDown?.invoke(ch) },
+                            onKeyPressDown = onKeyPressDown,
+                            onSwipeStateChange = onSwipeStateChange,
                             shadowEnabled = shadowEnabled,
                             shadowElevation = shadowElevation,
                             shadowShapeRadius = shadowShapeRadius,
@@ -576,15 +688,20 @@ internal fun CommonSymbolLandscapeContent(
                 Row(modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)) {
-                    row3Keys.drop(4).forEach { sym ->
+                    row3Keys.drop(4).forEachIndexed { idx, sym ->
                         val ch = sym.resolve(isAsciiMode)
-                        KeyButton(
+                        CommonSymbolKey(
                             text = ch,
-                            onClick = { onKeyPress(ch) },
-                            backgroundColor = keyBackgroundColor,
-                            textColor = keyTextColor,
+                            colIndex = 5 + idx,
+                            colCount = 9,
+                            asciiMode = isAsciiMode,
+                            onKeyPress = onKeyPress,
+                            onCommitVariant = onCommitVariant,
+                            keyBackgroundColor = keyBackgroundColor,
+                            keyTextColor = keyTextColor,
                             modifier = Modifier.weight(1f),
-                            onPress = { onKeyPressDown?.invoke(ch) },
+                            onKeyPressDown = onKeyPressDown,
+                            onSwipeStateChange = onSwipeStateChange,
                             shadowEnabled = shadowEnabled,
                             shadowElevation = shadowElevation,
                             shadowShapeRadius = shadowShapeRadius,

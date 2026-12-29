@@ -155,7 +155,7 @@ class LanguageMenuRenderTest {
         assumeTrue(!out.isNullOrEmpty())
         val context = ApplicationProvider.getApplicationContext<Context>()
         KeyboardThemes.initFromConfig(context)
-        val themes = listOf("transparent_glass" to "iOS 渐变", "pure_black" to "黑白",
+        val themes = listOf("transparent_glass" to "iOS", "pure_black" to "黑白",
             "lavender_purple" to "薰衣草紫", "soft_blue" to "柔和蓝")
         val cellW = 270.dp
         val cellH = 210.dp

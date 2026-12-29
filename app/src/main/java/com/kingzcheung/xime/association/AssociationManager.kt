@@ -90,6 +90,18 @@ object AssociationManager {
     fun recordInput(text: String, preceding: String = "", previousCommit: String = "", wordContext: String = "") {
         fusionEngine?.recordUserInput(text, preceding, previousCommit, wordContext)
     }
+
+    /** 长按联想词选「忘记」：清个人学习并写入屏蔽表（含内置表压制）。 */
+    fun forgetAssociation(contextText: String, word: String): Boolean =
+        fusionEngine?.forgetAssociation(contextText, word) == true
+
+    /** 撤销刚才的联想忘记（只解除屏蔽表；个人旧学习不强行回滚）。 */
+    fun undoForgetAssociation(contextText: String, word: String): Boolean =
+        fusionEngine?.undoForgetAssociation(contextText, word) == true
+
+    /** 组词态忘掉自造/学习词时同步清掉联想词组接续。 */
+    fun forgetWord(word: String): Boolean =
+        fusionEngine?.forgetWord(word) == true
     
     /** Keyboard hidden: save typed observations now (typing saves at most every 30 s). */
     fun flushLearning() {
@@ -104,6 +116,13 @@ object AssociationManager {
         val cache = learningCache(ctx)
         cache.initialize()
         return cache.snapshot()
+    }
+
+    /** 联想关着也读得到（学习文件还在）；不像 [learningData] 那样把二十万条字接字也拷一份。 */
+    internal suspend fun typedPhrases(ctx: Context): List<PersonalContinuation> {
+        val cache = learningCache(ctx)
+        cache.initialize()
+        return cache.typedPhrases()
     }
 
     suspend fun importLearningData(ctx: Context, data: PersonalLearningData, merge: Boolean) {

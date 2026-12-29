@@ -325,9 +325,28 @@ local function merged_syllables(map, input)
   return found
 end
 
+-- 生僻字排在同读音单字之后（12-14：椛 在 14 键打 GUA 排第 208。原来生僻字一律 -1000，排在整段所有候选之后，
+-- 14 键一串键对几个读音，前面压着别的读音的上百个字和词）。方案的过滤器里有 lua_filter@*cyime_rare_order 时，
+-- 生僻字不在这里出，按读音交给它（STASH）：它在主词库候选里等到这个读音最少见的规范字（构建时写进
+-- cyime_rare_anchor.txt）出来，就把这个读音的生僻字接在后面；没等到的照旧排在最后。没有这个过滤器的方案照旧出。
+local M = {}
+M.STASH = {}  -- 方案 → { key = 方案+起点+输入, by_reading = { 读音 → {候选…} }, order = {读音…} }
+local function ordered(env)
+  if env.rare_ordered == nil then
+    env.rare_ordered = false
+    local filters = env.engine.schema.config:get_list("engine/filters")
+    for i = 0, (filters and filters.size or 0) - 1 do
+      if filters:get_value_at(i).value == "lua_filter@*cyime_rare_order" then env.rare_ordered = true end
+    end
+  end
+  return env.rare_ordered
+end
+function M.stash_key(schema_id, start, input) return schema_id .. "\n" .. start .. "\n" .. input end
+
 -- 一个读音的生僻字按文件顺序出，都是默认的低权重；选过的从用户词库出（主翻译器按学习权重排），这里再出一次的
 -- 由去重滤掉。each(fn) 把这个读音的每个字、注释和读音交给 fn；仍是边出边建候选，不一次建几百个。
 local function yield_rare(env, each, start, _end, skip)
+  local stash = env.rare_stash
   each(function(text, comment, reading)
     if text == skip then return end
     if reading then
@@ -336,7 +355,14 @@ local function yield_rare(env, each, start, _end, skip)
     end
     local cand = Candidate("rare", start, _end, text, comment)
     cand.quality = -1000
-    yield(cand)
+    if stash then
+      local key = reading or ""
+      local list = stash.by_reading[key]
+      if not list then list = {}; stash.by_reading[key] = list; stash.order[#stash.order + 1] = key end
+      list[#list + 1] = cand
+    else
+      yield(cand)
+    end
   end)
 end
 
@@ -434,6 +460,13 @@ local function translator(input, seg, env)
     end
   end
   env.rare_readings = {}
+  local schema_id = env.engine.schema.schema_id
+  M.STASH[schema_id] = nil
+  env.rare_stash = nil
+  if ordered(env) then
+    env.rare_stash = { key = M.stash_key(schema_id, seg.start, typed), by_reading = {}, order = {} }
+    M.STASH[schema_id] = env.rare_stash
+  end
   if not env.rare_merged_keys then yield_extra(env, input, seg, env.rare_nine_key) end
   local ctx = env.engine.context
   local on = lists_on(ctx)
@@ -457,4 +490,5 @@ local function fini(env)
   if env.rare_commit then env.rare_commit:disconnect() end
 end
 
-return { init = init, func = translator, fini = fini }
+M.init, M.func, M.fini = init, translator, fini
+return M

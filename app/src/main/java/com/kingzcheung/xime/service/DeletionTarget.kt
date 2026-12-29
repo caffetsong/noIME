@@ -19,8 +19,23 @@ internal fun deletionTarget(engineComposing: Boolean?, uiComposing: Boolean, par
 internal val DeletionTarget.consumesImeContent: Boolean get() = this == DeletionTarget.COMPOSITION
 
 /**
- * 设置「退格直接删字」打开时，只有联想词（含在途的联想）挡着的那一下退格改成删字；
- * 剪贴板胶囊照旧先收起，不删正文。
+ * 设置「退格直接删字」打开时，只有联想词（含在途的联想）挡着的那一下退格改成删字。
+ * 剪贴板建议条不算挡退格的候选（#929）。
  */
 internal fun DeletionTarget.skippingAssociation(enabled: Boolean, clipboardShown: Boolean): DeletionTarget =
     if (enabled && this == DeletionTarget.CANDIDATES && !clipboardShown) DeletionTarget.DOCUMENT else this
+
+/**
+ * 删字后候选栏该留下的：只有剪贴板建议条（条目、验证码、图片原样带着），别的候选清空。
+ * 条没在显示时就是空状态。退格删的是输入框里的内容，不能顺手把条也删掉（#929）。
+ */
+internal fun clipboardStripOnly(state: CandidateState): CandidateState =
+    if (!state.isShowingRecentClipboard) CandidateState()
+    else CandidateState(
+        candidates = state.candidates,
+        candidateComments = state.candidateComments,
+        isShowingRecentClipboard = true,
+        clipboardImage = state.clipboardImage,
+        clipboardExtractedCount = state.clipboardExtractedCount,
+        smsVerificationCode = state.smsVerificationCode,
+    )

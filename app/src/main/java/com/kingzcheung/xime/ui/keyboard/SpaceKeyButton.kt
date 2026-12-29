@@ -1,6 +1,14 @@
 package com.kingzcheung.xime.ui.keyboard
 
 import com.kingzcheung.xime.ui.theme.KeyShapes
+import com.kingzcheung.xime.ui.theme.ThemeSpaceStyle
+import com.kingzcheung.xime.ui.theme.currentThemeLook
+import com.kingzcheung.xime.ui.theme.themeKeyShadow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.em
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -79,6 +87,10 @@ fun SpaceKeyButton(
     swipeDownward: Boolean = false,
     /** 右上角的角标，如九键开了「空格上滑输入 0」时的「0」；null 时不画。 */
     cornerLabel: String? = null,
+    /** 窄高侧栏空格（如 ClearFlow 双侧空格）：竖排显示「拼\n音」/「英\n文」等短名。 */
+    verticalLabel: Boolean = false,
+    /** 测试标记名；默认沿用 "space-key"，双空格布局可传入独立标记区分左右。 */
+    testTagName: String = "space-key",
 ) {
     val settings = LocalKeyboardInputPreferences.current
     val actions = LocalKeyboardInputActions.current
@@ -95,6 +107,7 @@ fun SpaceKeyButton(
     val voiceLock = LocalSpaceVoiceLock.current
     DisposableEffect(Unit) { onDispose {
         onCursorMode?.invoke(false)
+        voiceLock?.cursorActive = false
         voiceLock?.holding = false
         voiceLock?.armed = false
         voiceLock?.side = 0
@@ -129,15 +142,24 @@ fun SpaceKeyButton(
     var swipeUpProgress by remember { mutableFloatStateOf(0f) }
     var swipeUpArmed by remember { mutableStateOf(false) }
     val frostedGlass = settings.frostedGlass
-    val shadow = remember(shadowEnabled, shadowElevation, shadowShapeRadius, KeyShapes.current, density, backgroundColor, frostedGlass.enabled) {
-        if (shadowEnabled && !frostedGlass.enabled) Modifier.drawBehind {
-            drawRoundRect(crispShadowColor(backgroundColor), topLeft = Offset(0f, shadowElevation.toPx()),
-                size = size, cornerRadius = CornerRadius(KeyShapes.current.radius(shadowShapeRadius).toPx()))
-        } else Modifier
-    }
+    val themeLook = currentThemeLook()
+    val spaceStyle = if (verticalLabel) null else themeLook?.spaceStyle
+    val isCapsule = spaceStyle != null
+    val effectiveBg = if (themeLook != null && !verticalLabel) themeLook.varyKeyTone(backgroundColor, "space_capsule") else backgroundColor
+    val keyCornerRadius = LocalKeyCornerRadius.current
+    val shadow = Modifier.themeKeyShadow(
+        look = themeLook,
+        shadowEnabled = shadowEnabled,
+        shadowElevation = shadowElevation,
+        cornerRadius = keyCornerRadius,
+        backgroundColor = effectiveBg,
+        frostedGlassEnabled = frostedGlass.enabled,
+        capsule = isCapsule,
+        crispColor = ::crispShadowColor,
+    )
     val keyFill = frostedKeyColor(
-        backgroundColor, textColor, frostedGlass,
-        legacyStateColor = if (pressed) backgroundColor.copy(alpha = 0.7f) else backgroundColor,
+        effectiveBg, textColor, frostedGlass,
+        legacyStateColor = if (pressed) effectiveBg.copy(alpha = 0.7f) else effectiveBg,
         pressed = pressed,
     )
     // 上滑取消的提示只在麦克风真开着时显示（语音总开关关着时长按不会开麦）。
@@ -189,7 +211,7 @@ fun SpaceKeyButton(
             voiceSpread.animateTo(1f, tween(VOICE_HOLD_SPREAD_MS, easing = FastOutSlowInEasing))
         } else voiceSpread.animateTo(0f, tween(VOICE_HOLD_FADE_MS))
     }
-    // 换语言后空格先写语言名再淡成图标（用户 11-09，像 iOS）；只在平时不写语言名时出现。
+    // 换语言/布局后空格先写名字再淡成图标（用户 11-09，像 iOS；他 12-13 默认这样）；只在平时不写名字时出现。
     val displayName = schemaName.replace("拼音九键", "拼音")
     LaunchedEffect(displayName) { SpaceLanguageFlash.observe(displayName, android.os.SystemClock.uptimeMillis()) }
     val languageFlash = SpaceLanguageFlash.current
@@ -207,18 +229,22 @@ fun SpaceKeyButton(
     }
     val flashVisible by remember { derivedStateOf { flashAlpha.value > 0f } }
     BoxWithConstraints(
-        modifier.fillMaxSize().testTag("space-key")
+        modifier.fillMaxSize().testTag(testTagName)
             .onGloballyPositioned {
                 it.positionInRoot().let { p -> spaceOrigin[0] = p.x; spaceOrigin[1] = p.y }
                 spaceBounds = it.boundsInRoot()
             }
+            // 正在语音输入时空格是结束键，手势照旧，不给读屏「点一下出空格」。
+            .then(if (voiceOn) Modifier else Modifier.screenReaderKey("空格") { currentPress?.invoke(); currentClick(); currentRelease?.invoke() })
             .pointerInput(holdAction, settings.cursorStepDp, settings.cursorSwipeLines, cursorUnitPx, settings.spaceHoldDelayMs,
                 settings.voiceSwipeCancel, settings.cursorGesture) {
                 val step = settings.cursorStepDp * cursorUnitPx
                 val tapTolerance = maxOf(viewConfiguration.touchSlop, 24.dp.toPx())
                 // 手机九键从空格中央拖到边缘常常不到面板横滑的 60dp。空格自己判断方向，
                 // 超出点按容差就接手，即使手指在长按计时结束前已经开始拖动。
-                val swipeCursorOn = settings.cursorGesture != CursorGestureMode.NONE
+                // 12-13：空格是功能键，不归「键上滑动」管：横滑空格一律移光标（长按照「长按空格」的选择）。
+                // 以前长按空格不移光标时要靠「键盘面板滑动光标」开着才有，它现在是各键盘键上滑动的一项，不再顺带开。
+                val swipeCursorOn = true
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     down.consume()
@@ -325,16 +351,12 @@ fun SpaceKeyButton(
                                 }
                             }
                             // 空格上滑：长按还没开始时，往上比往旁边多、超过点击容差就到位；滑回来或往旁边偏多了就不算。
-                            // 长按一开始（光标、语音、连续空格）就不再是上滑，照旧交给长按。
+                            // 长按一开始（光标、语音、连续空格）就不再是上滑，照旧交给长按。和别的数字键一致，滑到位不额外震动。
                             if (swipeUp != null) {
                                 val up = if (swipeDownward) change.position.y - down.position.y else down.position.y - change.position.y
                                 val vertical = !held && !swipeCursor && up > abs(change.position.x - down.position.x)
                                 swipeUpProgress = if (vertical) (up / tapTolerance).coerceIn(0f, 1f) else 0f
-                                val armed = vertical && up > tapTolerance
-                                if (armed != swipeUpArmed) {
-                                    swipeUpArmed = armed
-                                    if (armed) view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
-                                }
+                                swipeUpArmed = vertical && up > tapTolerance
                             }
                             // 拇指点空格常带几毫米横移：在约 4 mm 内仍算一次点击（三星、Gboard 偏移 3.6 mm 仍上屏），
                             // 超出才算滑动。系统 touchSlop 只有约 8 dp，曾让 2.4 mm 的偏移把空格吞掉（1.12.36 实测）。
@@ -363,7 +385,8 @@ fun SpaceKeyButton(
                                 gapLightTrigger.cursorAt(change.position.x)
                                 if (steps != 0) gapLightTrigger.cursorStep()
                                 if (steps != 0) onMove?.invoke(steps)
-                                val rows = if (swipeCursor) 0 else verticalSteps.move(dy).coerceIn(-1, 1)
+                                // 无论长按还是直接横滑进入光标模式，进入后都支持上下滑动移行（起滑那一帧不计入起手前的微抖）。
+                                val rows = if (startSwipe) 0 else verticalSteps.move(dy).coerceIn(-1, 1)
                                 if (rows != 0) onMoveVertical?.invoke(rows)
                                 if (steps != 0 || rows != 0) SpaceAfterCursorGuard.mark(change.uptimeMillis)
                             }
@@ -429,7 +452,7 @@ fun SpaceKeyButton(
             }
             .padding(scaledKeyVisualPadding())
             .keyGlow(Modifier.then(shadow)
-            .clip(RoundedCornerShape(LocalKeyCornerRadius.current))
+            .clip(if (isCapsule) CircleShape else RoundedCornerShape(keyCornerRadius))
             .background(cancelColors?.background ?: keyFill)
             .drawBehind {
                 // 开始说话：强调色从按住的地方铺满整个空格，之后随音量轻轻变深；上滑时一点点让给删除色。
@@ -442,10 +465,15 @@ fun SpaceKeyButton(
                         radius = reach * voiceSpread.value, center = Offset(x, size.height / 2f))
                 }
             },
-                // 键缝动效：空格真的输入了一下，一块光从空格往上走到顶边；按住移光标时色块跟着手指。
-                gapLight = GapLightKind.RISE, gapLightTrigger = gapLightTrigger),
+                // 键缝动效：空格真的输入了一下，一块光从空格往上走到顶边；按住移光标时色块跟着手指；长按有同款胶囊长按进度。
+                gapLight = GapLightKind.RISE,
+                gapLightHoldMillis = if (voiceLock?.locked == true && voiceOn) null else settings.spaceHoldDelayMs,
+                gapLightTrigger = gapLightTrigger,
+                capsule = isCapsule),
         contentAlignment = Alignment.Center
     ) {
+        val cornerEndPadding = if (isCapsule) (maxHeight * 0.36f).coerceAtLeast(14.dp) else 5.dp
+        val cornerTopPadding = if (isCapsule) 3.dp else 2.dp
         val iconSize = keyIconSizeDp(maxWidth.value, maxHeight.value)
         val labelHeight = (maxHeight.value - iconSize).coerceAtLeast(1f)
         val labelSize = minOf(keyLabelSizeSp(schemaName, 10f,
@@ -490,39 +518,193 @@ fun SpaceKeyButton(
             val keyH = maxHeight.value
             Box(Modifier.matchParentSize().testTag("space-swipe-up-label").semantics { contentDescription = "空格" }) {
                 KeyFlickLabel(KeyFlickPreview(swipeUpLabel, swipeUpProgress, KeyFlickOrigin.TOP_END), textColor,
-                    keyW, keyH, cornerSize, size)
+                    keyW, keyH, cornerSize, size,
+                    cornerInsetEnd = cornerEndPadding, cornerInsetTop = cornerTopPadding)
             }
-        } else if (cursorActive) {
+        } else if (cursorActive && (!settings.spaceCursorOverlay || voiceLock == null)) {
             SpaceCursorHint(textColor, maxWidth.value, maxHeight.value, density.fontScale, !settings.hideFunctionKeyHints)
-        } else if (!settings.hideFunctionKeyHints && SpaceLanguageFlash.isLanguageName(displayName) && labelSize >= 8f) {
+        } else if (verticalLabel && SpaceLanguageFlash.alwaysShowsName(settings.spaceNameFade) &&
+            SpaceLanguageFlash.isLanguageName(displayName)) {
+            val stacked = verticalSpaceText(displayName, schemaName == "英文")
+            val lineCount = stacked.count { it == '\n' } + 1
+            val vSize = minOf(
+                (maxWidth.value * 0.42f / density.fontScale),
+                (maxHeight.value * 0.72f / (lineCount * 1.25f * density.fontScale)),
+                15f * settings.keyTextScale,
+            ).coerceIn(9f, 18f)
+            Text(
+                text = stacked,
+                color = textColor,
+                fontSize = vSize.sp,
+                lineHeight = (vSize * 1.25f).sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                maxLines = lineCount,
+                softWrap = false,
+                fontFamily = AppFonts.keyFontFamily,
+                modifier = Modifier.semantics { contentDescription = "空格，$displayName" },
+            )
+        } else if (spaceStyle == ThemeSpaceStyle.GEO_CAPSULE) {
+            // 几何·琥珀：独立大胶囊空格，两侧纤细几何竖分线 + 居中三圆点（切语言时柔和闪示方案名）
+            val showPermanentName = SpaceLanguageFlash.alwaysShowsName(settings.spaceNameFade) &&
+                SpaceLanguageFlash.isLanguageName(displayName) && labelSize >= 8f
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                if (this@BoxWithConstraints.maxWidth >= 96.dp) {
+                    val tickColor = textColor.copy(alpha = 0.16f)
+                    Row(
+                        Modifier.fillMaxWidth(0.56f).fillMaxHeight(0.42f),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Box(Modifier.width(1.dp).fillMaxHeight().background(tickColor))
+                        Box(Modifier.width(1.dp).fillMaxHeight().background(tickColor))
+                    }
+                }
+                val dotAlpha = if (showPermanentName) 0f else (1f - flashAlpha.value)
+                if (dotAlpha > 0f) {
+                    Row(
+                        modifier = Modifier.graphicsLayer { alpha = dotAlpha },
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val dotColor = textColor.copy(alpha = 0.36f)
+                        repeat(3) {
+                            Box(Modifier.size(3.8.dp).clip(CircleShape).background(dotColor))
+                        }
+                    }
+                }
+                if (showPermanentName || flashVisible) {
+                    Text(
+                        displayName,
+                        color = accentColor,
+                        fontSize = flashSize.sp,
+                        lineHeight = (flashSize * 1.2f).sp,
+                        fontWeight = themeLook?.weightForLabel(displayName) ?: FontWeight.Normal,
+                        maxLines = 1,
+                        softWrap = false,
+                        fontFamily = AppFonts.keyFontFamilyFor(themeLook),
+                        modifier = (if (flashVisible && !showPermanentName) Modifier.testTag("space-language-flash") else Modifier)
+                            .graphicsLayer { alpha = if (showPermanentName) 1f else flashAlpha.value },
+                    )
+                }
+            }
+        } else if (spaceStyle == ThemeSpaceStyle.SOFT_CAPSULE) {
+            // 柔光·鼠尾草：大型奶油胶囊空格，居中双层「空 格 › / SPACE AND ...」排版（去除右侧圆点徽标）
+            val showPermanentName = SpaceLanguageFlash.alwaysShowsName(settings.spaceNameFade) &&
+                SpaceLanguageFlash.isLanguageName(displayName) && labelSize >= 8f
+            val restingLabel = if (showPermanentName) displayName else "空格"
+            val isDarkCap = effectiveBg.luminance() < 0.45f
+            val textShadow = themeLook?.textShadow(isDarkCap)
+            val baseStyle = LocalTextStyle.current
+            val labelStyle = remember(baseStyle, textShadow) {
+                if (textShadow != null) baseStyle.copy(shadow = textShadow) else baseStyle
+            }
+            val keyFont = AppFonts.keyFontFamilyFor(themeLook)
+            val chevronVec = com.kingzcheung.xime.ui.theme.ThemeIcons.spaceChevron(themeLook?.iconStyle)
+            val showChevron = chevronVec != null && this@BoxWithConstraints.maxWidth >= 96.dp
+            val showSubCaption = !settings.hideFunctionKeyHints &&
+                this@BoxWithConstraints.maxHeight >= 34.dp &&
+                this@BoxWithConstraints.maxWidth >= 96.dp
+            val subCaption = when (holdAction) {
+                SpaceHoldAction.VOICE_TOGGLE -> "SPACE AND VOICE"
+                SpaceHoldAction.CURSOR -> "SPACE AND CURSOR"
+                SpaceHoldAction.REPEAT -> "SPACE"
+            }
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(
+                    modifier = Modifier.graphicsLayer {
+                        alpha = if (flashVisible && !showPermanentName) 1f - flashAlpha.value else 1f
+                    },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    val chevronSlot = 17.dp
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (showChevron) {
+                            Spacer(Modifier.width(chevronSlot))
+                        }
+                        Text(
+                            text = restingLabel,
+                            color = textColor,
+                            fontSize = flashSize.sp,
+                            lineHeight = (flashSize * 1.15f).sp,
+                            fontWeight = themeLook?.weightForLabel(restingLabel) ?: FontWeight.Bold,
+                            letterSpacing = if (restingLabel.length == 2) 0.30.em else 0.10.em,
+                            maxLines = 1,
+                            softWrap = false,
+                            fontFamily = keyFont,
+                            style = labelStyle,
+                        )
+                        if (showChevron && chevronVec != null) {
+                            Box(Modifier.width(chevronSlot), contentAlignment = Alignment.CenterEnd) {
+                                Icon(
+                                    imageVector = chevronVec,
+                                    contentDescription = null,
+                                    tint = textColor.copy(alpha = 0.25f),
+                                    modifier = Modifier.size(12.dp),
+                                )
+                            }
+                        }
+                    }
+                    if (showSubCaption) {
+                        Spacer(Modifier.height(1.2.dp))
+                        Text(
+                            text = subCaption,
+                            color = textColor.copy(alpha = 0.44f),
+                            fontSize = 5.6.sp,
+                            lineHeight = 6.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.04.em,
+                            maxLines = 1,
+                            softWrap = false,
+                            fontFamily = keyFont,
+                        )
+                    }
+                }
+                if (flashVisible && !showPermanentName) {
+                    Text(
+                        displayName,
+                        color = textColor,
+                        fontSize = flashSize.sp,
+                        lineHeight = (flashSize * 1.2f).sp,
+                        fontWeight = themeLook?.weightForLabel(displayName) ?: FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        fontFamily = keyFont,
+                        style = labelStyle,
+                        modifier = Modifier.testTag("space-language-flash").graphicsLayer { alpha = flashAlpha.value },
+                    )
+                }
+            }
+        } else if (SpaceLanguageFlash.alwaysShowsName(settings.spaceNameFade) &&
+            SpaceLanguageFlash.isLanguageName(displayName) && labelSize >= 8f) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Text(displayName, color = textColor,
                     fontSize = labelSize.sp, lineHeight = (labelSize * 1.2f).sp, maxLines = 1, softWrap = false,
-                    fontFamily = AppFonts.keyFontFamily)
+                    fontFamily = AppFonts.keyFontFamilyFor(themeLook))
                 Icon(Icons.Default.SpaceBar, contentDescription = "空格", tint = textColor,
                     modifier = Modifier.size(iconSize.dp))
             }
         } else Box(contentAlignment = Alignment.Center) {
             // 键太矮时方案名会被压成看不清的小点，这时只留空格图标。
-            // 「功能键不显示提示字」开着时空格只留图标（GitHub #11）；刚换语言时语言名占图标的位置，再淡回图标。
+            // 「空格上的布局名换布局后淡出」开着时空格只留图标（GitHub #11 #1115，他 12-13；12-17 起只归这一个开关管）；
+            // 刚换语言/布局时名字占图标的位置，再淡回图标。
             Icon(Icons.Default.SpaceBar, contentDescription = "空格", tint = textColor,
                 modifier = Modifier.size(iconSize.dp).graphicsLayer { alpha = 1f - flashAlpha.value })
             if (flashVisible) {
                 Text(displayName, color = textColor,
                     fontSize = flashSize.sp, lineHeight = (flashSize * 1.2f).sp, maxLines = 1, softWrap = false,
-                    fontFamily = AppFonts.keyFontFamily,
+                    fontFamily = AppFonts.keyFontFamilyFor(themeLook),
                     modifier = Modifier.testTag("space-language-flash").graphicsLayer { alpha = flashAlpha.value })
             }
         }
         // 角标（11-24 他：开了「空格上滑输入 0」空格上要看得到 0）：和字母键的角标同位置、同字号、同颜色；
         // 按住说话、上滑写出大字、按住移光标时让开。
         if (cornerLabel != null && !showVoiceHold && swipeUpProgress == 0f && !cursorActive) {
-            val cornerSize = 10f * adaptiveHintScale(keyContentScale(maxWidth.value, maxHeight.value))
-            Text(cornerLabel, color = keyHintColor(textColor, frostedGlass, 0.5f, settings.cornerHintOpacity),
+            val cornerSize = 10f * adaptiveHintScale(keyContentScale(maxWidth.value, maxHeight.value)) * settings.cornerHintScale
+            Text(cornerLabel, color = keyHintColor(textColor, frostedGlass, themeLook?.cornerHintAlpha ?: 0.5f, settings.cornerHintOpacity),
                 fontSize = cornerSize.sp, lineHeight = (cornerSize * 1.2f).sp, maxLines = 1, softWrap = false,
                 fontFamily = AppFonts.keyFontFamily,
                 modifier = Modifier.align(Alignment.TopEnd)
-                    .padding(top = 2.dp, end = 5.dp).testTag("space-corner-label")
+                    .padding(top = cornerTopPadding, end = cornerEndPadding).testTag("space-corner-label")
                     .keyFace(settings.blindTyping && cornerLabel.singleOrNull()?.isDigit() == true))
         }
     }

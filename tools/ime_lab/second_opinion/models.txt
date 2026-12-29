@@ -1,0 +1,2 @@
+# 一行一个模型；从左到右读的后面写 ar，要把每句的分打进日志的再写 dump，要转成引擎读的文件再写 convert（放进不公开的草稿发布）。改这个文件并推送就开跑。
+uer/gpt2-distil-chinese-cluecorpussmall ar convert

@@ -272,9 +272,10 @@ class RimeApiLibrary:
         self._lib = lib
 
     def initialize_candidate_policy(self, user_dir):
-        """cyime::InitializeCandidatePolicy(const std::string&), which the app's JNI calls right after
+        """cyime::InitializeCandidatePolicy(user_dir, shared_dir), which the app's JNI calls right after
         initialize() to register the cyime_candidate_policy filter rime_ice lists; without it Rime drops that
-        filter. The argument is a libstdc++ std::string built in place (pointer, size, capacity), only read."""
+        filter. Both are the same directory here. Engines built before 2026-12-15 take only the user directory.
+        An argument is a libstdc++ std::string built in place (pointer, size, capacity), only read."""
         text = C.create_string_buffer(user_dir.encode())
         windows = getattr(self._lib, "cyime_host_initialize_candidate_policy", None)
         if windows is not None:
@@ -282,8 +283,12 @@ class RimeApiLibrary:
             windows(text.value)
             return
         string = (C.c_size_t * 4)(C.addressof(text), len(text.value), len(text.value), 0)
-        getattr(self._lib, "_ZN5cyime25InitializeCandidatePolicyERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEE")(
-            C.byref(string))
+        symbol = "_ZN5cyime25InitializeCandidatePolicyERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEE"
+        both = getattr(self._lib, symbol + "S7_", None)
+        if both is not None:
+            both(C.byref(string), C.byref(string))
+        else:
+            getattr(self._lib, symbol)(C.byref(string))
 
 
 def load_engine(dll_dir):
@@ -400,6 +405,10 @@ def run(dll_dir, data, jobs):
             rime.RimeSetOption(session, b"ascii_mode", False)
             if neighbors:
                 rime.RimeSetProperty(session, b"cyime_neighbors", neighbors.encode())
+            # CYIME_AUX_AUTO: a shape table file as the app sends it (AuxCodeTables.directTable, "#qp" first for
+            # 全拼直接辅助), set on the 26-key sessions the way RimeEngine.setAuxAuto does.
+            if os.environ.get("CYIME_AUX_AUTO") and name.startswith("rime_ice"):
+                rime.RimeSetProperty(session, b"cyime_aux_auto", Path(os.environ["CYIME_AUX_AUTO"]).read_bytes())
             sessions.append(session)
         for i, case in enumerate(cases):
             # Alternate which variant types a case first, so neither always meets a warm cache.

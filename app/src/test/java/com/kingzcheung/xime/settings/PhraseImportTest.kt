@@ -83,6 +83,18 @@ class PhraseImportTest {
         assertEquals(emptyList<String>(), result.skipped)
     }
 
+    /** 以前 # 和 ; 开头的短语、带数字的编码导出后再导入就没了。 */
+    @Test fun exportKeepsPhrasesThatLookLikeCommentsAndCodesWithDigits() {
+        val entries = listOf(DictEntry("#话题#", "ht"), DictEntry(";-)", "wx"), DictEntry("13800138000", "34", 2),
+            DictEntry("公司地址", "dz1"), DictEntry("# no comment 之后", "nc"))
+        val result = PhraseImport.parse(PhraseImport.export(entries) { null })
+        assertEquals(entries, result.entries)
+        assertEquals(emptyList<String>(), result.skipped)
+        // 别处来的文件照旧：# 和 ; 是注释；Rime 短语表写了 # no comment 以后 # 开头的是短语。
+        assertEquals(listOf(DictEntry("地址", "dz")), PhraseImport.parse("#话题#\tht\n; 注释\n地址\tdz\n").entries)
+        assertEquals(listOf(DictEntry("#话题#", "ht")), PhraseImport.parse("# 注释\n# no comment\n#话题#\tht\n").entries)
+    }
+
     @Test fun messageListsTheFirstSkippedLines() {
         assertEquals("已导入 2 条短语", PhraseImport.message(2, 0, emptyList()))
         assertEquals("已导入 0 条短语，1 条已经有了，跳过 6 行（没有编码，或编码不是字母）：a、b、c、d、e…",

@@ -22,9 +22,81 @@ object EnglishWordMemory {
     /** A word with digits right before the caret: letters not glued to more letters or digits in front. */
     private val WORD_DIGITS = Regex("(?<![A-Za-z0-9])([A-Za-z]{2,40})([0-9]{1,12})$")
 
+    private class CachedWords(val path: String, val length: Long, val lastModified: Long, val words: List<String>)
+    private var cache: CachedWords? = null
+
+    /** Remembered candidates matching the currently typed English prefix (exact spelling match + up to [maxPrefixes] completions). */
+    internal data class Suggestions(val exact: String?, val prefixes: List<String>) {
+        val isEmpty: Boolean get() = exact == null && prefixes.isEmpty()
+    }
+
+    /** Short non-letter commit that terminates a typed word (space, punctuation, punctuation+space such as ". ", newline). */
+    internal fun isTypedDelimiter(text: String): Boolean =
+        text.isNotEmpty() && text.length <= 4 && text.none { it.isLetter() }
+
     /** A word with a capital, or of four letters and more; raw lowercase ab/abc is mostly a jianpin slip. */
     internal fun isLearnable(text: String): Boolean =
         WORD.matches(text) && (text.any { it.isUpperCase() } || text.length >= 4)
+
+    /** Distinctively shaped token (mixed/inner capitals like CyIME/iPhone, or letters+digits like Abc123/GPT4). */
+    internal fun isShaped(token: String): Boolean {
+        if (!STORED.matches(token) || token.length > 52) return false
+        val word = token.trimEnd { it in '0'..'9' }
+        return (token.length > word.length || word.drop(1).any { it.isUpperCase() }) && isLearnable(word)
+    }
+
+    /**
+     * Letters match case-insensitively, while every uppercase letter the user explicitly typed must also be uppercase
+     * in [word]: KFC never recalls lowercase kfc, whereas Cyi / Cyime (Shift+C or sentence-start auto-caps) recalls CyIME.
+     */
+    internal fun matchesTypedCase(word: String, typed: String): Boolean {
+        if (word.length < typed.length || !word.startsWith(typed, ignoreCase = true)) return false
+        for (i in typed.indices) {
+            if (typed[i].isUpperCase() && !word[i].isUpperCase()) return false
+        }
+        return true
+    }
+
+    @Synchronized
+    private fun readWords(rimeDir: File): List<String> {
+        val file = File(rimeDir, FILE_NAME)
+        if (!file.isFile) {
+            cache = null
+            return emptyList()
+        }
+        val path = file.path
+        val length = file.length()
+        val mtime = file.lastModified()
+        cache?.takeIf { it.path == path && it.length == length && it.lastModified == mtime }?.let { return it.words }
+        val loaded = runCatching {
+            file.readLines().map { it.trim() }.filter { STORED.matches(it) }
+        }.getOrDefault(emptyList())
+        cache = CachedWords(path, length, mtime, loaded)
+        return loaded
+    }
+
+    /** Newest remembered spellings matching [typed] for the direct English keyboard (2+ chars, newest first). */
+    @Synchronized
+    internal fun suggestions(rimeDir: File, typed: String, maxPrefixes: Int = 2, minPrefix: Int = 2): Suggestions {
+        if (typed.length < minPrefix || !STORED.matches(typed)) return Suggestions(null, emptyList())
+        val words = readWords(rimeDir)
+        if (words.isEmpty()) return Suggestions(null, emptyList())
+        var exact: String? = null
+        val prefixes = mutableListOf<String>()
+        val seenLower = HashSet<String>()
+        for (i in words.lastIndex downTo 0) {
+            val word = words[i]
+            if (!matchesTypedCase(word, typed)) continue
+            if (!seenLower.add(word.lowercase())) continue
+            if (word.length == typed.length) {
+                if (exact == null) exact = word
+            } else if (prefixes.size < maxPrefixes) {
+                prefixes += word
+            }
+            if (exact != null && prefixes.size >= maxPrefixes) break
+        }
+        return Suggestions(exact, prefixes)
+    }
 
     @Synchronized
     fun remember(rimeDir: File, text: String) {
@@ -36,9 +108,11 @@ object EnglishWordMemory {
         if (!STORED.matches(text) || !isLearnable(text.trimEnd { it in '0'..'9' })) return
         val file = File(rimeDir, FILE_NAME)
         runCatching {
+            rimeDir.mkdirs()
             val lines = if (file.exists()) file.readLines() else emptyList()
             if (lines.lastOrNull() == text) return
             if (lines.size >= MAX_WORDS * 2) write(file, compact(lines + text)) else file.appendText("$text\n")
+            cache = null
         }
     }
 
@@ -62,6 +136,7 @@ object EnglishWordMemory {
         val token = word + digits
         val file = File(rimeDir, FILE_NAME)
         runCatching {
+            rimeDir.mkdirs()
             val lines = if (file.exists()) file.readLines() else emptyList()
             val last = lines.lastOrNull()?.trim()
             when {
@@ -71,39 +146,55 @@ object EnglishWordMemory {
                 lines.size >= MAX_WORDS * 2 -> write(file, compact(lines + token))
                 else -> file.appendText("$token\n")
             }
+            cache = null
         }
     }
 
     /**
-     * Any keyboard, any mode (11-25 他：英文直出、九键、14 键里打的 Abc123 也要记住): called after one character that is not a
-     * letter went into the document, [before] being the text before the caret with that character last. A digit extends
-     * the word right before it (Abc1 -> Abc12, [rememberWithDigits]); a space or a mark ends the word before it, which is
-     * remembered when it has digits or a capital after its first letter (iPhone, CyIME, GPT4). Plain words (hello, The)
-     * are not: those are dictionary words or a capital at the start of a sentence.
+     * Any keyboard, any mode (11-25 他：英文直出、九键、14 键里打的 Abc123 也要记住): called after a non-letter boundary
+     * went into the document (including multi-character auto-spaced punctuation such as ". " or ", "), or with
+     * [delimiterLength] = 0 right before Enter/Send. A single trailing digit extends the word right before it
+     * (Abc1 -> Abc12, [rememberWithDigits]); a space, mark, or Enter ends the word before it, which is remembered when
+     * it has digits or a capital after its first letter (iPhone, CyIME, GPT4). Plain words (hello, The) are not: those
+     * are dictionary words or a capital at the start of a sentence.
+     *
+     * [typed] is what this keyboard typed right before the caret, the boundary included ([before] by default): text that
+     * was pasted (an invite code, a copied password) or written by someone else is not a word the user typed, so the
+     * whole token has to be in it.
      */
     @Synchronized
-    fun rememberTyped(rimeDir: File, before: String) {
-        val last = before.lastOrNull() ?: return
-        if (last.isLetter()) return
-        if (last in '0'..'9') {
-            wordWithDigits(before)?.let { (word, digits) -> rememberWithDigits(rimeDir, word, digits) }
-            return
+    fun rememberTyped(rimeDir: File, before: String, delimiterLength: Int = 1, typed: String = before) {
+        if (delimiterLength < 0 || before.length < delimiterLength) return
+        if (delimiterLength > 0) {
+            val tail = before.substring(before.length - delimiterLength)
+            if (tail.any { it.isLetter() }) return
+            if (tail.all { it in '0'..'9' }) {
+                wordWithDigits(before)?.takeIf { (word, digits) -> typedHere(typed, word + digits) }
+                    ?.let { (word, digits) -> rememberWithDigits(rimeDir, word, digits) }
+                return
+            }
         }
-        val token = TYPED.find(before.dropLast(1))?.value ?: return
-        val word = token.trimEnd { it in '0'..'9' }
-        val shaped = token.length > word.length || word.drop(1).any { it.isUpperCase() }
-        if (shaped && isLearnable(word) && token.length <= 52) remember(rimeDir, token)
+        val head = if (delimiterLength == 0) before else before.dropLast(delimiterLength)
+        val token = TYPED.find(head)?.value ?: return
+        if (isShaped(token) && typedHere(typed, token + before.takeLast(delimiterLength))) remember(rimeDir, token)
     }
+
+    /** [typed] ends with the whole [token], not with a longer word that happens to end the same way. */
+    private fun typedHere(typed: String, token: String): Boolean =
+        typed.endsWith(token) && typed.getOrNull(typed.length - token.length - 1)
+            ?.let { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' } != true
 
     /** A word, maybe with digits, right at the end: not glued to more letters or digits in front. */
     private val TYPED = Regex("(?<![A-Za-z0-9])[A-Za-z]{2,40}[0-9]{0,12}$")
 
     /**
-     * The letters of the word [rememberTyped] would look at ([before] ends with the character just typed; digits right
-     * before it are skipped), checked with [test]. Used to keep contact names out of this memory.
+     * The letters of the word [rememberTyped] would look at ([before] ends with the [delimiterLength]-char boundary
+     * just typed, or 0 right before Enter; digits right before it are skipped), checked with [test]. Used to keep
+     * contact names out of this memory.
      */
-    fun endsWithWord(before: String, test: (String) -> Boolean): Boolean {
-        val head = before.dropLast(1).trimEnd { it in '0'..'9' }
+    fun endsWithWord(before: String, test: (String) -> Boolean, delimiterLength: Int = 1): Boolean {
+        if (delimiterLength < 0 || before.length < delimiterLength) return false
+        val head = before.dropLast(delimiterLength).trimEnd { it in '0'..'9' }
         val word = LAST_WORD.find(head)?.value ?: return false
         return test(word)
     }
@@ -117,6 +208,7 @@ object EnglishWordMemory {
         val file = File(rimeDir, DEMOTED_FILE_NAME)
         val word = text.lowercase()
         return runCatching {
+            rimeDir.mkdirs()
             val lines = if (file.exists()) file.readLines().map { it.trim() } else emptyList()
             if (word !in lines) {
                 if (lines.size >= MAX_WORDS) write(file, (lines + word).takeLast(MAX_WORDS)) else file.appendText("$word\n")
@@ -147,6 +239,7 @@ object EnglishWordMemory {
             val kept = lines.filterNot { it.trim().equals(text, ignoreCase = true) }
             if (kept.size == lines.size) return false
             write(file, compact(kept))
+            cache = null
             true
         }.getOrDefault(false)
     }
@@ -162,5 +255,6 @@ object EnglishWordMemory {
             file.delete()
             tmp.renameTo(file)
         }
+        if (file.name == FILE_NAME) cache = null
     }
 }

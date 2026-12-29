@@ -49,9 +49,75 @@ class MonetThemeTest {
         assertEquals(DynamicThemes.THEME_ID, theme.id)
         assertEquals("莫奈取色", theme.name)
         assertTrue(theme.isDynamic)
-        // 设置页与键盘同一套颜色（完整主题规则），不再另用系统 Material 动态色。
+        // 设置页与键盘共用同一套原生 Material 3 动态色板。
         assertTrue(theme.useThemeColors)
-        assertEquals(softDarkKeyContainer(theme.accentDark), theme.specialKeyDark)
+        val light = theme.materialLight!!
+        val dark = theme.materialDark!!
+        assertEquals(dark.secondaryContainer, theme.specialKeyDark)
+        assertEquals(light.onSurfaceVariant, theme.candidateTextColorLight)
+        assertEquals(dark.onSurfaceVariant, theme.candidateTextColorDark)
+        assertTrue(theme.enterKeyLight != null && theme.enterKeyDark != null)
+    }
+
+    @Test fun samsungColorPaletteOffDetectsInactiveSystemMonet() {
+        // 三星调色板关且无显式莫奈 overlay：必须判为未启用，改走真实壁纸 HCT 提色。
+        assertFalse(DynamicThemes.isSystemMonetActive(overlayPackagesJson = null, samsungWallpaperThemeState = 0))
+        assertFalse(DynamicThemes.isSystemMonetActive(overlayPackagesJson = "", samsungWallpaperThemeState = 0))
+        // 三星调色板开，或存在系统/第三方莫奈叠加层：信任系统动态色板。
+        assertTrue(DynamicThemes.isSystemMonetActive(overlayPackagesJson = null, samsungWallpaperThemeState = 1))
+        assertTrue(
+            DynamicThemes.isSystemMonetActive(
+                overlayPackagesJson = """{"android.theme.customization.system_palette":"792D34"}""",
+                samsungWallpaperThemeState = 0,
+            )
+        )
+        // 非三星机型（无 wallpapertheme_state）：默认信任原生 Android 莫奈。
+        assertTrue(DynamicThemes.isSystemMonetActive(overlayPackagesJson = null, samsungWallpaperThemeState = -1))
+    }
+
+    @Test fun burgundyWallpaperProducesWarmMonetWithoutColdBlueGreyAndWithValidContrast() {
+        // 平板实测壁纸主色 #792D34（酒红）+ 辅色 #5B3E7D（深紫）。
+        val seed = DynamicThemes.pickWallpaperSeed(0xFF792D34.toInt(), 0xFF5B3E7D.toInt(), null)
+        assertFalse(seed.monochrome)
+        assertEquals(0xFF792D34.toInt(), seed.argb)
+        val (light, dark) = DynamicThemes.schemesFromSeed(seed)
+        val theme = DynamicThemes.fromMaterialSchemes(light, dark)
+        // 暖红壁纸生成的深色功能键必须偏暖红（red > blue），彻底摆脱旧版 70% 硬混 #30343C 导致的冷蓝灰。
+        assertTrue("dark special key must be warm, got ${theme.specialKeyDark}", theme.specialKeyDark.red > theme.specialKeyDark.blue)
+        assertTrue("light primary must be warm, got ${theme.accentLight}", theme.accentLight.red > theme.accentLight.blue)
+        // 回车键与功能键有清晰视觉区分，且回车图标对比度达 WCAG AA (>= 4.5:1)。
+        assertTrue(theme.enterKeyLight != theme.specialKeyLight)
+        assertTrue(theme.enterKeyDark != theme.specialKeyDark)
+        assertTrue(DynamicThemes.contrastRatio(theme.enterKeyLight!!, theme.specialKeyTextColorLight!!) >= 4.5f)
+        assertTrue(DynamicThemes.contrastRatio(theme.enterKeyDark!!, androidx.compose.ui.graphics.Color.White) >= 4.5f)
+        assertTrue("monochrome light enter key must not blend into white letter keys", theme.enterKeyLight != theme.keyBgLight)
+        // 候选词未选文字使用中性 onSurfaceVariant，不再涂成高亮主强调色。
+        assertEquals(light.onSurfaceVariant, theme.candidateTextColorLight)
+        assertEquals(dark.onSurfaceVariant, theme.candidateTextColorDark)
+    }
+
+    @Test fun pureBlackWallpaperUsesMonochromeMonetAndPreservesEnterKeyContrast() {
+        // 手机实测纯黑壁纸 #000000：走单色莫奈，不凭空配蓝色，且浅/深回车键图标均高对比可读。
+        val seed = DynamicThemes.pickWallpaperSeed(0xFF000000.toInt(), null, null)
+        assertTrue(seed.monochrome)
+        val (light, dark) = DynamicThemes.schemesFromSeed(seed)
+        val theme = DynamicThemes.fromMaterialSchemes(light, dark)
+        // 单色色板 R≈G≈B（无虚假偏蓝）。
+        assertTrue(kotlin.math.abs(theme.accentLight.red - theme.accentLight.blue) < 0.02f)
+        assertTrue(kotlin.math.abs(theme.specialKeyDark.red - theme.specialKeyDark.blue) < 0.02f)
+        assertTrue(DynamicThemes.contrastRatio(theme.enterKeyLight!!, theme.specialKeyTextColorLight!!) >= 4.5f)
+        assertTrue(DynamicThemes.contrastRatio(theme.enterKeyDark!!, androidx.compose.ui.graphics.Color.White) >= 4.5f)
+        assertTrue("monochrome light enter key must not blend into white letter keys", theme.enterKeyLight != theme.keyBgLight)
+    }
+
+    @Test fun darkWallpaperWithChromaticSecondaryPicksChromaticSeed() {
+        val seed = DynamicThemes.pickWallpaperSeed(0xFF0A0A0A.toInt(), 0xFF2E7D32.toInt(), null)
+        assertFalse(seed.monochrome)
+        assertEquals(0xFF2E7D32.toInt(), seed.argb)
+        val (light, dark) = DynamicThemes.schemesFromSeed(seed)
+        val theme = DynamicThemes.fromMaterialSchemes(light, dark)
+        assertTrue("green wallpaper light accent should be greenish", theme.accentLight.green > theme.accentLight.red)
+        assertTrue("green wallpaper dark special key should be greenish", theme.specialKeyDark.green > theme.specialKeyDark.red)
     }
 
     @Test fun defaultThemeIsUnchangedAndAChosenMonetIsKept() {

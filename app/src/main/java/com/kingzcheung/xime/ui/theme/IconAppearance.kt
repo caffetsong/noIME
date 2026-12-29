@@ -132,9 +132,9 @@ object ThemeIconColors {
         "sakura_pink" -> "sakura"
         "sunset_gradient" -> "sunset"
         "aurora_gradient" -> "aurora"
-        "mint_green" -> "mint"
+        "mint_green", FlatThemes.SAGE_ID, FlatThemes.LEGACY_SAGE_ID -> "mint"
         "cream_beige" -> "cream"
-        "olivcelso_desert" -> "desert"
+        "olivcelso_desert", FlatThemes.AMBER_ID, FlatThemes.LEGACY_AMBER_ID -> "desert"
         CustomImageTheme.ID -> forTheme(CustomImageTheme.baseThemeId)
         else -> "lavender"
     }
@@ -147,11 +147,19 @@ object LauncherIcons {
     fun themeComponent(context: Context, color: String) = ComponentName(context.packageName,
         "com.kingzcheung.xime.launcher.IconTheme" + color.replaceFirstChar { it.uppercaseChar() })
 
+    fun activeComponent(
+        context: Context,
+        style: VisualStyle,
+        framed: Boolean = IconAppearance.framed,
+        themeId: String = com.kingzcheung.xime.settings.SettingsPreferences.getKeyboardTheme(context),
+    ): ComponentName =
+        if (IconAppearance.followTheme) themeComponent(context, ThemeIconColors.forTheme(themeId))
+        else component(context, style, framed)
+
     fun apply(context: Context, style: VisualStyle, framed: Boolean = IconAppearance.framed,
               themeId: String = com.kingzcheung.xime.settings.SettingsPreferences.getKeyboardTheme(context)) {
         val pm = context.packageManager
-        val target = if (IconAppearance.followTheme) themeComponent(context, ThemeIconColors.forTheme(themeId))
-            else component(context, style, framed)
+        val target = activeComponent(context, style, framed, themeId)
         val candidates = VisualStyle.entries.flatMap { candidate -> listOf(true, false).map { component(context, candidate, it) } } +
             ThemeIconColors.ids.map { themeComponent(context, it) }
         val changes = candidates.map { name ->
@@ -170,6 +178,7 @@ object LauncherIcons {
                 pm.setComponentEnabledSetting(name, state, PackageManager.DONT_KILL_APP)
             }
         }
+        com.kingzcheung.xime.platform.ImeEnableRecovery.publishRestoreShortcut(context, target)
         reopenIfHosted(context, disabled, target)
     }
 

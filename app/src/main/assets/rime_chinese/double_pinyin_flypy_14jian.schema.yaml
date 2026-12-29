@@ -6,6 +6,9 @@ schema:
   version: "1.2"
   language: zh
   input_scheme: double_pinyin
+  # 英文词表和 14 键全拼同一份（按合并键编码，见下面 k14_english）。
+  dependencies:
+    - cyime_k14_english
   description: |
     小鹤双拼十四键，与二十六键使用同一份雾凇词库。
     合并键 qw/er/ty/ui/op、as/df/gh/jk/l、zx/cv/bn/m 由词库消歧。
@@ -43,6 +46,9 @@ engine:
     - fallback_segmentor
   translators:
     - punct_translator
+    # 英文词（2026-12-25 #1286：14 键双拼以前只有中英混输里夹在句子里的几个英文词，单打一个英文词打不出来，选过也不记）：
+    # 和 14 键全拼同一张表、同一套规则（cyime_candidate_policy：没选过的英文词不排第一，四个键以上排在拼全了的中文后面）。
+    - t9_english_translator@k14_english
     - script_translator
     # 中英混输（设置「中英混输」，默认关；关着时只看一下开关就返回）：一句里夹英文单词，整句一起出，和 26 键同一套
     # （引擎 librime_jni/mixed_input.cc，英文按 14 键的合并键查词，下面 cyime_mixed_order 用词模型决定排第几）。
@@ -53,8 +59,11 @@ engine:
   filters:
     - cyime_candidate_policy
     - cyime_mixed_order
+    # 生僻字接在同读音最少见的规范字后面（12-14，lua/cyime_rare_order.lua）。
+    - lua_filter@*cyime_rare_order
     # 时间、日期、星期后面接当前时间和日期（设置 › 语言与方案 › 中文输出，默认关）。
     - cyime_datetime
+    - simplifier@cyime_emoji_all
     - simplifier@emoji
     # 打符号名出符号（设置 › 语言与方案 › 中文输出，默认关）：加号后面多出 +。
     - simplifier@cyime_symbols
@@ -152,6 +161,11 @@ translator:
   # 第一二排上下相邻（第三排和第二排错开，不算）。「邻键纠错」关着时 App 设 _cyime_merged_neighbor_off，不纠。
   enable_correction: true
   cyime_neighbor_correction: true
+  # 落点只在停一下、八下以上时用：打字途中用，认错键的常用词会往后退。
+  cyime_touch_on_pause_only: true
+  cyime_pause_edit_cost: 6.6
+  # 两个键打反单独定价（2026-12-26）：漏掉的键可能是任何一个，打反每处只有一种，便宜一些也不误伤。跨在两个字中间的也认。
+  cyime_pause_swap_cost: 3.0
   cyime_merged_key_neighbors: "Q:EA;E:QTD;T:EUG;U:TOJ;O:Ul;A:DQ;D:AGE;G:DJT;J:GlU;l:JO;Z:C;C:ZB;B:Cm;m:B"
   spelling_hints: 8
   always_show_comments: true
@@ -160,8 +174,33 @@ translator:
   # 合并码无法直接反算唯一音节；保留真实双拼编码，候选注释显示词库读音。
   # 不能套用二十六键 preedit_format 将合并代表字母误显示成另一音节。
 
+# 英文词（同九键英文词表，按 14 键合并键编码）：整词排在中文后，按到第 4 个键起再给出最多 3 个开头相符的词。
+# 中英混合词（B站、T恤）也在这张表里。选过的词和九键一样按用户词频学习（2026-11-08 以前 14 键英文不学习）。
+k14_english:
+  dictionary: cyime_k14_english
+  enable_completion: false
+  enable_sentence: false
+  enable_user_dict: true
+  initial_quality: -1
+  # 四个键以上的整词和中英混合词（B站）：这里给的分高于单字，保证进入候选规则（cyime_candidate_policy）排的前 64 个，
+  # 再由它放到所有拼全了的中文候选后面，最早第 6 位。选过的词照常按用户词频往前排。2026-11-08 以前排在全部中文后面
+  # （九键 shit 第 87、14 键 B站 第 118），等于打不出来。三个键以下的纯英文词不变。
+  exact_quality: 1.01
+  # 三个键以下、在中文里常用的英文词（ok、app，cyime_english_weights.txt 过常用线）逐字母打出时，分数从 -1 提到 0.2，
+  # 和九键的短词一样：排在简拼猜的词（OJ 的 评价，0.001 左右）前面，拼全了的中文（1 以上）后面。同一个词只提一种写法，
+  # 不常用的、缩写展开的（UUD 的 User ID）不变（2026-12-07 #871：14 键 OJ 翻 300 个都没有 ok）。
+  common_short_quality: 0.2
+  comment_format: []
+  completion_limit: 3
+  completion_keys: "QETUOADGJZCBlm"
+
 # 生僻字按本方案的拼写规则算出每个读音的精确字母编码，合并键逐位换成键上的字母再查（AU 补 ai、si、su）。
 cyime_rare_merged_keys: true
+
+# 停一下以后的整理（整句重排、两个模型一起拼、单打一个词看前文、他/她/它跟着走）由引擎在「补漏键、打反」那一步里做，
+# 只有写了补查方案的键盘才走那一步。14 键双拼还没有补查方案（合并键上的漏键、打反没做，见 LayoutFeatures），以前因此
+# 停一下什么也不整理，方案里 t9 段的整句重排一直没用上。写成空名：引擎照样整理，不补查（和关掉漏键纠错时一样）。2026-12-25。
+cyime_omission_schema: ""
 
 menu:
   page_size: 5
@@ -184,6 +223,11 @@ recognizer:
 emoji:
   option_name: emoji
   opencc_config: emoji.json
+  inherit_comment: false
+
+cyime_emoji_all:
+  option_name: cyime_emoji_all
+  opencc_config: cyime_emoji_all.json
   inherit_comment: false
 
 # 打符号名出符号（默认关）：打「加号」「问号」「括号」时词后面多出 +、？ ?、（） ()；词本身位置不变。
@@ -221,9 +265,71 @@ t9:
   # 让词组模型比，词组模型认为纠出的常见 e^7 倍以上（每纠一个音节算一次）才排第一，原样的退第二。打的键本身拼得
   # 出词时不造句，不纠；英文和专名照样第一（CTUmE 仍是 CyIME）。2026-11-22 门槛扫过 5～9，回归数字见 k14-correct-1122。
   slip_correction_margin: 7.0
+  # 停一下按落点把按偏、按错、打反的整句也由两个模型找出来（2026-12-25），同 14 键全拼，见 pinyin_14jian.schema.yaml 的
+  # touch_joint_*、pause_edit_*。双拼按错一个键多半还是一个读得通的音节，照键读的要让得更难：打对的 7197 句变错 1 句，按错一个键的
+  # 2399 句首选对 447 → 652，按偏的 1293 → 1528（Sentence Eval 51769747944，云端模拟落点，没有真机）。
+  touch_joint_weight: 2.0
+  touch_joint_slip: 4.0
+  touch_joint_margin: 6.0
+  touch_joint_read_margin: 16.0
+  pause_edit_reads: -15.0
+  pause_edit_doubt: 3.0
   slip_whole_words: true
   sentence_rescore: true
   rescore_keys_per_syllable: 2
   ngram_model: t9_ngram
   ngram_sentence_start: false
   rescore_rime_weight: 0
+  context_weight: 0.5
+  model_sentences: 18
+  model_sentences_on_pause: true
+  model_sentences_rime_weight: 0.15
+  # 开了模糊音时，停一下也拼经过模糊音读法的句子（2026-12-25 补上，同 14 键全拼、26 键双拼，见 pinyin_14jian.schema.yaml）。
+  model_sentences_fuzzy_penalty: 1
+  sentence_model: t9_rerank
+  # 停一下后整句再加句尾概率（2026-12-25 补上，同 14 键全拼、26 键双拼，见 pinyin_14jian.schema.yaml）。
+  pause_eos_weight: 1
+  sentence_weight: 2.05
+  sentence_margin: 1.40
+  sentence_min_syllables: 4
+  sentence_max_candidates: 24
+  sentence_use_context: true
+  # search_lines / search_tried / search_beside（2026-12-23）：停一下时，词组模型和整句重排从左到右一起拼整句，每个位置留
+  # search_lines 条开头（词组模型先挑 search_tried 条给重排读）；拼完再和词组模型自己拼的前 search_beside 句一起挑。以前是词组
+  # 模型先拼完、重排只在那几句里挑，两边合起来最好的那句常在半路就丢了。整句话不加标点连着打（15–28 字）时最明显。
+  # search_lines 0 = 不用。数字见 DEVELOPMENT.md「长句由两个模型一起拼」。
+  search_lines: 6
+  search_tried: 16
+  search_beside: 8
+  # 单打一个词时停一下按前文重挑首选（2026-12-25 补上，同 14 键全拼、26 键双拼，见 t9_pinyin.schema.yaml）。
+  word_choice_weight: 0.75
+  word_choice_margin: 0.5
+  joint_requires_ngram: true
+  source_budget: 16
+  pool_budget: 16
+  dictionary_beam: 64
+  # 2026-12-25 8 → 16，同 14 键全拼（12-23 那次只改了全拼）：合并键读音多，组句多留一倍的半句，正确的整句更常进可挑的那批。
+  sentence_beam: 16
+  result_budget: 12
+  spelling_penalty: 0
+  word_penalty: 8.0
+  whole_input_phrases: 16
+  prefer_user_entries: true
+  ngram_user_weight: 0.3
+  # 2026-12-14 P0「学了以后越打越差」(librime-t9/src/learned_evidence.h)：学过的词按「词库概率 + 他选过的次数」算分，
+  # 不再占词库词的位置、不再无条件排在词库词前面、不再让整句模型跳过这句。learned_evidence_prior：整句里，词库的
+  # 估计相当于他多少次上屏；learned_code_prior：同一串按键的几个词之间，词库的比例相当于几次选择；
+  # learned_evidence_share：整句打分时，在词组模型自己的估计上再加多少份学习带来的提升。
+  # 数值和实测见 pinyin_14jian.schema.yaml（同一套引擎路径）；learned_evidence_share 2026-12-22 同它改成 0。
+  learned_evidence_prior: 3000
+  learned_code_prior: 10
+  learned_evidence_share: 0
+  # 2026-12-25：选过的词也按「前面两个字」「前面一个字」各记一份（learned_context.h，同 14 键全拼、26 键全拼，
+  # A126/A127 当时只开了全拼）。改正一处，换一句前面的字一样的也对。云端边打边学（公开对话和评论，六种话题各 1000 句，
+  # 错了动手改，34 MB 重排，主机真引擎，未真机）：首选对变对 239、变错 46（CrossWOZ 782 → 888）；学完不改、只看日常
+  # 230 句六份共变错 3；学完马上换话题、一次不改，约 1800 句变对 8、变错 17（多是 景点 → 经典）。不写 = 以前的排法。
+  learned_context: true
+  ngram_dictionary_prior: 0.02
+  reading_table: cyime_readings
+  # 姓后面跟着常见的名（张 + 心怡）按「人名」这一类算分，不按没见过的词算（librime-t9/src/person_names.h）。不写 = 不用。
+  person_names: cyime_given_names

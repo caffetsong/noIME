@@ -10,6 +10,14 @@ import androidx.compose.ui.text.TextRange
 class SettingsSearchTest {
     private fun titles(q: String) = searchSettings(q).map { it.title }
 
+    @Test fun typingStatsBackupIsFoundFromBothSides() {
+        for (q in listOf("打字统计 备份", "统计 恢复", "统计丢了")) {
+            assertTrue(q, titles(q).any { it == "导出备份" || it == "从备份恢复" || it == "打字统计" })
+        }
+        assertTrue(titles("打字统计 导出").contains("导出备份"))
+        assertTrue(titles("打字统计 恢复").contains("从备份恢复"))
+    }
+
     @Test fun portableSearchLeadsToTheJsonSection() {
         for (q in listOf("跨端", "JSON", "选词记忆")) {
             val entry = searchSettings(q).first { it.title == "跨端备份（JSON）" }
@@ -69,7 +77,7 @@ class SettingsSearchTest {
 
     /** 11-02 整理：中文输出、拼音纠错、模糊音收进「中文输入」页，英文输入单独一页；搜到的都去那一页。 */
     @Test fun chineseAndEnglishInputItemsOpenTheirOwnPages() {
-        val chinese = listOf("繁体输出", "生僻字", "日文汉字", "韩文汉字", "粤语字", "时间日期候选", "候选里显示表情", "打符号名出符号", "化学式", "希腊字母",
+        val chinese = listOf("繁体输出", "生僻字", "日文汉字", "韩文汉字", "粤语字", "时间日期候选", "候选里显示表情", "候选显示全部表情", "打符号名出符号", "化学式", "希腊字母",
             "邻键纠错", "双拼邻键纠错", "九键按数字也模糊", "模糊音也用于双拼", "模糊音")
         val english = listOf("网址、邮箱框自动切英文", "选词后自动加空格", "标点后自动加空格", "拼错时给正确的词", "单独的 i 改成 I",
             "打 @ 时给邮箱后缀")
@@ -112,8 +120,7 @@ class SettingsSearchTest {
     /** 「时长与距离」默认收起：里面每一项搜到都要能让它自动展开（用户 10-31）。 */
     @Test fun foldedTimingItemsExpandOnSearch() {
         val folded = SettingsSearchIndex.filter { it.section == "时长与距离" }.map { it.title }
-        assertEquals(6, folded.size)
-        assertTrue("没登记自动展开：${folded - TIMING_SEARCH_KEYS}", TIMING_SEARCH_KEYS.containsAll(folded))
+        assertEquals(TIMING_SEARCH_KEYS - "时长与距离", folded.toSet())
     }
 
     /** 滑行（英文、中文、九键和两个选项）11-09 合到「键盘布局 › 滑行输入」一页，搜「滑行输入」先出这一页，各项都在同一页。 */

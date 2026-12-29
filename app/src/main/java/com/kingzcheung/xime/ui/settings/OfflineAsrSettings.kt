@@ -1,19 +1,9 @@
 package com.kingzcheung.xime.ui.settings
 
-import androidx.compose.runtime.Composable
-
 /**
- * 离线语音设置区块。
+ * 离线语音设置支持状态。
  * 离线 ASR 已集成进主版本，始终支持。
  */
 object OfflineAsrSettings {
-
-    /** 当前构建是否包含离线语音功能 */
     fun isSupported(): Boolean = true
-
-    /** 本地模型下载/管理卡片，仅在开启本地识别时渲染。 */
-    @Composable
-    fun ModelSection() {
-        OfflineAsrSettingsSupport.ModelSection()
-    }
 }

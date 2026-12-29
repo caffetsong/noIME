@@ -38,12 +38,21 @@ class LeftEdgeBubbleTest {
     )!!
 
     @Test fun pressingQAtTheLeftEdgeOfA1264PxPhoneDrawsTheBubble() {
-        // 1264 px 宽、密度 2.625、键间距 2dp：Q 键 2.625..123.775 px。按原来的算法这里正好是空区间。
-        val data = pressBubble(2.625f, 121.15f, 1264f, 2.625f)
+        // 1264 px 宽、密度 2.625 的手机上最左边的 Q：按原来的算法起点中心的取值范围是空区间。
+        // 原来固定用 Q 键 2.625..121.15 px；12-13 按压气泡高 40dp → 50dp 后这组数不再落进空区间，
+        // 改成在这台手机左边一列附近的键宽、内缩里找一组能复现的数，气泡尺寸再变也照样测到。
+        val data = sequence {
+            for (widthTenths in 1000..1400) for (insetQuarter in 0..12)
+                yield(pressBubble(insetQuarter * 0.25f * 2.625f, widthTenths / 10f, 1264f, 2.625f))
+        }.firstOrNull { d ->
+            val start = minOf(d.bodyHeightPx, d.pathBodyWidth)
+            d.pathBodyLeft + d.pathBodyWidth - start / 2f < d.pathBodyLeft + start / 2f
+        }
+        assertTrue("这台手机左边一列要能找到复现原来空区间的一组数", data != null)
+        data!!
         val startWidth = minOf(data.bodyHeightPx, data.pathBodyWidth)
         val fullLeft = data.pathBodyLeft
         val fullRight = fullLeft + data.pathBodyWidth
-        assertTrue("这组数要能复现原来的空区间", fullRight - startWidth / 2f < fullLeft + startWidth / 2f)
 
         paintSwipeBubble(canvas, data)
         paintSwipeBubble(canvas, data.copy(reveal = 0.5f, alpha = 0.5f))

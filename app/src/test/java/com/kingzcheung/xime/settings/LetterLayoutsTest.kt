@@ -75,7 +75,7 @@ class LetterLayoutsTest {
         assertTrue(colemak.valid())
         assertEquals("Colemak", colemak.name)
         assertEquals("Cyletix10（实验）", Cyletix10Layout.preset.name)
-        assertEquals(listOf(QwjrtkLayout.ID, Cyletix10Layout.ID, ColemakLayout.ID, TypewiseLayout.ID),
+        assertEquals(listOf(QwjrtkLayout.ID, Cyletix10Layout.ID, ColemakLayout.ID, TypewiseLayout.ID, ClearFlowLayout.ID),
             BuiltinLetterLayouts.ids.toList())
         for (id in BuiltinLetterLayouts.ids) {
             assertTrue(id in ChineseSchemas.ids)
@@ -189,7 +189,7 @@ class LetterLayoutsTest {
             assertEquals(('a'..'z').toSet(), layout.typingRows().flatten().joinToString("").filter(Char::isLetter).toSet())
             val gestures = layout.gestures(base)
             for (key in layout.typingRows().flatten()) assertEquals(key, gestures[key]?.tap?.value)
-            if (layout.honeycomb) continue
+            if (layout.specialGrid) continue
             val bottom = layout.typingRows()[2]
             assertEquals("ー", gestures[bottom[6]]?.swipeUp?.label)
             assertEquals("1", gestures[layout.typingRows()[0][0]]?.swipeUp?.label)

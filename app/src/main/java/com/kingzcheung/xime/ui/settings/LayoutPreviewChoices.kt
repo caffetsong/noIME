@@ -241,6 +241,10 @@ internal fun MiniatureKeyboard(rows: List<List<String>>, letterLayout: Boolean, 
     evenMergedKeys: Boolean = false, widthOf: ((String) -> Float)? = null,
     custom: CustomKeyboardLayout? = null) {
     val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER } }
+    if (letterLayout && com.kingzcheung.xime.ui.keyboard.isClearFlow(rows)) {
+        MiniatureClearFlowKeyboard(rows, contentColor, modifier, fillKeys, paint)
+        return
+    }
     val frame = if (letterLayout) letterKeyboardFrame(rows) else null
     val columns = rows.maxOfOrNull { it.sumOf { key -> if (letterLayout) key.length.coerceAtLeast(1) else 1 } } ?: 1
     // Stable keyboard-shaped reference, scaled uniformly into every phone/tablet card.
@@ -302,6 +306,66 @@ internal fun MiniatureKeyboard(rows: List<List<String>>, letterLayout: Boolean, 
             }
         }
     }
+    }
+}
+
+/** ClearFlow 缩略预览：中间 5×6 正交区（含四角标点 ! ? , 。）加两侧双空格功能栏。 */
+@Composable
+private fun MiniatureClearFlowKeyboard(
+    rows: List<List<String>>,
+    contentColor: Color,
+    modifier: Modifier,
+    fillKeys: Boolean,
+    paint: Paint,
+) {
+    val gridRows = listOf(
+        listOf("!") + rows[0] + listOf("?"),
+        rows[1],
+        rows[2],
+        rows[3],
+        listOf(",") + rows[4] + listOf("。"),
+    )
+    val aspect = 8.5f * 32f / (5f * 32f)
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val height = minOf(maxHeight, maxWidth / aspect)
+        Canvas(modifier.size(height * aspect, height).semantics {
+            contentDescription = "按键排列：" + rows.joinToString(" / ") { it.joinToString(" ") }
+        }) {
+            val gap = size.width / 280f * 3.5f
+            val h = (size.height - gap * 4f) / 5f
+            val unit = (size.width - gap * 7f) / 8.5f
+            val sideW = unit * 1.25f
+            val corner = CornerRadius(3.dp.toPx())
+            fun drawCell(x: Float, y: Float, w: Float, cellH: Float, label: String, special: Boolean = false) {
+                val alpha = if (special) .18f else .10f
+                if (fillKeys) drawRoundRect(contentColor.copy(alpha = alpha), Offset(x, y), Size(w, cellH), corner)
+                else drawRoundRect(contentColor.copy(alpha = .30f), Offset(x, y), Size(w, cellH), corner,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx() / 2))
+                if (label.isNotEmpty()) {
+                    paint.color = contentColor.copy(alpha = .90f).toArgb()
+                    paint.textSize = minOf(h * .48f, w * .52f, 11.dp.toPx())
+                    drawContext.canvas.nativeCanvas.drawText(label, x + w / 2f, y + cellH / 2f - (paint.ascent() + paint.descent()) / 2f, paint)
+                }
+            }
+            // 左栏：Shift(1) / 地球(1) / 空格(2) / 123(1)
+            drawCell(0f, 0f, sideW, h, "⇧", special = true)
+            drawCell(0f, h + gap, sideW, h, "中", special = true)
+            drawCell(0f, 2 * (h + gap), sideW, 2 * h + gap, "空", special = true)
+            drawCell(0f, 4 * (h + gap), sideW, h, "123", special = true)
+            // 中间 5×6 正交区
+            val gridLeft = sideW + gap
+            gridRows.forEachIndexed { r, row ->
+                val y = r * (h + gap)
+                row.forEachIndexed { c, label ->
+                    drawCell(gridLeft + c * (unit + gap), y, unit, h, label)
+                }
+            }
+            // 右栏：退格(2) / 空格(2) / 回车(1)
+            val rightLeft = gridLeft + 6 * (unit + gap)
+            drawCell(rightLeft, 0f, sideW, 2 * h + gap, "⌫", special = true)
+            drawCell(rightLeft, 2 * (h + gap), sideW, 2 * h + gap, "空", special = true)
+            drawCell(rightLeft, 4 * (h + gap), sideW, h, "↵", special = true)
+        }
     }
 }
 

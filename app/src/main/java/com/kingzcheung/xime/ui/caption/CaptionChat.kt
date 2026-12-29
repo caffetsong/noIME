@@ -70,8 +70,8 @@ private const val MESSAGE_MAX_CHARS = 120
  * 连续字幕 starts a new paragraph only after a real break (12-07 rework: at 1.5 s every breath made a
  * new block and a conversation read as a pile of fragments).
  */
-private const val PARAGRAPH_GAP_MS = 4_000L
-private const val PARAGRAPH_MAX_CHARS = 240
+internal const val PARAGRAPH_GAP_MS = 4_000L
+internal const val PARAGRAPH_MAX_CHARS = 240
 /** With one voice on the page, the clock is shown again at a paragraph after a silence this long. */
 private const val CLOCK_GAP_MS = 60_000L
 /** 连续字幕: lines no longer than about this many characters, so the eye finds the next line on a wide tablet. */

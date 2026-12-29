@@ -24,7 +24,7 @@ class EnglishNextWordsTest {
     @Test fun commonWordsGetTheWordsThatUsuallyFollow() {
         assertEquals("you", next("thank").first())
         assertTrue(next("looking").take(3).contains("for"))
-        assertTrue(next("of").take(3).contains("course"))
+        assertTrue(next("so").take(3).contains("much"))
         // 首字母大写打的词也一样查。
         assertEquals(next("thank"), next("Thank"))
     }
@@ -33,7 +33,7 @@ class EnglishNextWordsTest {
         val afterI = next("I")
         assertTrue(afterI.contains("don't"))
         assertFalse(afterI.contains("dont"))
-        assertTrue(next("good").contains("I"))
+        assertTrue(next("but").contains("I"))
         // 打的是缩写也认（I'm → im）。
         assertTrue(next("I'm").isNotEmpty())
     }

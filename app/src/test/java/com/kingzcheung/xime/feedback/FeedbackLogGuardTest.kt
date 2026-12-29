@@ -12,7 +12,8 @@ import java.io.File
  */
 class FeedbackLogGuardTest {
     private val root = File("src/main/java")
-    private val call = Regex("""FileLogger\.(v|d|i|w|e|wtf)\s*[({]""")
+    /** FileLogger 和系统 Log 都查：调试日志 adb logcat 能读到（#1037）。 */
+    private val call = Regex("""\b(FileLogger|Log)\.(v|d|i|w|e|wtf)\s*[({]""")
     private val interpolation = Regex("""\$\{([^}]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)""")
     private val textLike = Regex(
         """^(text|texts|commitText|committed|preedit|preeditText|composition|candidate|candidates|pendingEnglish|pendingEnglishText|""" +

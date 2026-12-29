@@ -3,12 +3,18 @@ package com.kingzcheung.xime.settings
 /** Product language, never a keyboard shape or a recognizer. */
 enum class InputLanguage(val id: String, val displayName: String) {
     CHINESE("zh", "中文"), JAPANESE("ja", "日语"), ENGLISH("en", "英文"), SPANISH("es", "西班牙语"),
-    GERMAN("de", "德语"), FRENCH("fr", "法语"), ITALIAN("it", "意大利语"), RUSSIAN("ru", "俄语"), KOREAN("ko", "韩语"),
+    GERMAN("de", "德语"), FRENCH("fr", "法语"), ITALIAN("it", "意大利语"), PORTUGUESE("pt", "葡萄牙语（巴西）"), RUSSIAN("ru", "俄语"), KOREAN("ko", "韩语"),
     VIETNAMESE("vi", "越南语"), MALAY("ms", "马来语"),
     UNSPECIFIED("und", "未标注语言");
 
     /** Languages typed letter by letter straight into the editor (see [LetterLanguage]), with word completions above. */
     val typesLettersDirectly: Boolean get() = this == ENGLISH || LetterLanguage.of(this) != null
+
+    /**
+     * 屏幕键盘上的符号印什么上屏什么，不跟全角/半角转换。没标语言的导入方案也算：多半是中文，键帽本来就照原样画，
+     * 按宽度转的话键上印着 /、上屏是 ／（已知反例 CE-003）。
+     */
+    val symbolsAsPrinted: Boolean get() = this == CHINESE || this == UNSPECIFIED
 
     companion object {
         /**
@@ -16,7 +22,7 @@ enum class InputLanguage(val id: String, val displayName: String) {
          * 这个顺序就是各页列语言的默认顺序：中文、英文、日语，其余在后（用户 11-19：有的页面日语排在英语上面）。
          */
         val supported = if (com.kingzcheung.xime.BuildConfig.ELDER) listOf(CHINESE, ENGLISH)
-            else listOf(CHINESE, ENGLISH, JAPANESE, SPANISH, GERMAN, FRENCH, ITALIAN, RUSSIAN, KOREAN, VIETNAMESE, MALAY)
+            else listOf(CHINESE, ENGLISH, JAPANESE, SPANISH, GERMAN, FRENCH, ITALIAN, PORTUGUESE, RUSSIAN, KOREAN, VIETNAMESE, MALAY)
         /**
          * Languages a shipped speech recognizer can transcribe. Of the [LetterLanguage]s only Korean has one:
          * SenseVoice also recognizes Korean (GitHub #453), so it is the only Korean recognizer.
@@ -56,6 +62,12 @@ data class InputLayout(val id: String, val displayName: String, val kind: Layout
         val HANDWRITING = InputLayout("handwriting", "手写板", LayoutKind.HANDWRITING)
         val NUMBER = InputLayout("number", "数字键盘", LayoutKind.NUMBER)
         val ZHUYIN = InputLayout("zhuyin", "大千", LayoutKind.ZHUYIN)
+
+        /** 自带的 14、17、18 键（设置页「合并键」下面按这个顺序分开设）。 */
+        val BUILTIN_MERGED = listOf(MERGED14, InputLayout("qwerty_17", "17键", LayoutKind.MERGED),
+            InputLayout("qwerty_18", "18键", LayoutKind.MERGED))
+        /** 「按键与手势」前三格自己管的布局：26 键、九键、自带的合并键；其余的都在「更多」里。 */
+        val GESTURE_FRONT = listOf(QWERTY, T9) + BUILTIN_MERGED
     }
 }
 
@@ -108,11 +120,9 @@ object InputProfiles {
     /** Display samples are backend metadata; unknown double-pinyin variants must not borrow Flypy codes. */
     fun schemePreview(profile: InputProfile): String = when (profile.scheme) {
         InputScheme.PINYIN -> "pin'yin"
-        InputScheme.DOUBLE_PINYIN -> when ((profile.engineProfile as? EngineProfile.Rime)?.schemaId) {
-            "double_pinyin_flypy", "double_pinyin_flypy_14jian" -> "xn'he'ul'pb"
-            else -> DoublePinyinSchemes.find((profile.engineProfile as? EngineProfile.Rime)?.schemaId.orEmpty())
-                ?.preview() ?: "双拼编码"
-        }
+        InputScheme.DOUBLE_PINYIN -> DoublePinyinSchemes.find(
+            (profile.engineProfile as? EngineProfile.Rime)?.schemaId.orEmpty()
+        )?.preview() ?: "双拼编码"
         InputScheme.ROMAJI -> "romaji"
         InputScheme.KANA -> "かな"
         InputScheme.DIRECT -> "abc"
@@ -233,7 +243,7 @@ object InputProfiles {
     /** Actual layout bindings win over built-in defaults, including an explicitly unbound schema. */
     fun resolveLayout(section: String?, custom: CustomKeyboardLayout? = null): InputLayout = when (section) {
         "qwerty", "qwerty_japanese", "qwerty_spanish", "qwerty_german", "qwerty_french",
-        "qwerty_italian", "qwerty_vietnamese", "qwerty_malay" ->
+        "qwerty_italian", "qwerty_portuguese", "qwerty_vietnamese", "qwerty_malay" ->
             InputLayout(section, "26键", LayoutKind.ALPHABETIC)
         // 英文单词方案用英文键盘的键帽和角标，和英文直接输入是同一个 26 键：布局栏里不出两个「26键」。
         "qwerty_en" -> InputLayout.QWERTY
@@ -263,7 +273,10 @@ object InputProfiles {
         scheme: InputScheme? = null, arranged: Boolean = true): InputProfile {
         if (asciiMode || id == InputModes.ENGLISH) return describe(InputModes.ENGLISH).let { if (arranged) arranged(it) else it }
         val profile = describe(id, language, scheme)
-        val layout = resolveLayout(KeysConfigHelper.boundSectionForSchema(id), CustomKeyboardLayouts.forSchema(id))
+        val section = KeysConfigHelper.boundSectionForSchema(id)
+        val custom = CustomKeyboardLayouts.forSchema(id)
+        val layout = if (!KeysConfigHelper.hasLoadedLayoutBindings && section == null && custom == null) profile.layout
+            else resolveLayout(section, custom)
         val bound = if (layout.kind == LayoutKind.HANDWRITING) profile.handwriting()
             else if (profile.mode == InputMode.HANDWRITING) profile.copy(layout = layout,
                 mode = InputMode.KEYBOARD, engineProfile = EngineProfile.Rime(id))

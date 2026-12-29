@@ -44,6 +44,7 @@ class PreparationProgressTest {
         val (idleTitle, idleText) = PreparationProgress.notificationText(PreparationProgress.State())
         assertEquals("正在准备词库", idleTitle)
         assertTrue("接着准备" in idleText)
+        assertTrue("更新后不能说首次使用", "首次" !in PreparationProgress.notificationText(PreparationProgress.State(), afterUpdate = true).second)
         val (title, text) = PreparationProgress.notificationText(PreparationProgress.State(
             PreparationProgress.Step.COMPILE, "正在写 rime_ice.table.bin（38 MB）", done = 1, total = 3))
         assertEquals("正在准备词库：第 3/3 步 编译词库（1/3）", title)

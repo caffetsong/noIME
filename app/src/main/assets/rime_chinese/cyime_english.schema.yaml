@@ -17,6 +17,10 @@ switches:
   - name: ascii_mode
     states: [ 词, ABC ]
     reset: 0
+  # 候选里的表情（同中文「候选里显示表情」，同一个开关；输入法按设置写 emoji 选项）。
+  - name: emoji
+    reset: 0
+    states: [ 无表情, 表情 ]
 
 engine:
   processors:
@@ -41,6 +45,8 @@ engine:
   filters:
     - lua_filter@*cyime_en_memory
     - lua_filter@*cyime_english_words
+    # 12-14：打 dog 出 🐕（同中文候选表情，最多一个、最早第三由引擎 emoji_limit 统一管）。放在改大小写之后，Dog、DOG 也认。
+    - simplifier@cyime_emoji_en
     - uniquifier
 
 speller:
@@ -74,6 +80,12 @@ completion:
 
 key_binder:
   import_preset: default
+
+# 表来自 Unicode CLDR 英文表情读名（tools/emoji/build_emoji_candidates.py，和直接上屏英文的 emoji_candidates_en.tsv 同一份）。
+cyime_emoji_en:
+  option_name: emoji
+  opencc_config: cyime_emoji_en.json
+  inherit_comment: false
 
 # 英文标点一律半角：组字中打标点先上屏首选再出标点，和中文一样。
 punctuator:

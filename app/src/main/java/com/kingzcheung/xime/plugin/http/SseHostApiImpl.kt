@@ -44,7 +44,7 @@ class SseHostApiImpl(
         private const val TAG = "SseHostApi"
     }
 
-    private val client: OkHttpClient = OkHttpClient.Builder()
+    private val client: OkHttpClient = OkHttpClient.Builder().addInterceptor(com.kingzcheung.xime.util.networkPermissionGuard)
         .followRedirects(false)
         .followSslRedirects(false)
         .connectTimeout(15, TimeUnit.SECONDS)

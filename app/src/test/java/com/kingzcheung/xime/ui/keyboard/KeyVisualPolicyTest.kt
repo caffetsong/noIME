@@ -16,21 +16,21 @@ class KeyVisualPolicyTest {
     @Test fun phoneQwertyUsesTargetGapsAndEightDpGutter() {
         val m = keyVisualMetrics(KeyVisualPolicy.Qwerty, 360f, 260f, columns = 10f)
         assertEquals(8f, m.gutterX, tolerance)          // 手机左右各 8dp 呼吸空间
-        assertEquals(2.25f, m.insetX!!, tolerance)      // 总缝 4.5dp
-        assertEquals(2.75f, m.insetY!!, tolerance)      // 总缝 5.5dp
+        assertEquals(2.9f, m.insetX!!, tolerance)       // 总缝 5.8dp（小屏防误触，参照讯飞）
+        assertEquals(3.25f, m.insetY!!, tolerance)      // 总缝 6.5dp
         assertEquals(1.0f, m.scale, tolerance)          // 格短边 34.4dp < 60dp 参考格，不再缩小
-        assertEquals(29.9f, m.capShortEdge, tolerance)  // 键帽短边 = 34.4 - 4.5
+        assertEquals(28.6f, m.capShortEdge, tolerance)  // 键帽短边 = 34.4 - 5.8
     }
 
     @Test fun wideKeysOnPhoneQwertyShrinkSidesAndColumnGapOnly() {
-        // 「加宽按键」：两侧 8 → 3dp，横缝 4.5 → 3dp，纵缝不变；格宽（触摸键距）34.4 → 35.4dp。
+        // 「加宽按键」：两侧 8 → 3dp，横缝 5.8 → 3.87dp，纵缝不变；格宽（触摸键距）34.4 → 35.4dp。
         val m = keyVisualMetrics(KeyVisualPolicy.Qwerty.widened(), 360f, 260f, columns = 10f)
         assertEquals(3f, m.gutterX, tolerance)
         assertEquals(35.4f, m.cellWidthDp, tolerance)
-        assertEquals(1.5f, m.insetX!!, tolerance)
-        assertEquals(2.75f, m.insetY!!, tolerance)
+        assertEquals(5.8f * KeyVisualPolicy.WideKeysGapFactor / 2f, m.insetX!!, tolerance)
+        assertEquals(3.25f, m.insetY!!, tolerance)
         assertEquals(1.0f, m.scale, tolerance)
-        assertEquals(32.4f, m.capShortEdge, tolerance)  // 原来 29.9dp
+        assertEquals(35.4f - 5.8f * KeyVisualPolicy.WideKeysGapFactor, m.capShortEdge, tolerance)
     }
 
     @Test fun wideKeysApplyTheSameRuleToFourteenAndNineKey() {
@@ -58,7 +58,7 @@ class KeyVisualPolicyTest {
             horizontalInsetDp = KeyVisualPolicy.WideKeysGutter, growthSpacing = null to null)
         assertEquals(3f, m.gutterX, tolerance)
         assertEquals(35.4f, m.cellWidthDp, tolerance)
-        assertEquals(3f, resolvedVisualGap(null, m.insetX!!), tolerance)
+        assertEquals(5.8f * KeyVisualPolicy.WideKeysGapFactor, resolvedVisualGap(null, m.insetX!!), tolerance)
     }
 
     @Test fun phoneFourteenKeyKeepsAbsoluteGapsInsteadOfScalingByKeyWidth() {
@@ -79,20 +79,31 @@ class KeyVisualPolicyTest {
 
     @Test fun tabletCapsKeyWidthAndTurnsExtraWidthIntoGutter() {
         val m = keyVisualMetrics(KeyVisualPolicy.Qwerty, 800f, 420f, columns = 10f)
-        // 内容宽被 10 × (62 + 4.5) 限制 → 66.5dp/格，多出的宽度全部变成左右 gutter
-        assertEquals(67.5f, m.gutterX, tolerance)
-        assertEquals(5.75f, m.insetX!!, tolerance)
-        assertEquals(5.32f, m.insetY!!, tolerance)
-        assertEquals(1.93f, m.scale, tolerance)
+        // 内容宽被 10 × (62 + 5.8) 限制 → 67.8dp/格，多出的宽度全部变成左右 gutter
+        assertEquals(61f, m.gutterX, tolerance)
+        assertEquals(5.91f, m.insetX!!, tolerance)
+        assertEquals(5.43f, m.insetY!!, tolerance)
+        assertEquals(1.97f, m.scale, tolerance)
         assertTrue("键帽宽度不超过 62dp：${m.capShortEdge}", m.capShortEdge <= 62f)
     }
 
     @Test fun floatingKeyboardMayShrinkBelowPhoneGaps() {
         val m = keyVisualMetrics(KeyVisualPolicy.Qwerty, 280f, 200f, columns = 10f, allowShrink = true)
         assertEquals(4f, m.gutterX, tolerance)          // 悬浮只保留 4dp
-        assertEquals(1.91f, m.insetX!!, tolerance)      // 4.5dp × 0.85 / 2
-        assertEquals(2.34f, m.insetY!!, tolerance)      // 5.5dp × 0.85 / 2
+        assertEquals(5.8f * 0.85f / 2f, m.insetX!!, tolerance)
+        assertEquals(6.5f * 0.85f / 2f, m.insetY!!, tolerance)
         assertEquals(KeyVisualPolicy.ScaleMin, m.scale, tolerance)
+    }
+
+    @Test fun spacingPresetsScaleGapsAroundStandard() {
+        val compact = keyVisualMetrics(KeyVisualPolicy.Qwerty.withSpacing(KeySpacingPreset.COMPACT), 360f, 260f, 10f)
+        val standard = keyVisualMetrics(KeyVisualPolicy.Qwerty.withSpacing(KeySpacingPreset.STANDARD), 360f, 260f, 10f)
+        val relaxed = keyVisualMetrics(KeyVisualPolicy.Qwerty.withSpacing(KeySpacingPreset.RELAXED), 360f, 260f, 10f)
+        assertTrue(compact.insetX!! < standard.insetX!! && standard.insetX < relaxed.insetX!!)
+        assertTrue(compact.insetY!! < standard.insetY!! && standard.insetY < relaxed.insetY!!)
+        assertEquals(4.52f, compact.insetX!! * 2f, 0.02f)
+        // 宽松档 5.8 × 1.2 = 6.96dp 受 80% 最小键帽占比保护收在 34.4 × 0.2 = 6.88dp
+        assertEquals(6.88f, relaxed.insetX!! * 2f, 0.02f)
     }
 
     @Test fun nestedScopeWithoutGutterKeepsRealCellWidth() {

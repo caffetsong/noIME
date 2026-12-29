@@ -189,6 +189,8 @@ internal fun BoxScope.KeyFlickLabel(
     heightDp: Float,
     hintSizeSp: Float,
     labelSizeSp: Float,
+    cornerInsetEnd: androidx.compose.ui.unit.Dp = 5.dp,
+    cornerInsetTop: androidx.compose.ui.unit.Dp = 2.dp,
 ) {
     val density = LocalDensity.current
     val label = punctuationKeyLabel(preview.text)
@@ -211,9 +213,9 @@ internal fun BoxScope.KeyFlickLabel(
         onTextLayout = { textSize = it.size },
         modifier = Modifier.align(Alignment.Center).testTag("key-flick-preview").graphicsLayer {
             val x = (with(density) { widthDp.dp.toPx() } / 2f - textSize.width / 2f -
-                with(density) { 5.dp.toPx() }).coerceAtLeast(0f) * (1f - progress)
+                with(density) { cornerInsetEnd.toPx() }).coerceAtLeast(0f) * (1f - progress)
             val y = (with(density) { heightDp.dp.toPx() } / 2f - textSize.height / 2f -
-                with(density) { 2.dp.toPx() }).coerceAtLeast(0f) * (1f - progress)
+                with(density) { cornerInsetTop.toPx() }).coerceAtLeast(0f) * (1f - progress)
             translationX = when (preview.origin) {
                 KeyFlickOrigin.TOP_END, KeyFlickOrigin.RIGHT -> x
                 KeyFlickOrigin.BOTTOM_START, KeyFlickOrigin.LEFT -> -x

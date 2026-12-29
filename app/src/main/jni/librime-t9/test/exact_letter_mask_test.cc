@@ -1,36 +1,37 @@
-// Standalone: c++ -std=c++17 exact_letter_mask_test.cc -o exact_letter_mask_test
+// Part of t9_test (test/*_test.cc is globbed into one gtest binary, so this file has no main of its own:
+// a second main stopped t9_test from linking, and with it the native step of scripts/p0_gate.py).
+#include <gtest/gtest.h>
 #include "../src/exact_letter_mask.h"
-#include <cassert>
 
-int main() {
+TEST(ExactLetterMask, AliasInsertLookupAfterEditSegment) {
   using namespace cyime::exact_letter;
-  assert(Alias("w!r%", 'w') == '!');
-  assert(Alias("w!r%", 'r') == '%');
-  assert(!Alias("w!r%", 'e'));
-  assert(!Alias("w!r", 'w'));
-  assert(Insert("", "U26", 3, 'w', 0).empty());  // Old, unmodified schema.
+  EXPECT_TRUE(Alias("w!r%", 'w') == '!');
+  EXPECT_TRUE(Alias("w!r%", 'r') == '%');
+  EXPECT_FALSE(Alias("w!r%", 'e'));
+  EXPECT_FALSE(Alias("w!r", 'w'));
+  EXPECT_TRUE(Insert("", "U26", 3, 'w', 0).empty());  // Old, unmodified schema.
 
   const auto first = Insert("", "", 0, 'w', '!');
-  assert(Lookup(first, "w") == "!");
-  assert(Lookup(first, "e") == "e");  // A stale selection cannot affect other input.
+  EXPECT_TRUE(Lookup(first, "w") == "!");
+  EXPECT_TRUE(Lookup(first, "e") == "e");  // A stale selection cannot affect other input.
   const auto both = Insert(first, "w", 1, 'r', '%');
-  assert(Lookup(both, "wr") == "!%");
+  EXPECT_TRUE(Lookup(both, "wr") == "!%");
   const auto shifted = AfterEdit(both, "wUr", 2);
-  assert(Lookup(shifted, "wUr") == "!U%");
-  assert(AfterEdit(shifted, "wr", 1) == both);
-  assert(AfterEdit(both, "w", 1) == first);
-  assert(AfterEdit(first, "", 0).empty());
-  assert(AfterEdit("", "w", 1).empty());  // Clear and retype.
+  EXPECT_TRUE(Lookup(shifted, "wUr") == "!U%");
+  EXPECT_TRUE(AfterEdit(shifted, "wr", 1) == both);
+  EXPECT_TRUE(AfterEdit(both, "w", 1) == first);
+  EXPECT_TRUE(AfterEdit(first, "", 0).empty());
+  EXPECT_TRUE(AfterEdit("", "w", 1).empty());  // Clear and retype.
 
   const auto second = Insert("", "w", 1, 'w', '!');
-  assert(Lookup(second, "ww") == "w!");
-  assert(AfterEdit(second, "w", 0) == first);
-  assert(AfterEdit(second, "w", 1).empty());
-  assert(AfterEdit(second, "we", 2).empty());
+  EXPECT_TRUE(Lookup(second, "ww") == "w!");
+  EXPECT_TRUE(AfterEdit(second, "w", 0) == first);
+  EXPECT_TRUE(AfterEdit(second, "w", 1).empty());
+  EXPECT_TRUE(AfterEdit(second, "we", 2).empty());
   const auto suffix = AfterEdit(second, "ww'an", 5);
-  assert(Segment(suffix, "ww'an", 1, "w'an") == "!'an");
-  assert(Segment(suffix, "ww'an", 0, "w").empty());
-  assert(Segment(suffix, "ww'an", 1, "e").empty());
-  assert(Segment(suffix, "ww'an", 1, "w") == "!");
-  assert(AfterEdit(suffix, "w", 1).empty());
+  EXPECT_TRUE(Segment(suffix, "ww'an", 1, "w'an") == "!'an");
+  EXPECT_TRUE(Segment(suffix, "ww'an", 0, "w").empty());
+  EXPECT_TRUE(Segment(suffix, "ww'an", 1, "e").empty());
+  EXPECT_TRUE(Segment(suffix, "ww'an", 1, "w") == "!");
+  EXPECT_TRUE(AfterEdit(suffix, "w", 1).empty());
 }

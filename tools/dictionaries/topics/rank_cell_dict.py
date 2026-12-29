@@ -72,7 +72,9 @@ def rank(path, competitors):
             if line == "...":
                 body = True
             elif line.startswith("version:"):
-                lines[i] = f'version: "{VERSION}"'
+                cur_ver = line.split(":", 1)[1].strip().strip('"').strip("'")
+                if not cur_ver.isdigit() or int(cur_ver) < int(VERSION):
+                    lines[i] = f'version: "{VERSION}"'
             continue
         fields = line.split("\t")
         if len(fields) < 3 or line.startswith("#") or not fields[2].strip().isdigit():

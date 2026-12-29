@@ -120,3 +120,13 @@ internal fun steadyHardwarePlacement(
     }
     return old
 }
+
+/**
+ * 分屏时候选卡不越出正在打字的应用：卡片放得进输入框的横向范围就左右挪进去，不盖到旁边的应用上
+ * （他 12-16：Obsidian 和聊天应用分屏，联想卡伸到右半屏的另一个应用上；Gboard 的卡片停在自己这半屏）。
+ * 输入框比卡片还窄（小搜索框）时不挪，照原来的位置。[editor] 为宿主内坐标，null 时不挪。
+ */
+internal fun hardwareCardInsideEditorColumn(x: Int, cardWidth: Int, editor: HardwareCandidateExclusion?): Int {
+    if (editor == null || cardWidth <= 0 || editor.right - editor.left < cardWidth) return x
+    return x.coerceIn(editor.left, editor.right - cardWidth)
+}

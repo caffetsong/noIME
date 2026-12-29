@@ -129,4 +129,52 @@ class KeyboardShiftStateTest {
         }
     }
 
+    @Test fun `autoCaps shows visual single shift without mutating manual shift mode`() {
+        val shift = KeyboardShiftState()
+        shift.setAutoCaps(true)
+        assertTrue(shift.autoCaps.value)
+        assertEquals(ShiftMode.OFF, shift.mode.value)
+        assertEquals(ShiftMode.SINGLE, visualShiftMode(shift.mode.value, shift.autoCaps.value))
+
+        // 句首亮着自动大写时点一下 Shift：取消本次自动大写并抑制，再同步也不会弹回大写。
+        shift.singleTap()
+        assertFalse(shift.autoCaps.value)
+        assertTrue(shift.isAutoCapsSuppressed)
+        assertEquals(ShiftMode.OFF, shift.mode.value)
+        assertEquals(ShiftMode.OFF, visualShiftMode(shift.mode.value, shift.autoCaps.value))
+        shift.setAutoCaps(true)
+        assertFalse(shift.autoCaps.value)
+
+        // 再点一下 Shift 进入手动单次大写；双击进大写锁定。
+        shift.singleTap()
+        assertFalse(shift.isAutoCapsSuppressed)
+        assertEquals(ShiftMode.SINGLE, shift.mode.value)
+        assertEquals(ShiftMode.SINGLE, visualShiftMode(shift.mode.value, shift.autoCaps.value))
+        shift.doubleTap()
+        assertEquals(ShiftMode.CAPS, shift.mode.value)
+        assertEquals(ShiftMode.CAPS, visualShiftMode(shift.mode.value, shift.autoCaps.value))
+    }
+
+    @Test fun `double tap from autoCaps upgrades to caps lock and typing clears autoCaps`() {
+        val shift = KeyboardShiftState()
+        shift.setAutoCaps(true)
+        // Shift 按钮双击时会先触发一次 singleTap 再触发 doubleTap。
+        shift.singleTap()
+        shift.doubleTap()
+        assertEquals(ShiftMode.CAPS, shift.mode.value)
+        assertFalse(shift.autoCaps.value)
+        assertFalse(shift.isAutoCapsSuppressed)
+
+        // 取消锁定再恢复句首自动大写，打一个字后立刻熄灭并清抑制。
+        shift.singleTap()
+        assertEquals(ShiftMode.OFF, shift.mode.value)
+        assertTrue(shift.isAutoCapsSuppressed)
+        shift.clearAutoCapsSuppression()
+        shift.setAutoCaps(true)
+        assertTrue(shift.autoCaps.value)
+        shift.onCharacterTyped()
+        assertFalse(shift.autoCaps.value)
+        assertFalse(shift.isAutoCapsSuppressed)
+    }
+
 }

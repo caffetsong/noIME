@@ -3,6 +3,7 @@ package com.kingzcheung.xime.speech
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import android.content.Context
 import java.io.Closeable
 import java.io.File
 import java.nio.FloatBuffer
@@ -15,53 +16,119 @@ import kotlin.math.max
 import kotlin.math.sin
 
 /**
- * 用 onnxruntime 直接跑 SenseVoice（与 sherpa-onnx 同一个 model.int8.onnx），拿到每帧概率，好在解码时给用户词加分
- * （[CtcHotwordSearch]）。sherpa-onnx 的 SenseVoice 只给贪心结果、不收热词。
+ * 直接拿 SenseVoice 每帧前 [TOP_K] 个 token 对数概率，供解码期用户词加分（[CtcHotwordSearch]）与两遍声音证据融合（[EvidenceFusion]）：
+ * - 高通骁龙 NPU（[SenseVoiceQnn]）就绪时：直接跑 Hexagon HTP（默认频率耗电约为 CPU 的 1/8.5），不加载 ONNX CPU 会话，内存不翻倍；
+ *   超过单窗定长（如 10 秒档 166 帧）时自动在低能量静音帧处切段拼接，最长 30 秒整句不丢尾；若运行期异常则惰性无缝回退 CPU；
+ * - 其他设备或未装 QNN 运行库时：走 ONNX Runtime `model.int8.onnx`（关闭线程池空转 `allow_spinning=0`）。
  *
  * 特征同 sherpa-onnx：kaldi fbank（80 维、25/10 ms、hamming、预加重 0.97、去直流、不抖动、snip_edges、样本 ×32768）
- * → LFR 7/6（前面补 3 帧）→ 模型元数据里的 CMVN。输出前 4 帧是语种/情绪/事件/ITN 标记，之后每帧 60 ms。
- * 只留每帧前 [TOP_K] 个 token，内存与音频长度成正比、与词表大小无关。
+ * → LFR 7/6（前面补 3 帧）→ CMVN（QNN 模型已将 CMVN 固化在图内，CPU 模型从 ONNX 元数据读取）。
  */
-internal class SenseVoiceCtc(modelDir: File, threads: Int = 2) : Closeable {
-    private val env = OrtEnvironment.getEnvironment()
-    private val session: OrtSession
-    private val negMean: FloatArray
-    private val invStd: FloatArray
-    private val languageId: Int
-    private val withItn: Int
+internal class SenseVoiceCtc(
+    private val modelDir: File,
+    private val threads: Int = 2,
+    context: Context? = null,
+    private val language: String = "zh",
+) : Closeable {
+    private var env: OrtEnvironment? = null
+    private var session: OrtSession? = null
+    private var negMean: FloatArray = FloatArray(0)
+    private var invStd: FloatArray = FloatArray(0)
+    private var languageId: Int = defaultLanguageId(language)
+    private var withItn: Int = DEFAULT_WITH_ITN
+    private var qnn: SenseVoiceQnn.Session? = context?.let { SenseVoiceQnn.tryOpen(it, modelDir) }
+    val usingNpu: Boolean get() = qnn != null
     val tokens: List<String>
     private val tokenIds = HashMap<String, Int>()
 
     init {
-        session = OrtSession.SessionOptions().use { options ->
-            options.setIntraOpNumThreads(threads); options.setInterOpNumThreads(1)
-            env.createSession(File(modelDir, "model.int8.onnx").absolutePath, options)
-        }
-        val meta = session.metadata.customMetadata
-        fun floats(key: String) = meta.getValue(key).split(',').filter { it.isNotBlank() }.map { it.trim().toFloat() }.toFloatArray()
-        negMean = floats("neg_mean"); invStd = floats("inv_stddev")
-        languageId = meta.getValue("lang_zh").toInt(); withItn = meta.getValue("with_itn").toInt()
-        tokens = File(modelDir, "tokens.txt").readLines(Charsets.UTF_8).map { line ->
+        val tokensFile = resolveTokensFile(modelDir)
+        tokens = tokensFile.readLines(Charsets.UTF_8).map { line ->
             val sp = line.lastIndexOf(' ')
             if (sp > 0 && line.substring(sp + 1).all(Char::isDigit)) line.substring(0, sp) else line
         }
         tokens.forEachIndexed { i, t -> tokenIds.putIfAbsent(t, i) }
+        if (qnn == null) {
+            ensureCpuSessionLoaded()
+        }
+    }
+
+    @Synchronized
+    private fun ensureCpuSessionLoaded(): OrtSession {
+        session?.let { return it }
+        val ortEnv = OrtEnvironment.getEnvironment()
+        val created = OrtSession.SessionOptions().use { options ->
+            options.setIntraOpNumThreads(threads)
+            options.setInterOpNumThreads(1)
+            options.addConfigEntry("session.intra_op.allow_spinning", "0")
+            options.addConfigEntry("session.inter_op.allow_spinning", "0")
+            ortEnv.createSession(File(modelDir, "model.int8.onnx").absolutePath, options)
+        }
+        val meta = created.metadata.customMetadata
+        fun floats(key: String) = meta.getValue(key).split(',').filter { it.isNotBlank() }.map { it.trim().toFloat() }.toFloatArray()
+        negMean = floats("neg_mean")
+        invStd = floats("inv_stddev")
+        languageId = meta["lang_${language.lowercase()}"]?.toIntOrNull()
+            ?: meta[ if (language.lowercase() == "auto") "lang_auto" else "lang_zh" ]?.toIntOrNull()
+            ?: defaultLanguageId(language)
+        withItn = meta["with_itn"]?.toIntOrNull() ?: DEFAULT_WITH_ITN
+        env = ortEnv
+        session = created
+        return created
     }
 
     /** [lang]、[event]：第 1、3 个标记帧的 token（如 `<|zh|>`、`<|Speech|>`），同 sherpa-onnx 的 lang / event。 */
     class Result(val frames: List<CtcHotwordSearch.Frame>, val lang: String, val event: String = "")
 
-    /** 中文、带 ITN（同 sherpa-onnx useInverseTextNormalization = true）。 */
+    /** 带 ITN（同 sherpa-onnx useInverseTextNormalization = true）。 */
     fun run(samples: FloatArray): Result {
-        val feats = features(samples)
+        val fb = fbank(samples)
+        if (fb.isEmpty()) return Result(emptyList(), "", "")
+        qnn?.let { activeQnn ->
+            runOnQnn(activeQnn, fb)?.let { return it }
+            synchronized(this) {
+                runCatching { qnn?.close() }
+                qnn = null
+            }
+            if (!File(modelDir, "model.int8.onnx").isFile) return Result(emptyList(), "", "")
+        }
+        return runOnCpu(fb)
+    }
+
+    private fun runOnQnn(activeQnn: SenseVoiceQnn.Session, fb: Array<DoubleArray>): Result? {
+        val maxFbankPerSlice = max(6, (activeQnn.expectedFrames - 2) * 6)
+        val slices = splitFbankRanges(fb, maxFbankPerSlice)
+        val merged = ArrayList<CtcHotwordSearch.Frame>((fb.size + 5) / 6)
+        var firstLang = ""
+        var firstEvent = ""
+        for (range in slices) {
+            val count = range.last - range.first + 1
+            val raw = FloatArray(count * MELS)
+            for (i in 0 until count) {
+                val src = fb[range.first + i]
+                val base = i * MELS
+                for (d in 0 until MELS) raw[base + d] = src[d].toFloat()
+            }
+            val out = activeQnn.runFbankSlice(raw, count, languageId, withItn) ?: return null
+            if (firstLang.isEmpty() && out.langId in tokens.indices) firstLang = tokens[out.langId]
+            if (firstEvent.isEmpty() && out.eventId in tokens.indices) firstEvent = tokens[out.eventId]
+            merged.addAll(out.frames)
+        }
+        return Result(merged, firstLang, firstEvent)
+    }
+
+    private fun runOnCpu(fb: Array<DoubleArray>): Result {
+        val activeSession = ensureCpuSessionLoaded()
+        val ortEnv = checkNotNull(env)
+        val feats = lfr(fb)
         val n = feats.size / LFR_DIM
         if (n == 0) return Result(emptyList(), "", "")
-        val x = OnnxTensor.createTensor(env, FloatBuffer.wrap(feats), longArrayOf(1, n.toLong(), LFR_DIM.toLong()))
-        val len = OnnxTensor.createTensor(env, IntBuffer.wrap(intArrayOf(n)), longArrayOf(1))
-        val lang = OnnxTensor.createTensor(env, IntBuffer.wrap(intArrayOf(languageId)), longArrayOf(1))
-        val norm = OnnxTensor.createTensor(env, IntBuffer.wrap(intArrayOf(withItn)), longArrayOf(1))
+        val x = OnnxTensor.createTensor(ortEnv, FloatBuffer.wrap(feats), longArrayOf(1, n.toLong(), LFR_DIM.toLong()))
+        val len = OnnxTensor.createTensor(ortEnv, IntBuffer.wrap(intArrayOf(n)), longArrayOf(1))
+        val lang = OnnxTensor.createTensor(ortEnv, IntBuffer.wrap(intArrayOf(languageId)), longArrayOf(1))
+        val norm = OnnxTensor.createTensor(ortEnv, IntBuffer.wrap(intArrayOf(withItn)), longArrayOf(1))
         try {
-            session.run(mapOf("x" to x, "x_length" to len, "language" to lang, "text_norm" to norm)).use { out ->
+            activeSession.run(mapOf("x" to x, "x_length" to len, "language" to lang, "text_norm" to norm)).use { out ->
                 val logits = (out[0] as OnnxTensor)
                 val shape = logits.info.shape
                 val frames = shape[1].toInt(); val vocab = shape[2].toInt()
@@ -105,12 +172,58 @@ internal class SenseVoiceCtc(modelDir: File, threads: Int = 2) : Closeable {
         return out.toIntArray()
     }
 
+    /**
+     * 整段文字 → token（[EvidenceFusion] 给两种写法打声音分用）：汉字、标点、数字逐字找「字」或「▁字」；
+     * 连着的英文字母按词表最长匹配切成小写子词，词首一块带 ▁；空格跳过。有任何一处找不到返回 null。
+     */
+    fun encodeText(text: String): IntArray? {
+        val out = ArrayList<Int>(text.length)
+        var i = 0
+        while (i < text.length) {
+            val c = text[i]
+            if (c.isWhitespace()) { i++; continue }
+            if (c in 'a'..'z' || c in 'A'..'Z') {
+                var j = i
+                while (j < text.length && (text[j] in 'a'..'z' || text[j] in 'A'..'Z' || text[j] == '\'')) j++
+                out.addAll(encodeWord(text.substring(i, j).lowercase()) ?: return null)
+                i = j; continue
+            }
+            out.add(tokenIds[c.toString()] ?: tokenIds["▁$c"] ?: return null)
+            i++
+        }
+        return out.toIntArray()
+    }
+
+    private fun encodeWord(word: String): List<Int>? {
+        val out = ArrayList<Int>(4)
+        var i = 0
+        while (i < word.length) {
+            var hit: Int? = null; var len = 0
+            for (l in minOf(12, word.length - i) downTo 1) {
+                val piece = word.substring(i, i + l)
+                hit = if (i == 0) tokenIds["▁$piece"] ?: tokenIds[piece] else tokenIds[piece] ?: tokenIds["▁$piece"]
+                if (hit != null) { len = l; break }
+            }
+            out.add(hit ?: return null); i += len
+        }
+        return out
+    }
+
     /** token 序列 → 文字，同 sherpa-onnx：直接拼接，▁ 换成空格，去掉首尾空白。 */
     fun text(ids: IntArray): String = buildString { for (i in ids) append(tokens[i]) }.replace('▁', ' ').trim()
 
-    override fun close() { session.close() }
+    @Synchronized
+    override fun close() {
+        runCatching { qnn?.close() }
+        qnn = null
+        runCatching { session?.close() }
+        session = null
+    }
 
-    internal fun features(samples: FloatArray): FloatArray = lfr(fbank(samples))
+    internal fun features(samples: FloatArray): FloatArray {
+        ensureCpuSessionLoaded()
+        return lfr(fbank(samples))
+    }
 
     private fun lfr(fb: Array<DoubleArray>): FloatArray {
         val t = fb.size
@@ -131,11 +244,60 @@ internal class SenseVoiceCtc(modelDir: File, threads: Int = 2) : Closeable {
     companion object {
         const val TOP_K = 20
         const val BLANK = 0
+        private const val DEFAULT_WITH_ITN = 14
         private const val MELS = 80
         private const val LFR_DIM = 560
         private const val FRAME = 400
         private const val SHIFT = 160
         private const val NFFT = 512
+
+        internal fun defaultLanguageId(lang: String): Int = when (lang.lowercase()) {
+            "auto", "" -> 0
+            "zh" -> 3
+            "en" -> 4
+            "yue" -> 7
+            "ja" -> 11
+            "ko" -> 12
+            else -> 0
+        }
+
+        private fun resolveTokensFile(modelDir: File): File {
+            File(modelDir, "tokens.txt").takeIf { it.isFile }?.let { return it }
+            File(modelDir, "qnn/tokens.txt").takeIf { it.isFile }?.let { return it }
+            return File(modelDir, "tokens.txt")
+        }
+
+        /** 超过 QNN 定长帧上限时，在每段末尾 1.5 秒窗口内找对数梅尔能量最低的静音帧切开，对齐 6 帧 LFR 步长。 */
+        internal fun splitFbankRanges(fb: Array<DoubleArray>, maxFrames: Int): List<IntRange> {
+            if (fb.size <= maxFrames) return listOf(0 until fb.size)
+            val ranges = ArrayList<IntRange>()
+            var start = 0
+            while (start < fb.size) {
+                val limit = start + maxFrames
+                if (limit >= fb.size) {
+                    ranges.add(start until fb.size)
+                    break
+                }
+                val searchFrom = max(start + maxFrames / 2, limit - 150)
+                var bestCut = limit
+                var bestEnergy = Double.POSITIVE_INFINITY
+                for (t in searchFrom until limit) {
+                    var e = 0.0
+                    for (v in fb[t]) e += v
+                    if (e < bestEnergy) {
+                        bestEnergy = e
+                        bestCut = t + 1
+                    }
+                }
+                // 对齐 6 的倍数，确保切点与 LFR 帧步长对齐
+                val aligned = start + max(6, ((bestCut - start) / 6) * 6)
+                val end = aligned.coerceAtMost(limit)
+                ranges.add(start until end)
+                start = end
+            }
+            return ranges
+        }
+
         private val window = DoubleArray(FRAME) { 0.54 - 0.46 * cos(2 * PI * it / (FRAME - 1)) }
         private val melBanks: Array<DoubleArray> by lazy {
             fun mel(hz: Double) = 1127.0 * ln(1 + hz / 700.0)

@@ -58,6 +58,18 @@ TEST(T9PinyinMapTest, FirstSyllableOptions_482_Returns_Hua_And_Gua) {
     EXPECT_TRUE(ContainsPinyin(options, "gua"));
 }
 
+// 词库里有字的音节左栏都要能选（12-14：音节表漏了 biang，九键 24264 选不到 𰻝；cei 同样漏了）。
+// 全表和词库是否一致由 Gradle 缺字门禁查（tasks-char-coverage.gradle.kts 的「音节表」）。
+TEST(T9PinyinMapTest, FirstSyllableOptions_24264_Includes_Biang_And_Chang) {
+    auto options = T9PinyinMap::Instance().FirstSyllableOptions("24264");
+    EXPECT_TRUE(ContainsPinyin(options, "biang"));
+    EXPECT_TRUE(ContainsPinyin(options, "chang"));
+}
+
+TEST(T9PinyinMapTest, FirstSyllableOptions_234_Includes_Cei) {
+    EXPECT_TRUE(ContainsPinyin(T9PinyinMap::Instance().FirstSyllableOptions("234"), "cei"));
+}
+
 // 对应 Kotlin: firstSyllableOptions empty returns empty
 TEST(T9PinyinMapTest, FirstSyllableOptions_Empty_Returns_Empty) {
     auto options = T9PinyinMap::Instance().FirstSyllableOptions("");

@@ -73,4 +73,16 @@ class HardwareBarSteadyTest {
         // 上下都放不下（整屏被挡）时也不横跳。
         assertEquals(start.x, avoidHardwareEditor(g, start, 232, 56, HardwareCandidateExclusion(0, 0, 800, 600), 12).x, 0f)
     }
+    @Test fun cardStaysInsideTheSplitScreenApp() {
+        // 他 12-16 截图（2799 宽）：Obsidian 在左半屏，正文到 x≈1930；联想卡从 1045 起、宽 1130，伸到右半屏的另一个应用上。
+        val obsidian = HardwareCandidateExclusion(640, 480, 1930, 1640)
+        assertEquals(800, hardwareCardInsideEditorColumn(1045, 1130, obsidian))
+        // 本来就在框里：不动。
+        assertEquals(700, hardwareCardInsideEditorColumn(700, 600, obsidian))
+        // 光标靠框左边以外（框内缩进）：挪回框里。
+        assertEquals(640, hardwareCardInsideEditorColumn(600, 600, obsidian))
+        // 小搜索框比卡片窄、不知道输入框：照原位置。
+        assertEquals(1045, hardwareCardInsideEditorColumn(1045, 1130, HardwareCandidateExclusion(1000, 100, 1500, 160)))
+        assertEquals(1045, hardwareCardInsideEditorColumn(1045, 1130, null))
+    }
 }

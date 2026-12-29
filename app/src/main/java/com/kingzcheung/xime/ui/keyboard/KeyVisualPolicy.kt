@@ -24,15 +24,18 @@ internal data class KeyVisualPolicy(
     val maxKeyWidth: Float,
     /** 内容左右最小 gutter（每侧 dp）。 */
     val minGutter: Float,
+    /** 四行打字网格在两倍参考键宽时的自动纵缝目标（dp）；null 时沿用 [RowGapGrowth] 折半增长。 */
+    val rowGapAtMaxScale: Float? = null,
 ) {
     companion object {
-        /** 26 键（中/英/日语罗马音，以及 17/18 键等窄键布局）。 */
+        /** 26 键（中/英/日语罗马音，以及 17/18 键等窄键布局）：小屏手机默认留足横纵呼吸间隙防误触，平板两倍宽仍收敛到 8.25dp 校准高。 */
         val Qwerty = KeyVisualPolicy(
-            gapX = 4.5f, gapY = 5.5f,
+            gapX = 5.8f, gapY = 6.5f,
             minGapX = 2.5f, minGapY = 3f,
             maxGapX = 12f, maxGapY = 11f,
             referenceCellWidth = 344f / 10f,
             maxKeyWidth = 62f, minGutter = 8f,
+            rowGapAtMaxScale = 8.25f,
         )
 
         /** 14 键等合并键布局：使用自身的参考格宽，避免手机宽键被误当作平板。 */
@@ -82,6 +85,14 @@ internal data class KeyVisualPolicy(
      * 省下的宽度全给键帽；大屏的键缝上限和键宽上限不变，纵向键缝不变。
      * 命中仍是整格，所以按键间距（触摸的键距）也随两侧留白变小而变大。
      */
+    fun withSpacing(preset: KeySpacingPreset): KeyVisualPolicy =
+        if (preset == KeySpacingPreset.STANDARD) this
+        else copy(
+            gapX = minOf(maxOf(gapX * preset.factor, minGapX), maxOf(minGapX, maxGapX)),
+            gapY = minOf(maxOf(gapY * preset.factor, minGapY), maxOf(minGapY, maxGapY)),
+            rowGapAtMaxScale = rowGapAtMaxScale?.let { minOf(maxOf(it * preset.factor, minGapY), maxOf(minGapY, maxGapY)) },
+        )
+
     fun widened(): KeyVisualPolicy {
         val gutter = minOf(minGutter, WideKeysGutter)
         return copy(
@@ -270,8 +281,10 @@ internal fun keyboardGridMetrics(
     // Short panels may still shrink the gap so that at least 80% remains a keycap.
     val widthScale = (metrics.cellWidthDp / policy.referenceCellWidth)
         .coerceIn(if (allowShrink) KeyVisualPolicy.ScaleMin else 1f, KeyVisualPolicy.ScaleMax)
+    val maxWidthGap = policy.rowGapAtMaxScale
+        ?: (policy.gapY + (policy.maxGapY - policy.gapY) * KeyVisualPolicy.RowGapGrowth)
     val widthGap = if (widthScale <= 1f) policy.gapY * widthScale
-        else policy.gapY + (policy.maxGapY - policy.gapY) * (widthScale - 1f) * KeyVisualPolicy.RowGapGrowth
+        else policy.gapY + (maxWidthGap - policy.gapY) * (widthScale - 1f) / (KeyVisualPolicy.ScaleMax - 1f)
     val defaultGap = widthGap.coerceIn(policy.minGapY, policy.maxGapY)
     // Preserve the existing 56dp phone default and width-derived square-key point.
     // Explicit spacing remains exact. Taller manual sizes share their extra height

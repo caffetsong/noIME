@@ -276,6 +276,34 @@ class SpeedGateTest(unittest.TestCase):
         strict = compare.compare_runs(self.root / "base", self.run_dir("cand-other", work=other), model_swap=True)
         self.assertEqual(strict["speed_gate"], "failed")
 
+    def test_learning_score_gates_the_beam_insertion_sum_and_keeps_other_counters_identical(self):
+        # The fixture's counter set has no beam_insertions; point the learning-score counter at beam_evaluations.
+        original = speed.LEARNING_SCORE_COUNTER
+        speed.LEARNING_SCORE_COUNTER = "beam_evaluations"
+        self.addCleanup(setattr, speed, "LEARNING_SCORE_COUNTER", original)
+
+        def moved(row, values):  # pruning order changes: one key +20, another -21, sum one lower
+            values["beam_evaluations"] += {"6": 20, "644": -21}.get(row["keys"], 0)
+        result = compare.compare_runs(self.run_dir("base"), self.run_dir("cand", work=moved))
+        self.assertEqual(result["speed_gate"], "failed")
+        ok = compare.compare_runs(self.root / "base", self.root / "cand", learning_score=True)
+        work = ok["speed"]["passes"]["digits:continuous"]["work"]
+        self.assertEqual((work["increased"], work["increased_key_count"]), ([], 0))
+        self.assertNotEqual(ok["speed_gate"], "failed")
+
+        def grew(row, values):  # sum one higher
+            values["beam_evaluations"] += {"6": 21, "644": -20}.get(row["keys"], 0)
+        over = compare.compare_runs(self.root / "base", self.run_dir("cand-sum", work=grew), learning_score=True)
+        self.assertEqual(over["speed_gate"], "failed")
+        self.assertEqual(over["speed"]["passes"]["digits:continuous"]["work"]["increased"], ["beam_evaluations"])
+
+        def other_down(row, values):  # any other counter must stay identical, even a drop
+            values["dict_table_queries"] -= 1 if row["keys"] == "6" else 0
+        strict = compare.compare_runs(self.root / "base", self.run_dir("cand-other", work=other_down),
+                                      learning_score=True)
+        self.assertEqual(strict["speed_gate"], "failed")
+        self.assertEqual(strict["speed"]["passes"]["digits:continuous"]["work"]["increased_key_count"], 1)
+
     def test_any_key_whose_work_grows_fails_even_when_every_statistic_is_unchanged(self):
         # The same per-key values moved to another key: total, p50, p95, p99 and max are unchanged.
         def heavy_first(row, values):

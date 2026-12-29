@@ -37,7 +37,7 @@ class WsHostApiImpl(
         private const val STATE_CLOSED = 3
     }
 
-    private val client: OkHttpClient = OkHttpClient.Builder()
+    private val client: OkHttpClient = OkHttpClient.Builder().addInterceptor(com.kingzcheung.xime.util.networkPermissionGuard)
         .followRedirects(false)
         .followSslRedirects(false)
         .connectTimeout(10, TimeUnit.SECONDS)

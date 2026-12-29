@@ -109,14 +109,14 @@ class ExpandedCandidateScrollTest {
                 state = CandidatePageState(
                     candidates = listOf("宿舍", "属蛇", "书社", "速射").mapIndexed { index, word ->
                         CandidateEntry(word, globalIndex = index)
-                    }, railPinyinOptions = listOf("qiu", "shu/su", "pi", "qi"), railSelectedPinyinIndex = 1,
+                    }, railPinyinOptions = listOf("qiu", "shu", "pi", "qi"), railSelectedPinyinIndex = 1,
                     matchT9Geometry = true, backgroundColor = Color.White, textColor = Color.Black, railAccentColor = Color.Blue),
                 callbacks = CandidatePageCallbacks(onCandidateSelect = {}, onRailPinyinSelect = { picked = it }),
                 modifier = Modifier.size(320.dp, 200.dp).testTag("panel"))
         }
         rule.waitForIdle()
         shot("nine-fuzzy-expanded")
-        rule.onNodeWithText("shu/su", useUnmergedTree = true).assertIsDisplayed().performTouchInput { click() }
+        rule.onNodeWithText("shu", useUnmergedTree = true).assertIsDisplayed().performTouchInput { click() }
         rule.runOnIdle { assertEquals(1, picked) }
     }
 

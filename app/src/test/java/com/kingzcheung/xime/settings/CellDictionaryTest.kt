@@ -155,14 +155,14 @@ class CellDictionaryTest {
                 "pinyin_14jian" to CellDictionaryEnglish.Kind.MERGED, "rime_ice" to CellDictionaryEnglish.Kind.ALPHABETIC)) {
             val custom = File(rime, "$schema.custom.yaml").readText()
             assertTrue(custom.contains("${kind.translator}@cyime_cells_en"))
-            assertTrue(custom.contains("\"schema/dependencies/+\": [\"${kind.dictionary}\"]"))
-            assertTrue(File(rime, "${kind.dictionary}.schema.yaml").readText().contains("dictionary: ${kind.dictionary}"))
+            assertTrue(custom.contains("\"schema/dependencies/+\": [\"${kind.chineseDictionary}\"]"))
+            assertTrue(File(rime, "${kind.chineseDictionary}.schema.yaml").readText().contains("dictionary: ${kind.chineseDictionary}"))
         }
-        assertTrue(File(rime, "user_cyime_cells_en9.dict.yaml").readText().contains("Ame\t263\t"))
-        assertTrue(File(rime, "user_cyime_cells_en9.dict.yaml").readText().contains("N0tail\t608245\t"))
-        val k14 = File(rime, "user_cyime_cells_en14.dict.yaml").readText()
+        assertTrue(File(rime, "user_cyime_cells_enzh9.dict.yaml").readText().contains("Ame\t263\t"))
+        assertTrue(File(rime, "user_cyime_cells_enzh9.dict.yaml").readText().contains("N0tail\t608245\t"))
+        val k14 = File(rime, "user_cyime_cells_enzh14.dict.yaml").readText()
         assertTrue(k14.contains("Ame\tAmE\t") && !k14.contains("N0tail"))  // 14 keys have no digits
-        assertTrue(File(rime, "user_cyime_cells_en26.dict.yaml").readText().contains("Ame\tame\t"))
+        assertTrue(File(rime, "user_cyime_cells_enzh26.dict.yaml").readText().contains("Ame\tame\t"))
         CellDictionaryRime.prepare(rime, store, schemas, emptySet())
         assertFalse(File(rime, "rime_ice.custom.yaml").readText().contains("cyime_cells_en"))
         store.remove(entry.id)
@@ -415,6 +415,65 @@ class CellDictionaryTest {
         val error = assertThrows(IllegalArgumentException::class.java) { store.installFile(big.inputStream()) }
         assertEquals("SCEL 和 JSON 词库最大 16 MB", error.message)
         assertTrue(directoryHasNoTemp(store.directory))
+    }
+
+    @Test fun `mixed Latin-Han words from userdb wire into Chinese tables without leaking to English completions`() {
+        val store = store()
+        val userdb = "# Rime user dictionary\n#@/db_type\tuserdb\nI盘\ti pan \tc=0 d=0 t=571718\nU盘\tu pan \tc=0 d=0 t=571718\nU盾\tu dun \tc=0 d=0 t=571718\n"
+        val entry = store.installFile(userdb.byteInputStream())
+        assertEquals(0, entry.count)
+        assertEquals(0, entry.english)
+        assertEquals(3, entry.mixed)
+        assertEquals(listOf("I盘", "U盘", "U盾"), store.mixedWords(entry.id).map { it.word })
+
+        store.select(entry.id, true)
+        store.markApplied(setOf(entry.id))
+        assertTrue("中英混合词不能混入纯英文补全", store.englishCompletions("u", 10).isEmpty())
+
+        val rime = temp.newFolder()
+        val schemas = listOf(SchemaMeta("rime_ice", "拼音"), SchemaMeta("t9_pinyin", "九键"))
+        schemas.forEach { File(rime, "${it.schemaId}.schema.yaml").writeText("translator:\n  dictionary: rime_ice\n") }
+        // 即使未开启「分类词库英文候选」(includeEnglish = false)，中英混合词仍进入中文方案混输词表。
+        CellDictionaryRime.prepare(rime, store, schemas, setOf(entry.id), includeEnglish = false)
+        val en26 = File(rime, "${CellDictionaryEnglish.Kind.ALPHABETIC.chineseDictionary}.dict.yaml").readText()
+        assertTrue(en26.contains("I盘\tipan\t100\n"))
+        assertTrue(en26.contains("U盘\tupan\t100\n"))
+        assertTrue(en26.contains("U盾\tudun\t100\n"))
+        val en9 = File(rime, "${CellDictionaryEnglish.Kind.T9.chineseDictionary}.dict.yaml").readText()
+        assertTrue(en9.contains("U盘\t8726\t100\n"))
+    }
+
+    @Test fun `English-words scheme and Chinese schemes keep their own tables whatever the scheme order`() {
+        val store = store()
+        val words = store.install("Ame\nTensorRT\n".toByteArray())
+        val userdb = store.installFile("# Rime user dictionary\n#@/db_type\tuserdb\nU盘\tu pan \tc=0 d=0 t=1\n".byteInputStream())
+        val ids = setOf(words.id, userdb.id)
+        for (order in listOf(listOf("rime_ice", InputModes.ENGLISH_WORDS), listOf(InputModes.ENGLISH_WORDS, "rime_ice"))) {
+            val rime = temp.newFolder()
+            val schemas = order.map { SchemaMeta(it, it) }
+            schemas.forEach { File(rime, "${it.schemaId}.schema.yaml").writeText("translator:\n  dictionary: ${it.schemaId}\n") }
+            CellDictionaryRime.prepare(rime, store, schemas, ids, includeEnglish = false)
+            val english = File(rime, "user_cyime_cells_en26.dict.yaml").readText()
+            assertTrue(order.toString(), english.contains("TensorRT\ttensorrt\t") && !english.contains("U盘"))
+            val chinese = File(rime, "user_cyime_cells_enzh26.dict.yaml").readText()
+            assertTrue(order.toString(), chinese.contains("U盘\tupan\t") && !chinese.contains("TensorRT"))
+            assertTrue(File(rime, "rime_ice.custom.yaml").readText().contains("user_cyime_cells_enzh26"))
+            assertTrue(File(rime, "${InputModes.ENGLISH_WORDS}.custom.yaml").readText().contains("[\"user_cyime_cells_en26\"]"))
+        }
+    }
+
+    @Test fun `a scheme whose own patch has no room for the mixed words still gets the imported Chinese words`() {
+        val store = store()
+        val userdb = store.installFile("# Rime user dictionary\n#@/db_type\tuserdb\n你好\tni hao \tc=3 d=0 t=1\nU盘\tu pan \tc=0 d=0 t=1\n".byteInputStream())
+        val rime = temp.newFolder()
+        val schemas = listOf(SchemaMeta("rime_ice", "拼音"))
+        File(rime, "rime_ice.schema.yaml").writeText("translator:\n  dictionary: rime_ice\n")
+        File(rime, "rime_ice.custom.yaml").writeText("patch:\n  cyime_cells_en: {dictionary: mine}\n")
+        CellDictionaryRime.prepare(rime, store, schemas, setOf(userdb.id), includeEnglish = false)
+        val custom = File(rime, "rime_ice.custom.yaml").readText()
+        assertTrue(custom.contains("translator/packs/+"))
+        assertTrue(custom.contains("cyime_cells_en: {dictionary: mine}"))
+        assertFalse(File(rime, "user_cyime_cells_enzh26.dict.yaml").exists())
     }
 
     private fun directoryHasNoTemp(directory: File) = directory.listFiles().orEmpty().none { it.name.endsWith(".tmp") }

@@ -44,6 +44,7 @@ class LetterLanguagesTest {
         assertFalse(InputLanguage.JAPANESE.typesLettersDirectly)
         assertEquals("26键", InputProfiles.resolveLayout("qwerty_german").displayName)
         assertEquals("26键", InputProfiles.resolveLayout("qwerty_italian").displayName)
+        assertEquals("26键", InputProfiles.resolveLayout("qwerty_portuguese").displayName)
         assertEquals("26键", InputProfiles.resolveLayout("qwerty_vietnamese").displayName)
         assertEquals("26键", InputProfiles.resolveLayout("qwerty_malay").displayName)
         assertEquals("ЙЦУКЕН", InputProfiles.resolveLayout("jcuken_russian").displayName)
@@ -89,7 +90,8 @@ class LetterLanguagesTest {
             assertTrue(file.name, file.downloadUrl.startsWith("https://github.com/Cyletix/CyIME/releases/download/models/"))
             assertTrue(file.name, file.mirrors.any { it.startsWith(com.kingzcheung.xime.model.DownloadMirrors.CYIME_MODELSCOPE) })
         }
-        assertNull(LetterLanguage.KOREAN.wordsModel)
+        // 韩语 12-14 起也有补全词表（words-ko），和别的语言一样走上面的校验。
+        assertEquals("words-ko", LetterLanguage.KOREAN.wordsModel)
     }
 
     private fun <T> assertNotNullAndGet(value: T?, message: String): T { assertNotNull(message, value); return value!! }
@@ -99,6 +101,8 @@ class LetterLanguagesTest {
         for (letters in LetterLanguage.entries) assertEquals(letters.keyboard, bindings[letters.schemaId])
         val spanish = requireNotNull(KeysConfigHelper.parseKeyboardLayoutYamlText(yaml, "qwerty_spanish"))
         assertEquals(listOf("a", "s", "d", "f", "g", "h", "j", "k", "l", "ñ"), spanish[1])
+        val portuguese = requireNotNull(KeysConfigHelper.parseKeyboardLayoutYamlText(yaml, "qwerty_portuguese"))
+        assertEquals(listOf("a", "s", "d", "f", "g", "h", "j", "k", "l", "ç"), portuguese[1])
         val russian = requireNotNull(KeysConfigHelper.parseKeyboardLayoutYamlText(yaml, "jcuken_russian"))
         assertEquals(listOf("йцукенгшщзх", "фывапролджэ", "ячсмитьбю"), russian.map { it.joinToString("") })
         val korean = requireNotNull(KeysConfigHelper.parseKeyboardLayoutYamlText(yaml, "dubeolsik_korean"))
@@ -108,6 +112,7 @@ class LetterLanguagesTest {
             "qwerty_german" to mapOf("a" to "ä", "o" to "ö", "u" to "ü", "s" to "ß"),
             "qwerty_french" to mapOf("e" to "é", "a" to "à", "c" to "ç", "o" to "ô", "u" to "ù", "i" to "î"),
             "qwerty_italian" to mapOf("a" to "à", "e" to "è", "i" to "ì", "o" to "ò", "u" to "ù"),
+            "qwerty_portuguese" to mapOf("a" to "á", "e" to "é", "i" to "í", "o" to "ó", "u" to "ú", "c" to "ç"),
             "qwerty_vietnamese" to mapOf("a" to "ă", "e" to "ê", "o" to "ô", "u" to "ư", "d" to "đ"),
             "jcuken_russian" to mapOf("е" to "ё", "ь" to "ъ"),
             "dubeolsik_korean" to mapOf("ㄱ" to "ㄲ", "ㅂ" to "ㅃ", "ㅔ" to "ㅖ"),
@@ -152,7 +157,7 @@ class LetterLanguagesTest {
     @Test fun `latin letters carry the english corner symbols and always offer accents`() {
         loadKeyboards()
         for (letters in listOf(LetterLanguage.SPANISH, LetterLanguage.GERMAN, LetterLanguage.FRENCH, LetterLanguage.ITALIAN,
-                LetterLanguage.VIETNAMESE, LetterLanguage.MALAY)) {
+                LetterLanguage.PORTUGUESE, LetterLanguage.VIETNAMESE, LetterLanguage.MALAY)) {
             KeysConfigHelper.setActiveKeyboardSchema(letters.schemaId)
             for (key in QwertySwipeSymbols.keys.map(Char::toString)) {
                 val gesture = KeysConfigHelper.getKeyGesture(key, false)

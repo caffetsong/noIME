@@ -30,14 +30,24 @@ enum class SideSymbolTarget(val key: String, val label: String, val where: Strin
         NUMBER -> NUMBER_SIDE_DEFAULT
     }
 
+    /**
+     * 没自己设置过的栏，默认的标点跟着全角/半角换（GitHub 620：九键侧栏切到半角还是出「，」）：
+     * 有两种写法的按当前宽度出，和 26 键角标「跟随全角半角」同一张对照表；换完重复的（“ ” 半角都是 "）只留一个。
+     * 自己设置的照填的出；常用符号栏、数字行、数字侧栏是数字和运算符，不换。
+     */
+    fun defaults(full: Boolean): List<String> =
+        if (!followsWidth) defaults() else defaults().map { com.kingzcheung.xime.settings.QwertySwipeSymbols.width(it, full) }.distinct()
+
+    private val followsWidth: Boolean get() = this == T9 || this == STROKE || this == HANDWRITING || this == HANDWRITING_ROW
+
     /** 旧的共用快捷符号列表只给原来那几条栏兜底；数字行、数字侧栏是新栏，没单独设置就用自己的默认，不能被它顶掉。 */
     val usesLegacyList: Boolean get() = this != NUMBER_ROW && this != NUMBER
 
     /** 键盘实际显示的内容：固定格数的栏位不足时用默认补齐，多出的截掉。 */
-    fun resolve(custom: List<String>?): List<String> = slots?.let { n ->
+    fun resolve(custom: List<String>?, full: Boolean = true): List<String> = slots?.let { n ->
         val own = custom.orEmpty().take(n)
-        own + defaults().drop(own.size).take(n - own.size)
-    } ?: (custom ?: defaults())
+        own + defaults(full).drop(own.size).take(n - own.size)
+    } ?: (custom ?: defaults(full))
 
     companion object {
         val NUMBER_ROW_DEFAULT = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")

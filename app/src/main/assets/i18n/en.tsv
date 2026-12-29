@@ -365,10 +365,6 @@ fan 也出“方”，xin 也出“星”	fan also gives “方”, xin also giv
 键内炫光	Key glow
 按键时键里不再亮一下	Keys no longer light up when pressed
 手写边写边识别	Recognize while writing
-谷歌手写插件	Google handwriting plugin
-用谷歌手写识别（插件）	Use Google handwriting recognition (plugin)
-中文、日语、英文手写改用谷歌的识别，连写几个字也能一起认。识别在本机；第一次用每种语言要连谷歌服务器下载约 20 MB 模型，连不上时自动用内置识别。	Chinese, Japanese and English handwriting use Google recognition, which reads several characters written together. Recognition runs on the device; the first use of each language downloads a model of about 20 MB from Google servers, and the built-in recognizer is used when that fails.
-没装「谷歌手写插件」，装好后才能打开。	The Google handwriting plugin is not installed; install it to turn this on.
 写完停一下才出字	Text appears only after you pause
 点按弹出气泡	Key press popup
 点字母键时上方不再弹出放大的字母	No enlarged letter pops up above letter keys
@@ -780,6 +776,9 @@ Clipboard sync plugin {0} 未声明同步协议，拒绝启动	=
 我的世界（Minecraft）	Minecraft
 物理词汇大全	Physics terms
 化学化工词汇大全	Chemistry & chemical engineering terms
+生物词汇大全	Biology terms
+天文词汇大全	Astronomy terms
+植物词汇大全	Botany terms
 成语俗语	Idioms & sayings
 古诗词名句	Classical poetry lines
 法律词汇大全	Legal terms
@@ -791,9 +790,14 @@ Clipboard sync plugin {0} 未声明同步协议，拒绝启动	=
 农业词汇大全	Agriculture terms
 农林渔畜	Agriculture, forestry, fishery & livestock
 林业树种名词库	Tree species names
+常见畜禽品种	Livestock & poultry breeds
+兽药饲料	Veterinary medicines & feed
+动物疫病病名	Animal diseases
 医学词汇大全	Medical terms
 医学	Medicine
+中外药品名称大全	Pharmaceutical names
 中医中药大全	Traditional Chinese medicine
+医学中常见寄生虫	Medical parasitology terms
 绘画美术词汇大全	Painting & fine arts terms
 艺术	Arts
 摄影大全	Photography
@@ -1620,6 +1624,12 @@ CyIME 自己的格式，拼音按字用空格隔开：	CyIME's own format, with 
 保留时间	Keep for
 删掉 {0} 条记录？	Delete {0} records?
 按新设置，较早的 {0} 条历史记录会被删掉，固定和分组的保留。	With the new setting, the oldest {0} history records will be deleted; pinned and grouped ones are kept.
+按类型清空	Clear by type
+只删这一类里没固定、没分组的；键盘上剪贴板在这一类时，⋯ 菜单里也能清空	Deletes only that type's unpinned, ungrouped records; on the keyboard, that tab's ⋯ menu can clear it too
+删除「{0}」里 {1} 条记录？	Delete {1} records in “{0}”?
+固定的和分组里的保留，其余删除后无法恢复。	Pinned and grouped records are kept; the rest can't be recovered.
+记录下显示可点的片段	Tappable snippets under records
+网址、号码、邮箱、短语、英文词组拆成小块，点一下只上屏那一段	Links, numbers, emails, short phrases and English phrases become chips; tap one to enter just that part
 显示	Display
 {0} 个	{0}
 卡片显示行数	Card lines
@@ -1635,12 +1645,20 @@ CyIME 自己的格式，拼音按字用空格隔开：	CyIME's own format, with 
 未分类	Ungrouped
 更多操作	More actions
 我的	Mine
-从剪贴板添加	Add from clipboard
+添加颜文字	Add kaomoji
 暂无自定义颜文字	No personal kaomoji yet
-请先复制一枚单行颜文字	Copy a single-line kaomoji first
+直接输入颜文字，如 ( ᗜ ˬ ᗜ )	Type a kaomoji directly, e.g. ( ᗜ ˬ ᗜ )
+请输入颜文字	Enter a kaomoji
+颜文字不能包含换行	Kaomoji cannot contain line breaks
+颜文字过长（最多 48 个字符）	Kaomoji is too long (up to 48 characters)
+请输入颜文字，不能添加普通文字或链接	Enter a kaomoji; plain text and links aren’t allowed
+已移除 {0}	Removed {0}
 无痕输入时不能添加颜文字	You can’t add kaomoji during private input
 已添加过这枚颜文字	This kaomoji is already saved
 移除颜文字	Remove kaomoji
+极简	Minimal
+无语	Blank
+委屈	Pouty
 粘贴后移到最前	Move to top after pasting
 点一条记录上屏后，这条排到最前面	A record you tap to paste moves to the top
 同步	Sync
@@ -2096,8 +2114,8 @@ a b c  A B C  拼音	=
 按键只亮灭，关闭液态玻璃	Highlight only, with liquid glass off
 关闭按键亮灭、动效和气泡	Key highlights, animations and popups off
 语音空闲 1 分钟后全部释放	Unload all speech models after 1 minute idle
-语音空闲 30 分钟后全部释放	Unload all speech models after 30 minutes idle
-语音空闲 5 分钟释放校正模型，30 分钟全部释放	Unload speech correction after 5 minutes idle and all speech models after 30 minutes
+语音空闲 10 分钟后全部释放	Unload all speech models after 10 minutes idle
+语音空闲 5 分钟释放校正模型，10 分钟全部释放	Unload speech correction after 5 minutes idle and all speech models after 10 minutes
 语音主模型常驻，空闲 30 分钟释放校正模型	Keep the main speech model loaded and unload correction after 30 minutes idle
 语音主模型常驻	Keep the main speech model loaded
 总开销（含语音常驻估算）：{0}	Total cost (including estimated resident speech memory): {0}
@@ -2129,9 +2147,28 @@ a b c  A B C  拼音	=
 按键效果	Key effects
 按键音色	Key sound
 Rain75 紫薇轴	Rain75 Lavender switch
-默认 · 线性轴	Default · linear switch
+默认 · 线性轴	Default · linear
+极地狐轴	Arctic Fox switch
+清脆 · 段落轴	Crisp · clicky
 经典音色	Classic
-屏幕键盘原音	On-screen keyboard original
+屏幕键盘原音	System original
+自定义音效	Custom sound
+导入音频文件	Import audio
+支持 WAV / M4A / MP3 / OGG / FLAC，自动裁除空白并统一响度。	Supports WAV / M4A / MP3 / OGG / FLAC; trims silence and matches loudness automatically.
+从录音生成整套	Generate full set from recording
+正在处理音频…	Processing audio…
+清除全部	Clear all
+普通键	Standard keys
+未导入（暂用 Rain75 紫薇轴）	Not imported (using Rain75 Lavender switch)
+未单独设置（跟随普通键）	Not set separately (follows standard keys)
+试听	Preview
+选择音频	Choose audio
+更换	Replace
+重置	Reset
+已从录音生成 4 个按键音效	Generated 4 key sounds from recording
+已导入到普通键	Imported to standard keys
+已更新{0}音效	Updated {0} sound
+导入音效失败：{0}	Failed to import sound: {0}
 按键音效	Key sound
 启用按键音	Enable key sound
 按键时播放音效	Play a sound when keys are pressed
@@ -2165,6 +2202,10 @@ Ctrl(左下角 !@# 键)	Ctrl (the !@# key at bottom left)
 其他按键	Other keys
 {0}字母键	{0} a letter key
 输入键上方的角标；{0}输入下方的角标。	types the top hint; {0} types the bottom hint.
+长按数字键	Hold a digit key
+原地松手输入上标（¹～⁹、⁰），左右滑动输入对应分数。	Release in place for superscripts (¹–⁹, ⁰), or slide left/right for fractions.
+长按逗号 / 句号键	Hold comma / period key
+弹出常用标点快捷条，左右滑动松手直接上屏。	Opens quick punctuation; slide left/right and release to insert.
 长按空格左右拖	Hold space and drag left/right
 移动光标。	Moves the cursor.
 删除键{0}	Delete key {0}
@@ -2249,6 +2290,7 @@ settings-fold:语言键切换方式	=
 键盘布局	Keyboard layouts
 各布局	Layouts
 布局与符号	Layouts & symbols
+标点与上屏	Punctuation & commit
 横竖屏分开记布局	Separate layouts for portrait and landscape
 标点上屏首选	Commit top candidate on punctuation
 输入成对符号	Type paired symbols
@@ -2319,6 +2361,8 @@ Ctrl（!@# 键）	Ctrl (the !@# key)
 气泡	Bubble
 拼音显示声调	Show tones on pinyin
 拼音显示改正后的读音	Show corrected pinyin
+拼音用分词号分隔	Separate pinyin with apostrophes
+自动音节也用 ' 隔开（如 ni'hao）；关掉时自动用空格	Also separate automatic syllables with ' (e.g. ni'hao); off uses spaces
 首选是纠错来的词时，拼音换成改正后的读音，改动的字母标红。关掉时照打的字母显示	When the first candidate comes from a correction, the pinyin shows the corrected reading with changed letters in red. Off: shows the letters as typed
 拼音气泡不透明度：{0}%	Pinyin bubble opacity: {0}%
 键盘上方拼音气泡的底色。100% 是实底，后面有画面也看得清；调低更透。	Background of the pinyin bubble above the keyboard. 100% is solid and readable over anything; lower is more transparent.
@@ -2337,6 +2381,11 @@ Ctrl（!@# 键）	Ctrl (the !@# key)
 从{0}调低 {1} dp	{1} dp lower than {0}
 固定键盘	Fixed keyboard
 底部位置	Bottom position
+额外抬高键盘	Extra keyboard lift
+额外抬高 0 dp	Extra lift 0 dp
+额外抬高 {0} dp	Extra lift {0} dp
+键盘已自动避让系统导航栏与手势条；仅在习惯更高按键位时可额外抬高	Keyboard automatically avoids system bars and gesture hints; add extra lift only if you prefer higher keys
+降低	Lower
 调低	Lower
 抬高	Raise
 底部诊断	Bottom diagnostics
@@ -2344,6 +2393,7 @@ Ctrl（!@# 键）	Ctrl (the !@# key)
 按键与手势	Keys & gestures
 键盘上显示的字	Text shown on the keyboard
 角标与气泡	Hints & popups
+角标大小：{0}%	Hint size: {0}%
 角标不透明度：{0}%	Hint opacity: {0}%
 按键与手势 › 按键角标的符号和数字	Keys & gestures › Key hint symbols and digits
 键盘顶部样式	Keyboard top style
@@ -2507,6 +2557,29 @@ APP 版本要求	Required app version
 说完后：不再校正	After speaking: no correction
 {0}没有二次校正	{0} has no second-pass correction
 说完后	After speaking
+精修	Refinement
+录音转文字先出初稿，下载后再整段听一遍、改掉错字。不影响平时语音输入	Transcription shows a first draft; once this is downloaded it listens to the whole recording again and fixes wrong words. Everyday voice input is not affected
+已下载：录音转文字和实时字幕都会再听一遍、改掉错字	Downloaded: transcription and live captions listen again and fix wrong words
+已下载：录音转文字会整段再听一遍、改掉错字。这台手机算不过来实时字幕，字幕不用它	Downloaded: transcription listens to the whole recording again and fixes wrong words. This phone is not fast enough to do it for live captions, so captions do not use it
+录音转文字精修 · 838 MB	Transcription refinement · 838 MB
+按已下载的语音包和实测效果自动安排，下次说话时生效。	Arranged automatically from the downloaded voice packs and measured accuracy. Takes effect the next time you speak.
+还没有可用的语音包	No voice pack available yet
+停顿后出字	Text after each pause
+边说边出字，每次停顿后再认一遍	Text as you speak, recognized again at each pause
+边说边出字，每次停顿后再认一遍，逐字对照着改	Text as you speak, recognized again at each pause and corrected word by word
+边说边出字，每次停顿和说完后整句再认一遍	Text as you speak, recognized again at each pause and once more when you finish
+停顿后出字，每次停顿后再认一遍，逐字对照着改	Text after each pause, recognized again and corrected word by word
+停顿后出字，每次停顿和说完后整句再认一遍	Text after each pause, recognized again when you finish
+说话中先出预览，停顿后定稿	A preview while you speak, final text at each pause
+按意思自动加标点	Adds punctuation by meaning
+停顿后校正（中英日粤韩）	Correction after pauses (Chinese, English, Japanese, Cantonese, Korean)
+中文定稿更准	More accurate Chinese final text
+日语识别	Japanese recognition
+边说边出字（旧版）	Text as you speak (old)
+语音包	Voice pack
+下载「{0}」语音包 ({1})	Download the “{0}” voice pack ({1})
+「{0}」语音包下载中 {1}%	“{0}” voice pack downloading {1}%
+重试下载「{0}」语音包	Retry downloading the “{0}” voice pack
 不校正	No correction
 直接用说话时出的字	Use the text from while speaking as is
 SenseVoice 校正	SenseVoice correction
@@ -2697,6 +2770,8 @@ Z X C V {0}改为撤销、剪切、复制、粘贴	Z X C V {0} changed to Undo, 
 每个键的符号和滑动动作、角标怎么输入和显示、侧栏和数字行	Symbols and swipe actions for each key, how hints are typed and shown, side bars and the number row
 输入方式、反转方向、键上显示，都在「{0}」里	Input method, reversed direction and what keys show are all in “{0}”
 上下角标的显示和不透明度	Showing top and bottom hints, and their opacity
+改每个键的符号和滑动动作	Change each key's symbols and swipe actions
+哪个键出什么、26 键与九键滑动动作，在「{0}」里	What each key types and 26-key / 9-key swipe actions are in “{0}”
 在「{0} › 键上显示」	In “{0} › Shown on keys”
 怎么输入	How to type
 键上显示	Shown on keys
@@ -2775,6 +2850,18 @@ Rime 配置文件	Rime config files
 导入方案	Import scheme
 可以导入：	You can import:
 · 单个方案或词库文件(.schema.yaml、.dict.yaml)	· Single scheme or dictionary files (.schema.yaml, .dict.yaml)
+· 方案要用的语法模型(.gram)	· Grammar model a scheme uses (.gram)
+正在导入「{0}」…	Importing "{0}"…
+正在导入「{0}」 {1}%	Importing "{0}" {1}%
+正在安装「{0}」…	Installing "{0}"…
+正在导入，文件大的话要等一会儿	Importing; a large file takes a while
+已导入语法模型「{0}」。\n开着的方案都没有用到它：打开要用它的方案，或在方案里写 grammar/language: {1}	Grammar model "{0}" imported.\nNo enabled scheme uses it: enable the scheme that needs it, or set grammar/language: {1} in a scheme
+已导入语法模型「{0}」。\n用它的方案：{1}。不用重启，接着打字就用上	Grammar model "{0}" imported.\nUsed by: {1}. No restart needed; it applies as you keep typing
+「{0}」没有导入：{1}	"{0}" was not imported: {1}
+这个文件是空的，或者没有下载完	the file is empty or was not fully downloaded
+这不是 Rime 语法模型	this is not a Rime grammar model
+文件不完整，请重新下载	the file is incomplete; download it again
+手机存储空间不够	not enough storage on the phone
 扩展 › 方案	Extensions › Schemes
 不再显示	Don't show again
 方案导入结果	Scheme import result
@@ -2872,6 +2959,7 @@ CommentDisplayCard - 显示注释	=
 视觉样式	Visual style
 按键形状	Key shape
 按键字号	Key label size
+角标大小	Hint size
 角标不透明度	Hint opacity
 拼音气泡不透明度	Pinyin bubble opacity
 启用智能联想	Enable smart prediction
@@ -3235,7 +3323,9 @@ vivo / iQOO(OriginOS)的输入法选择框可能是空的。请点下面按钮�
 退格直接删字、删字后给同音字在「按键与手势 › 删除键」。	“Backspace deletes right away” and homophones after deleting are in “Keys & gestures › Delete key”.
 按键与手势 › 删除键	Keys & gestures › Delete key
 本机学习：{0} 种组合 · 累计 {1} 次	Learned on this device: {0} combinations · {1} times total
+词组搭配：{0} 种	Word combinations: {0}
 个人语料方案：{0} 条联想	Personal corpus scheme: {0} predictions
+请在系统设置中重新勾选 CyIME	Please re-enable CyIME in system settings
 导出文件	Export file
 导入学习文件	Import learning file
 导入学习文件或文字	Import learning file or text
@@ -3290,6 +3380,13 @@ API 密钥	API key
 遮罩	Overlay
 图片没有保存成功，请重试	Couldn't save the image; please try again
 没有保存成功，请重试	Couldn't save; please try again
+没有保存成功，请检查存储空间	Couldn't save; please check your storage space
+没有删除成功，请检查存储空间	Couldn't delete; please check your storage space
+没有开始记录，请检查存储空间	Recording didn't start; please check your storage space
+翻译出错了，请重试	Translation failed; please try again
+；没有读进来：{0}	; couldn't read: {0}
+自定义请求头「{0}」里有汉字或全角符号，发不出去	Custom header “{0}” contains Chinese or full-width characters, so it can't be sent
+没有联网权限	No network permission
 删除图片	Delete image
 今天	Today
 距「{0}」还差 {1} 字	{1} chars to “{0}”
@@ -3668,6 +3765,9 @@ Tab S8+ 全拼九键实测。	Measured on Tab S8+ with full-pinyin 9-key.
 没有可导出的词	No words to export
 没有能导出的词：只导出两个字以上、带拼音的词	No words can be exported: only words of two or more characters with pinyin are exported
 无法写入文件	Can't write the file
+短语没有存上，请重试	Couldn't save the phrase. Try again
+短语已存上，但还没生效，请检查存储空间后重试	Phrase saved but not active yet. Check your storage space and try again
+选词记录正在写入，请稍后再备份	Your typing history is being saved. Try the backup again in a moment
 ，跳过 {0} 条（单字、整句或拼音对不上）	, skipped {0} (single characters, sentences or pinyin mismatch)
 已导出 {0} 个词{1}	Exported {0} words{1}
 # 「；」拼接的后半句单独查表时用（分段后没有开头的「；」）；「按本机配置选：」后接档位名
@@ -3684,6 +3784,7 @@ Tab S8+ 全拼九键实测。	Measured on Tab S8+ with full-pinyin 9-key.
 按本机配置选：{0} ({1})	Choose by this device's specs: {0} ({1})
 性能开销：{0}	Performance cost: {0}
 性能开销(已开的 {0} 组合计)：{1}	Performance cost ({0} groups on in total): {1}
+iOS	iOS
 iOS 渐变	iOS gradient
 不加	None
 本机实测 {0} 项	{0} measured on this device
@@ -3707,7 +3808,7 @@ Language · 语言	Language · 语言
 0 改在回车上{0}输入	0 moves to {0} on Enter
 1 关闭、2 刷新、3 重做、4 全选、5 剪切、6 查找、7 撤销、8 复制、9 粘贴。	1 close, 2 refresh, 3 redo, 4 select all, 5 cut, 6 find, 7 undo, 8 copy, 9 paste.
 14 键等合并键布局里，各键宽度更均匀	More even key widths on 14-key and other merged layouts
-26 键和 14 键分成左右两半，九键分成数字和字母两半；手机竖屏不分，折叠屏展开时可以分	Split QWERTY and 14-key into two halves and 9-key into numbers and letters; not on phones held upright, except unfolded foldables
+26 键和 14 键分成左右两半，九键分成数字和字母两半；竖屏不分，折叠屏展开时可以分	Split QWERTY and 14-key into two halves and 9-key into numbers and letters; not in portrait, except unfolded foldables
 ; 下载 X-ASR 更准	; download X-ASR for better accuracy
 Gboard 导出的压缩包直接导入。	Import the archive exported from Gboard as is.
 Shift、Ctrl、空格、删除键的小技巧	Tips for Shift, Ctrl, Space and Delete
@@ -3801,7 +3902,7 @@ Shift、Ctrl、空格、删除键的小技巧	Tips for Shift, Ctrl, Space and De
 发送消息，同 Ctrl+回车。	Sends the message, same as Ctrl+Enter.
 只删除键位，不删词库。正在用的话会换回小鹤双拼。	Only the key map is deleted, not dictionaries. If it's in use, Xiaohe is used instead.
 只反转删除键的上下滑，角标方向不变	Reverse only the Delete key's swipes; hint direction stays
-只在本机计数，不记录输入内容，不联网。密码框和无痕模式不计数。	Counted on this device only; what you type isn't recorded and nothing goes online. Password fields and incognito aren't counted.
+只在本机计数，不记录输入内容，不联网。密码框和无痕模式不计数。卸载重装前在「备份与恢复」导出备份，统计会一起带走，恢复时合并。	Counted on this device only; what you type isn't recorded and nothing goes online. Password fields and incognito aren't counted. Before reinstalling, export a backup in Backup & restore: the stats go with it and are merged back on restore.
 只导出两个字以上、带拼音的词。	Only words of two or more characters with Pinyin are exported.
 只打声母也出词，如 wxzf 出“微信支付”	Type just the initials, e.g. wxzf for 微信支付
 只把这一个字母打成大写。	Types just this letter in uppercase.
@@ -3849,7 +3950,7 @@ Shift、Ctrl、空格、删除键的小技巧	Tips for Shift, Ctrl, Space and De
 在键盘上左右滑动移动光标	Slide across the keyboard to move the cursor
 在「键盘尺寸与位置」里拖出底部留白后，在留白处左右滑动移动光标	After dragging out a bottom margin in “Keyboard size & position”, slide in that space to move the cursor
 备份只存到你选的位置，不会上传。	Backups are saved only where you choose and never uploaded.
-备份里的设置和词库会覆盖现在的，剪贴板记录会合并。	Settings and dictionaries in the backup replace the current ones; clipboard items are merged.
+备份里的设置和词库会覆盖现在的，剪贴板记录和打字统计会合并。	Settings and dictionaries in the backup replace the current ones; clipboard items and typing stats are merged.
 复制的密码也记下来，显示成圆点，1 小时后自动删除	Keep copied passwords too, shown as dots and deleted after 1 hour
 多按了一个键也能出想打的词，如 woomen 出“我们”	Get the intended word with an extra key, e.g. woomen → 我们
 字号、注释、按钮、编码显示	Font size, annotations, buttons, input display
@@ -3879,7 +3980,7 @@ Shift、Ctrl、空格、删除键的小技巧	Tips for Shift, Ctrl, Space and De
 所有键盘共用	Applies to all keyboards
 打 @ 后给出 gmail.com 等常用后缀	After @, suggest common domains like gmail.com
 打 xita、pi、alpha 时给出 θ、π、α	Typing xita, pi or alpha offers θ, π, α
-打“时间”“日期”“星期”时给出当前时间	Typing “时间”, “日期” or “星期” suggests the current time or date
+打“时间”“日期”“星期”时给出当前时间，首栏最多一个、最早排第三，其余格式在展开页	Typing “时间”, “日期” or “星期” suggests the current time or date (one in the bar, third at earliest; more formats when expanded)
 打了声母后 Shift 键变成 ing	After an initial, Shift becomes ing
 打字时点标点，先上屏首选再接标点	Tapping punctuation while typing enters the top candidate first
 打字时自动学习，可导入导出。	Learned as you type; can be imported and exported.
@@ -3900,7 +4001,7 @@ Shift、Ctrl、空格、删除键的小技巧	Tips for Shift, Ctrl, Space and De
 按下时在键上方显示放大的字	Show an enlarged key above your finger
 按住删除键左右滑动，连续删除光标前后的字	Hold Delete and slide left or right to delete text before or after the cursor
 按住删除键时连续删除的快慢	How fast text is deleted while holding Delete
-按住时沿键边显示进度	Show progress along the key edge while holding
+按住时键边轮廓由内向外增宽显示进度	Show progress as the key outline widens outward while holding
 按到旁边的键时也能出想打的词	Get the intended word when you hit a neighboring key
 按机型和导航按钮自动留位，不重复加高	Detect navigation buttons and account for space already reserved by the system
 按意思自动加标点。本地中文要在「说完后」选整句定稿	Add punctuation by meaning. For local Chinese, choose whole-sentence finalizing under “After speaking”
@@ -4513,6 +4614,9 @@ CyIME 默认使用本地输入与识别。主动启用在线语音或其他联�
 实体键盘上，按 ` 后输入形码字母或声调数字 1–5。未选择形码表时，h、s、p、n、z 分别对应横、竖、撇、点、折。	On a physical keyboard, press ` then enter a shape code or tone 1–5. Without a shape table, h, s, p, n and z represent strokes.
 辅助码显示在候选栏的拼音后，例如“辅 nz·ˇ”。按退格键时优先删除辅助码。	Hints appear after pinyin, e.g. 辅 nz·ˇ. Backspace removes hints first.
 悬浮工具栏	Floating toolbar
+显示屏幕键盘	Show on-screen keyboard
+连接物理键盘时仍使用完整屏幕键盘，不收起为悬浮工具栏	Keep the full on-screen keyboard while a physical keyboard is connected
+已开启显示屏幕键盘，不显示悬浮工具栏	On-screen keyboard is enabled. The floating toolbar is not shown
 工具栏已固定在{0}，此选项不可用	Toolbar fixed at {0}. This option is unavailable
 工具栏已隐藏，此选项不可用	Toolbar hidden. This option is unavailable
 显示工具栏	Show toolbar
@@ -4892,7 +4996,7 @@ CyIME 默认使用本地输入与识别。主动启用在线语音或其他联�
 
 # 跨端备份
 包含词库和学习记录	Include dictionaries and learning history
-手机 ZIP 备份总会包含设置、主题、布局和固定的剪贴板记录。不含插件、模型、图片和密码。	Phone ZIP backups include settings, themes, layouts and pinned clipboard items. Plugins, models, images and passwords are excluded.
+手机 ZIP 备份总会包含设置、主题、布局、打字统计和固定的剪贴板记录。不含插件、模型、图片和密码。	Phone ZIP backups include settings, themes, layouts, typing stats and pinned clipboard items. Plugins, models, images and passwords are excluded.
 手机备份（ZIP）	Phone backup (ZIP)
 跨端备份（JSON）	Cross-device backup (JSON)
 与其他设备共享输入偏好、配色和候选显示。开启「包含词库和学习记录」后，还会导出拼音词库、短语、联想和兼容的 Rime 选词记录。导入时可分项选择，保留本机布局。	Share typing preferences, colors and candidate display settings. Enable “Include dictionaries and learning history” to add pinyin dictionaries, phrases, predictions and compatible Rime selections. Choose what to import and keep this device’s layout.
@@ -4965,8 +5069,18 @@ CyIME 默认使用本地输入与识别。主动启用在线语音或其他联�
 {0}\n\n照这样保存，下次部署可能失败。	{0}\n\nSaving it like this may make the next deploy fail.
 回去改	Go back and edit
 仍然保存	Save anyway
+安装包自带的文件：改了会一直保留，只有新版本改了这份文件时才换成新版，你改的那份先备份。	This file ships with the app. Your edits stay; only when a new version changes this file is it replaced, and your copy is backed up first.
+长期改法：写进 {0}（patch:），版本更新也不受影响。	For lasting changes, put them in {0} (patch:); updates won't touch it.
+要回原版：删掉这份文件，再点「重新部署(修复)」。	To get the original back, delete this file and tap “Redeploy (repair)”.
 第 {0} 行的「{1}」重复了：第 {2} 行已经有一个。Rime 只会认其中一块，或者整份读不了。	Line {0}: “{1}” is repeated; line {2} already has one. Rime will use only one of them, or can't read the file at all.
 第 {0} 行附近格式不对：{1}	Format error near line {0}: {1}
+网盘里已经有 {0} 组别的设备建好的同步。要和那些设备互通，请在那台设备上点「显示同步码」，把同步码填到这里再保存。	The storage already has {0} sync group(s) made by other devices. To sync with them, tap “Show sync code” on that device and enter the code here, then save.
+这个同步码来自另一个网盘地址（{0}）。两台设备要填同一个网盘地址和账号才能互通，在「WebDAV 同步与备份」里改。	This sync code is from another storage address ({0}). Both devices need the same storage address and account to sync; change it in “WebDAV sync and backup”.
+网盘已连通 · 这组同步里还没有别的设备传过内容	Storage connected · no other device in this group has uploaded yet
+网盘已连通 · 同组另有 {0} 台设备	Storage connected · {0} other device(s) in this group
+网盘里已有同步	Storage already has a sync group
+网盘里已经有一组同步（电脑或别的手机建的，也可能是这台手机以前建的）。\n\n要和那台设备互通：点「取消」，在那台设备上点「显示同步码」，扫码或把同步码粘贴到这里再保存。\n确实要另起一组（和那些设备互不相通）：点「仍然新建」。	The storage already has a sync group (made by a computer or another phone, or by this phone earlier).\n\nTo sync with that device: tap Cancel, tap “Show sync code” on it, then scan or paste the code here and save.\nTo really start a separate group (not synced with those devices): tap “Create anyway”.
+仍然新建	Create anyway
 超出时删最早的，固定和分组的不算	Oldest go first; fixed and grouped don't count
 到期自动删，固定和分组的保留	Deleted when expired; fixed and grouped stay
 超出时删最早的图片，固定的保留	Oldest images go first; fixed ones stay
@@ -5058,10 +5172,14 @@ CyIME 默认使用本地输入与识别。主动启用在线语音或其他联�
 笔画辅助	Stroke filter
 键盘手写	Keyboard handwriting
 上下滑动按键输入角标里的符号和数字	Swipe keys up or down to enter corner symbols and digits
-九键上下左右滑选字母、合并键左右滑选字母，角标改为长按	Flick on 9-key or merged keys to pick letters; corner symbols use long press
-一笔划过多个按键输入整词（26 键与九键），角标改为长按	Glide across keys to enter whole words on 26-key and 9-key; corner symbols use long press
-打拼音时在键盘上划横竖撇点折筛候选字，角标改为长按	Draw a stroke on the keyboard while typing Pinyin to filter candidates; corner symbols use long press
-中文 26 键上直接手写认字，点按照常打字母，角标改为长按	Handwrite directly on the Chinese 26-key layout while taps still type letters; corner symbols use long press
+上下滑动按键输入角标里的符号和数字；开启滑行或手写的按键自动改为长按弹出角标	Swipe keys up or down to enter corner symbols and digits; keys using glide or handwriting switch corners to long press
+双字母键左右滑	Merged-key left/right swipe
+14 键与合并键左滑输入左边的字母、右滑输入右边的，与角标上下滑同时生效	Swipe left or right on 14-key and merged keys to enter that side's letter while vertical corner swipes stay active
+九键上下左右滑选字母，数字改为长按	Swipe up, down, left, or right on 9-key to pick letters and hold for digits
+九键上下左右滑选字母，数字改为长按；双字母键左右滑在「九键与 14 键」单独开关	Swipe up, down, left, or right on 9-key to pick letters and hold for digits; merged-key left/right swipe is toggled under 9-key & 14-key
+一笔划过多个按键输入整词；英文、中文 26 键与九键可在「键盘布局 › 滑行输入」分别开关	Glide across keys to enter whole words; toggle English, Chinese 26-key, and 9-key separately under Keyboard Layout › Glide Typing
+打拼音时在键盘上划横竖撇点折筛候选字，未打拼音时不影响角标滑动与键盘手写	Draw strokes on the keyboard while typing Pinyin to filter candidates; idle corner swipes and keyboard handwriting stay active
+中文 26 键未打拼音时直接在字母区手写认字，点按照常打字母，可与英文滑行和笔画辅助并存	Handwrite directly on Chinese 26-key letters when idle while taps still type letters; works alongside English glide and stroke filter
 打拼音时点候选栏的「辅」补声调或笔画	Tap "Aux" on the candidate bar while typing Pinyin to add tone or stroke filters
 自带双拼可直接输入形码，也可点候选栏右侧的「辅」再补码。	Built-in double Pinyin supports direct shape codes, or tap "Aux" on the candidate bar to filter.
 打拼音时可补形码、笔画或声调筛字；需要手动补码时，候选栏右侧会出现「辅」。	Filter Pinyin candidates by shape, stroke, or tone; an "Aux" button appears on the right of the candidate bar when manual input is needed.
@@ -5123,3 +5241,640 @@ TLS 握手失败	TLS handshake failed
 未能连上对端设备	Could not reach the other device
 验证码已过期，未能连上对端设备	Verification code expired before reaching the other device
 {0}（验证码仅走局域网直连，不经网盘）	{0} (verification codes use direct LAN only, never cloud drive)
+
+提示设置	Notification settings
+公开问题追踪	Public issue tracker
+查看已知问题与修复进度，或直接在 GitHub 提交反馈	Browse known issues and fix progress, or open a new issue on GitHub
+1. 点击「开始记录」\n2. 重现问题\n3. 返回此页，点击「结束，填写问题」。填写说明后，点击「提 GitHub Issue」或「分享」。	1. Tap “Start logging”\n2. Reproduce the problem\n3. Return and tap “Stop and describe the problem”. Write what happened, then tap “Open GitHub Issue” or “Share”.
+提 GitHub Issue	Open GitHub Issue
+完整诊断日志已复制到剪贴板，可在 GitHub Issue 中粘贴	Full diagnostic log copied to clipboard; paste it into the GitHub Issue
+本地存储	Local storage
+不含应用本身	Excludes the app itself
+· 应用本身另占 {0}	· App binary takes another {0}
+说话人声纹	Speaker voiceprint
+本机声纹识别与防误触特征	On-device speaker profile for voice filtering
+语音调优录音	Speech tuning recordings
+开发与调优期间保存的本地语音样本	Local audio samples saved during speech tuning
+个人手写模型	Personal handwriting model
+本机训练或自适应生成的个人手写权重	On-device adapted personal handwriting weights
+手写训练样本	Handwriting training samples
+本机采集的手写笔迹样本与草稿	Handwriting stroke samples and drafts collected on this device
+导出快照与临时数据	Exported snapshots & temp data
+外部专属目录中的调试快照、导出文件与其他残留数据	Debug snapshots, exports, and leftover files in external app storage
+已保存的字幕	Saved captions
+实时字幕保存的文字记录	Transcripts saved from live captions
+删除已下载的整句、手写和语音模型？重新下载前对应离线功能不可用。	Delete downloaded sentence, handwriting, and speech models? Those offline features will be unavailable until re-downloaded.
+删除本机保存的全部语音调优录音片段？不影响语音识别功能。	Delete all locally saved speech tuning recordings? Normal voice recognition is unaffected.
+删除导入本机的个人手写与公式模型？删除后将回退到内置或已下载模型。	Delete personal handwriting and math models imported onto this device? CyIME will fall back to built-in or downloaded models.
+删除本机录制的手写训练样本与外置题库？已导出的样本不受影响，日常手写识别不受影响。	Delete locally recorded handwriting training samples and external prompt sets? Exported samples and normal handwriting recognition are unaffected.
+删除应用私有目录中保存的实时字幕记录？系统「下载」公共目录中的文件不受影响。	Delete live caption transcripts saved in app storage? Files in the system Downloads folder are unaffected.
+清理外部目录中的导出快照与临时数据？不影响当前生效的词库和设置。	Clear exported snapshots and temporary files in external app storage? Active dictionaries and settings are unaffected.
+删除实时字幕保存的说话人声纹特征？之后开启区分说话人时会重新建立。	Delete saved speaker voiceprints for live captions? They will be rebuilt next time speaker separation is used.
+清除输入方案编译缓存？不影响词库和自定义配置，下次启动自动重建。	Clear compiled input scheme cache? Dictionaries and custom configs are kept and rebuilt automatically on next launch.
+删除方案市场缓存的安装包？已安装的方案不受影响。	Delete cached scheme packages from the market? Installed schemes are unaffected.
+清空剪贴板历史？已固定和已分组的内容会保留，其余删除后无法恢复。	Clear clipboard history? Pinned and grouped items are kept; other items cannot be recovered.
+删除历史运行日志与问题反馈录制的日志？当日活跃日志文件会保留。	Delete historical runtime logs and recorded feedback logs? Today's active log file is kept.
+清除图片与临时文件缓存？	Clear image and temporary file cache?
+确定清理该项数据吗？	Clear this data item?
+Cyletix 维护开发的开源输入法。支持全拼、双拼、九键、十四键与自建合并键，以及五笔、仓颉、注音、日语、英文与拆字；提供本地手写、滑行输入、离线语音识别、拍照识字与实时字幕。核心打字与本地模型完全离线运行，在线语音、文本校正、翻译、剪贴板跨设备同步与更新检查仅在主动开启或触发时联网。基于 Rime 引擎，遵循 GNU GPLv3 开源协议。	An open-source keyboard maintained by Cyletix. Supports full and double Pinyin, 9-key, 14-key, and custom merged layouts, plus Wubi, Cangjie, Zhuyin, Japanese, English, and radical decomposition; includes on-device handwriting, glide typing, offline speech recognition, OCR, and live captions. Core typing and local models run fully offline, while online speech, text correction, translation, cross-device clipboard sync, and update checks connect only when explicitly enabled or triggered. Powered by Rime under GNU GPLv3.
+项目与开源	Project & open source
+开源仓库	Source repository
+公开缺陷追踪与功能建议	Public bug tracker and feature requests
+开发者主页	Developer profile
+更新与诊断	Updates & diagnostics
+本机内置各版本更新说明与提示开关	Built-in release notes and update prompt toggle
+提交 GitHub Issue 或导出脱敏诊断包	Open a GitHub Issue or export a redacted diagnostic bundle
+查看运行内存、本地存储占用并按项清理	Inspect runtime memory, local storage breakdown, and clear items
+查看或导出本机运行与崩溃日志	View or export on-device runtime and crash logs
+查看在线功能说明与常见问题	Read online user guide and FAQ
+记录详细调试信息用于本机排查	Record verbose debug logs for local troubleshooting
+许可与声明	Licenses & notices
+本地处理边界、可选联网功能与数据同步说明	On-device processing boundaries, optional network features, and sync details
+GNU GPLv3 及第三方开源组件许可清单	GNU GPLv3 and third-party open-source component licenses
+上游项目、词库方案与社区贡献致谢	Credits to upstream projects, dictionary schemes, and contributors
+趣味彩蛋，默认关闭；开启后启动设置页展示模拟开屏	Easter egg (off by default); shows a mock splash screen when opening Settings
+CyIME 隐私策略	CyIME Privacy Policy
+本地处理与存储	On-device processing & storage
+可选联网服务	Optional online services
+剪贴板与跨设备同步	Clipboard & cross-device sync
+更新检查与下载源	Update checks & download mirrors
+诊断反馈与自愿贡献	Diagnostics & voluntary contributions
+开源可审计	Open source & auditable
+更新日期：2026年12月10日	Last updated: December 10, 2026
+# 1.16.10 辅助码解耦、中排分号键与滑动距离统一
+辅助码方案	Auxiliary code schemes
+触发方式	Trigger methods
+大写字母输入形码	Uppercase letters for shape codes
+分号键引导辅助码	Semicolon key guides auxiliary codes
+中排显示分号键	Show semicolon key on middle row
+候选栏显示「辅」键	Show "Aux" button on candidate bar
+九键滑动动作与左栏符号	9-key swipe actions & left rail symbols
+角标与动作滑动距离	Corner symbol & action swipe distance
+选字母与拂动距离	Letter swipe & flick distance
+角标与动作滑动距离：{0} dp	Corner symbol & action swipe distance: {0} dp
+选字母与拂动距离：{0} dp	Letter swipe & flick distance: {0} dp
+26 键、14 键、九键角标符号与自定义滑动动作共用，距离越大越不易误触	Shared by 26-key, 14-key, and 9-key corner symbols and custom swipe actions; larger values reduce accidental triggers
+双字母键左右滑选字母、九键拂动、日语假名拂动共用，距离越大越不易误触	Shared by 2-letter key horizontal swipes, 9-key flicks, and Japanese kana flicks; larger values reduce accidental triggers
+在 L 右侧增加分号键（第二排与第一排同为 10 键，自动锁定对齐排列）	Add a semicolon key to the right of L (both top and middle rows have 10 keys; row stagger is locked to aligned)
+26 键在 L 右侧增加分号键（第一排与第二排同为 10 键，自动锁定对齐排列）	Add a semicolon key to the right of L on 26-key (top and middle rows both have 10 keys; row stagger is locked to aligned)
+已开启「中排显示分号键」，第一排与第二排同为 10 键，自动锁定对齐排列	"Show semicolon key on middle row" is enabled; top and middle rows both have 10 keys, so row stagger is locked to aligned
+当前双拼方案在中排使用分号键，第一排与第二排同为 10 键，自动锁定对齐排列	Current double-pinyin scheme uses a middle-row semicolon key; top and middle rows both have 10 keys, so row stagger is locked to aligned
+辅助码方案与触发方式相互独立：选用形码表或声调笔画不会自动显示「辅」键。独立四码音形方案（小鹤音形、五笔、仓颉）在「语言与方案」中直接启用，无需在此配置。	Auxiliary code tables and trigger methods are independent: selecting a shape table or stroke/tone assist never forces an "Aux" button onto the candidate bar. Standalone 4-code schemes (Flypy YinXing, Wubi, Cangjie) are enabled directly in "Languages & schemes".
+全拼与双拼通用（26 键、14 键及自建字母/合并键）；选择形码表本身不会强制显示候选栏「辅」键，请配合下方触发方式使用。	Works for both full and double Pinyin (26-key, 14-key, and custom letter/merged layouts); selecting a table does not force an "Aux" button—choose a trigger method below.
+全拼、九键、14 键与双拼通用：展开候选页底部显示五笔画筛选，也可配合下方分号键或「辅」键输入笔画与声调	Works across full Pinyin, 9-key, 14-key, and double Pinyin: shows the 5-stroke filter row at the bottom of expanded candidates, and works with the semicolon or "Aux" button for strokes and tones
+关闭 · 不做无引导直接拆码	Off · no unguided direct shape splitting
+直接辅助 · 双拼两码后直接敲 1–2 键形码（如 xnld），切回全拼自动停用，不显示「辅」键	Direct · type 1–2 shape keys right after 2 double-pinyin keys (e.g. xnld); inactive in full Pinyin, hides "Aux" button
+直接辅助 · 双拼两码后直接敲五笔画 hspnz，不显示「辅」键	Direct · type 5-stroke keys (hspnz) right after 2 double-pinyin keys; hides "Aux" button
+请先选择形码表或开启笔画与声调辅助	Select a shape table or enable stroke & tone assist first
+请先选择形码表	Select a shape table first
+未生效 · 请先选择形码表或开启笔画与声调辅助	Inactive · select a shape table or enable stroke & tone assist first
+未生效 · 请先选择形码表	Inactive · select a shape table first
+全拼与双拼打拼音时用 Shift 或长按输入大写字母筛形码（如 xiaoLD、xnLD），空闲与大写锁定仍正常输入英文，不显示「辅」键	Filter by shape codes using Shift or long-press uppercase letters while composing Pinyin (e.g. xiaoLD, xnLD); idle typing and Caps Lock still enter normal English, hides "Aux" button
+全拼与双拼打拼音时用 Shift 或长按输入大写字母筛形码（如 xiaoLD、xnLD；开启后组词中按 Shift 不再直接切英文首字母），空闲与大写锁定仍正常输入英文	Filter by shape codes using Shift or long-press uppercase letters while composing Pinyin (e.g. xiaoLD, xnLD; when enabled, pressing Shift during composition enters shape codes instead of uppercase English); idle typing and Caps Lock still enter normal English
+全拼与双拼打拼音时按 ; 引导形码、五笔画 hspnz 或声调 1–5（如 xiao;ld），空闲按 ; 正常输入分号，不显示「辅」键	Press ; while composing Pinyin to enter shape codes, 5-stroke keys (hspnz), or tones 1–5 (e.g. xiao;ld); idle ; types a normal semicolon, hides "Aux" button
+当前双拼方案已将 ; 用作 ing 韵母，打字中分号优先输入韵母；全拼与其他双拼可按 ; 引导形码、笔画 hspnz 或声调 1–5	Current double-pinyin scheme uses ; for the ing final while composing; full Pinyin and other double-pinyin schemes can press ; to enter shape codes, strokes (hspnz), or tones 1–5
+打拼音时候选栏右侧显示独立「辅」按钮，点按后输入形码或弹出笔画+声调小键盘	Show a dedicated "Aux" button on the right of the candidate bar while composing Pinyin to enter shape codes or open the stroke & tone pad
+全布局通用：输入拼音后输入数字 1–5 直接给当前音节加声调（含九键滑行/拂动长按数字、角标上下滑数字、数字行与物理键盘 1–5），不显示「辅」键	Works on all layouts: entering digits 1–5 while composing Pinyin adds a tone to the current syllable (including 9-key long-press/swipe digits, corner digits, number row, and hardware 1–5); hides "Aux" button
+# 1.16.10 物理键盘方向键选词与浮窗收起展开/自定义符号
+方向键	Arrow keys
+换候选	Switch candidates
+改拼音	Edit Pinyin
+移动光标	Move cursor
+← → 切换候选（到边界自动翻页），↑ ↓ 翻页，空格上屏高亮候选；Ctrl + ← → 移动拼音光标	← → switches candidates (auto-pages at boundary), ↑ ↓ turns pages, Space commits the highlighted candidate; Ctrl + ← → moves the Pinyin caret
+← → 在拼音编码内逐字母移动光标，↑ ↓ 翻页	← → moves the caret character by character inside Pinyin, ↑ ↓ turns pages
+先将已输入的字母原样上屏，再移动正文光标	Commits typed letters literally first, then moves the editor cursor
+展开工具栏	Expand toolbar
+收起工具栏	Collapse toolbar
+显示全部已启用按钮与自定义符号；也可点工具栏上的 ⋯ / ‹ 切换	Show all enabled buttons and custom symbols; can also toggle via ⋯ / ‹ on the toolbar
+中英文标点	Chinese / English punctuation
+在工具栏显示 °，/ ., 标点切换按钮	Show the °，/ ., punctuation toggle button on the toolbar
+设置按钮	Settings button
+在工具栏显示设置齿轮按钮	Show the Settings gear button on the toolbar
+自定义符号	Custom symbols
+在工具栏添加快捷符号，点按直接上屏（成对括号自动居中光标）	Add quick symbols to the toolbar; tap to insert directly (paired brackets center the cursor automatically)
+输入自定义符号	Enter custom symbol
+点击下方常用符号可快速添加或移除（最多 12 个）	Tap common symbols below to add or remove quickly (up to 12)
+收起时保留自定义符号	Keep custom symbols when collapsed
+工具栏收起时仍显示已添加的自定义符号	Still show added custom symbols while the toolbar is collapsed
+请先添加自定义符号	Add custom symbols first
+已删除的字词	Deleted words & characters
+全部键盘	All keyboards
+搜索已删除的字词	Search deleted words & characters
+已加入删除列表；清空搜索框或切到「删掉的候选」可随时恢复	Added to the deleted list; clear the search box or open "Removed candidates" to restore anytime
+已恢复「{0}」	Restored "{0}"
+删除会在所有键盘隐藏该字词；若只想换掉首选，可点下方目标字选「固定在第一」	Deleting hides this entry on all keyboards; if you only want to change the first choice, tap the target entry below and choose "Pin to first"
+字形辅助	Shape assist
+声调辅助	Tone assist
+引导入口	Guide triggers
+引导后筛哪个字	Character filtered after the guide key
+第一个字	First
+最后一个字	Last
+整串拼音打完再筛，候选只留词和单字；选一个就清空辅助码，接着筛下一个字	Filter after typing all the pinyin; only words and single characters are listed, and each pick clears the code so you can filter the next character
+筛刚打完的那个字，整句照样出；收起后接着打拼音	Filters the character you just typed; whole sentences still appear, and you go on typing pinyin afterwards
+笔画筛选	Stroke filter
+键盘滑动筛笔画	Keyboard swipe stroke filter
+声调筛选	Tone filter
+字形、笔画与声调可各自独立开启，均不会自动显示「辅」键，所有辅助码均按正常字符逐键退格回删。独立四码音形方案（小鹤音形、五笔、仓颉）在「语言与方案」中直接启用，无需在此配置。	Shape, stroke, and tone assist can be enabled independently without showing an "Aux" button, and every auxiliary code key is removed one by one by Backspace. Standalone 4-code schemes (Flypy YinXing, Wubi, Cangjie) are enabled directly in "Languages & schemes".
+请先选择形码表或开启笔画筛选	Select a shape table or enable stroke filter first
+未生效 · 请先选择形码表或开启笔画筛选	Inactive · select a shape table or enable stroke filter first
+全拼、九键、14 键与双拼通用：展开候选页底部显示五笔画筛选，也可配合引导键输入 hspnz 筛字	Works across full Pinyin, 9-key, 14-key, and double Pinyin: shows the 5-stroke filter row at the bottom of expanded candidates, or enter hspnz via a guide trigger
+打拼音时在键盘上划横、竖、撇、点、折直接筛当前候选字（与「按键与手势 › 键盘滑动」同步）	Draw horizontal, vertical, left-falling, dot, or turning strokes on the keyboard while composing Pinyin to filter candidates (synced with "Keys & gestures › Keyboard slide")
+「滑动移动光标」已选为键盘滑动，需在「按键与手势」改回长按空格或关闭后才能用键盘滑动筛笔画	"Slide to move cursor" is set to keyboard slide; switch it back to long-press Space or off in "Keys & gestures" first
+未生效 · 「滑动移动光标」已选为键盘滑动，需在「按键与手势」改回长按空格或关闭后才能用键盘滑动筛笔画	Inactive · "Slide to move cursor" is set to keyboard slide; switch it back to long-press Space or off in "Keys & gestures" first
+配合分号键、「辅」键或实体键盘 ` 引导输入 1–5（或右手对称 6–9、0）按声调筛字	Filter characters by tone 1–5 (or symmetric right-hand 6–9, 0) after pressing ;, "Aux", or hardware `
+触屏布局通用：打拼音后输入左手 1–5 或右手对称 6–9、0 直接给当前音节标 1–5 声（含九键长按数字、角标数字与数字行）；物理键盘保持数字选词，用 ; 或 ` 引导声调	Works across touch layouts: enter left-hand 1–5 or symmetric right-hand 6–9, 0 while composing Pinyin to mark tones 1–5 directly (including 9-key long-press digits, corner digits, and number row); physical keyboards keep number keys for candidate selection and use ; or ` for guided tones
+当前双拼方案已将 ; 用作 ing 韵母，打字中分号优先输入韵母；全拼与其他双拼可按 ; 引导已开启的形码、笔画或声调	Current double-pinyin scheme uses ; for the ing final while composing; full Pinyin and other double-pinyin schemes can press ; to enter enabled shape, stroke, or tone codes
+打拼音时按 ; 引导已开启的形码、五笔画 hspnz 或声调（如 xiao;ld），空闲按 ; 正常输入分号，不显示「辅」键	Press ; while composing Pinyin to enter enabled shape codes, 5-stroke keys (hspnz), or tones (e.g. xiao;ld); idle ; types a normal semicolon, hides "Aux" button
+请先选择形码表，或开启笔画筛选、声调筛选	Select a shape table, or enable stroke filter or tone filter first
+未生效 · 请先选择形码表，或开启笔画筛选、声调筛选	Inactive · select a shape table, or enable stroke filter or tone filter first
+26 键中排分号键已开启，可在「键盘布局 › 26 键」或自定义布局编辑中统一调整	26-key middle-row semicolon key is on; adjust it in "Keyboard layouts › 26-key" or custom layout editor
+也可使用 V 键角标或物理键盘输入分号；需要在 26 键中排常驻分号键可前往「键盘布局 › 26 键」开启	You can also enter ; via the V-key corner or a physical keyboard; open "Keyboard layouts › 26-key" to add a middle-row semicolon key
+打拼音时候选栏右侧显示独立「辅」按钮，点按后输入形码或弹出已开启的笔画/声调小键盘	Show a dedicated "Aux" button on the candidate bar while composing Pinyin to enter shape codes or open the enabled stroke/tone pad
+当前双拼方案默认在中排显示分号键，第一排与第二排同为 10 键，自动锁定对齐排列	Current double-pinyin scheme enables the middle-row semicolon key by default; top and middle rows both have 10 keys, so row stagger is locked to aligned
+微软双拼等需用分号打 ing 的方案默认开启；关闭后将 ing 移至 Shift 键（第二排与第一排同为 10 键时自动锁定对齐排列）	Enabled by default for schemes like Microsoft double Pinyin that use ; for ing; turning it off moves ing onto Shift (row stagger is locked to aligned when both rows have 10 keys)
+在 L 右侧增加分号键（第二排与第一排同为 10 键，自动锁定对齐排列；可用于标点、微软双拼或辅助码引导）	Add a semicolon key to the right of L (both top and middle rows have 10 keys, locking row stagger to aligned; usable for punctuation, Microsoft double Pinyin, or auxiliary code guiding)
+未放到 Shift 键时，26 键默认开启「键盘布局 › 26 键」中的中排显示分号键。	When not placed on Shift, 26-key enables "Show semicolon key on middle row" in "Keyboard layouts › 26-key" by default.
+在第二排增加分号键，也可长按拖到其他位置	Add a semicolon key to the middle row; long-press to drag it elsewhere
+开启后，对应字母的文字和按键底色随主题强调；两个选项均关闭时使用普通按键颜色。备用空位不显示在键盘中。只有开启“中排显示分号键”才增加分号按键。	When on, those letters and their keys use the theme's accent color. With both off, keys use the normal color. Spare slots aren't shown on the keyboard. A semicolon key is only added when "Show semicolon key on middle row" is on.
+整句模型(完整，198 MB)	Sentence model (full, 198 MB)
+九键、14 键、26 键、双拼通用：完整词组模型配 6 层树注意力重排（详情页另可选 8 层增强版），长句首选显著提升。	For 9-key, 14-key, 26-key, and double Pinyin: full phrase model paired with 6-layer tree-attention reranking (8-layer max version also available in details) for major long-sentence accuracy gains.
+整句模型(精简，49 MB)	Sentence model (compact, 49 MB)
+不到旧精简版一半体积，配 6 层树注意力重排，准确率反超旧完整版。几档选一。CyIME 自行训练。	Less than half the old compact size with 6-layer tree-attention reranking, outperforming the old full model. Pick one. Trained by CyIME.
+整句模型(小，24 MB)	Sentence model (small, 24 MB)
+强烈推荐：仅 24 MB，含词组模型与 4 层树注意力重排，逐键一样快，长句比旧 200 MB 版更准。几档选一。CyIME 自行训练。	Strongly recommended: only 24 MB with phrase model and 4-layer tree-attention reranking, zero per-key overhead, more accurate than the old 200 MB model. Pick one. Trained by CyIME.
+支持九键、14 键、26 键和双拼，占用约 49 MB。	Supports 9-key, 14-key, 26-key, and double Pinyin; uses about 49 MB.
+支持九键、14 键、26 键和双拼，占用 24 MB。	Supports 9-key, 14-key, 26-key, and double Pinyin; uses 24 MB.
+优先节省内存：改用轻量版整句模型（24 MB）。	Save memory by using the lite sentence model (24 MB).
+已识别为「自定义按键备份」，确认后将仅恢复按键配置	Recognized as "Custom key backup"; confirming will restore key settings only
+已识别为「跨端备份（JSON）」，请选择要合并的项	Recognized as "Cross-device backup (JSON)"; choose items to merge
+所选文件是「自定义按键备份」（.cyime-keys.json），请使用下方「自定义按键备份 → 导入按键」恢复	Selected file is a "Custom key backup" (.cyime-keys.json); use "Custom key backup → Import keys" below
+所选文件是「跨端备份（JSON）」，请使用下方「跨端备份（JSON） → 导入 JSON」恢复	Selected file is a "Cross-device backup (JSON)"; use "Cross-device backup (JSON) → Import JSON" below
+候选窗口	Candidate window
+候选窗口位置	Candidate window position
+跟随光标	Follow cursor
+固定底部	Fixed bottom
+自由浮窗	Free floating
+固定顶部	Fixed top
+显示在当前输入位置附近；光标信息缺失时回到候选窗记忆位置，也可直接拖动调节	Show near the active typing cursor; falls back to the remembered floating position when cursor info is unavailable, and can be dragged directly
+始终显示在屏幕底部，不受工具栏位置影响	Always show at the bottom of the screen, independent of toolbar position
+自由拖动候选窗口并独立记忆位置，不受工具栏位置影响	Drag the candidate window freely and remember its position independently of the toolbar
+始终显示在屏幕顶部，不受工具栏位置影响	Always show at the top of the screen, independent of toolbar position
+固定在屏幕底部时，候选栏与屏幕等宽	Span the full screen width when fixed to the bottom
+组词候选、联想词和英文补全统一在同一候选窗显示；关闭后联想词在工具栏显示	Show composing candidates, associations, and English completions in the same candidate window; when off, associations appear in the toolbar
+已开启显示屏幕键盘，不显示独立候选窗与悬浮工具栏	Show on-screen keyboard is on; standalone candidate window and floating toolbar are hidden
+组词时按 Shift + Delete 或 Shift + Backspace 可删除或降权高亮候选（2 秒内可撤销）；触屏长按或鼠标右键点击候选可打开固定、拆词与忘记菜单。	Press Shift + Delete or Shift + Backspace while composing to delete or demote the highlighted candidate (undoable for 2s); touch long-press or right-click a candidate to open the pin, split, and forget menu.
+
+首右辅助码 2.0	Shouyou 2.0 shape codes
+首右 Plus 辅助码	Shouyou Plus shape codes
+“你”是 rp，“好”是 nv	你 uses rp and 好 uses nv
+“你”是 rg，“好”是 nz	你 uses rg and 好 uses nz
+悬浮和通话字幕显示几行	Lines in the floating and call captions
+离开字幕页后的浮窗和通话字幕条只显示最新的一行或两行	The floating and call caption bars show only the newest one or two lines
+悬浮和通话时显示	Show when floating or in calls
+一行	One line
+两行	Two lines
+✓ 一行	✓ One line
+✓ 两行	✓ Two lines
+
+# 轻量版必定装上整句模型（12-14）
+整句模型还没装好	Sentence model not installed yet
+自动重试	Retrying automatically
+正在下载整句模型{0}（{1}）。下完长句才打得准，不用管它，下完自动生效。	Downloading the sentence model{0} ({1}). Long sentences become accurate once it finishes; nothing to do, it applies automatically.
+用移动数据下载，共 {0}	on mobile data, {0} in total
+共 {0}	{0} in total
+整句模型还没装好{0}：联网后自动下载。没装好前长句不准。	Sentence model not installed yet{0}: it downloads automatically once online. Long sentences are less accurate until then.
+整句模型还没下完{0}：会自动接着下。没装好前长句不准。	Sentence model not finished yet{0}: the download resumes automatically. Long sentences are less accurate until then.
+必须留一档，可下载别的档替换	One tier must stay; download another tier to replace it
+整句模型必须留一档：可以下载别的档，下好自动替换这一档，不能删除。	One sentence model tier must stay: download another tier and it replaces this one automatically. It cannot be deleted.
+当前使用移动数据：整句小模型现在就下载（{0}）。	On mobile data: the small sentence model downloads now ({0}).
+当前使用移动数据：整句小模型现在就下载（{0}），其余 {1} 连接 Wi-Fi 后自动下载。	On mobile data: the small sentence model downloads now ({0}); the remaining {1} downloads on Wi-Fi.
+整句模型用移动数据没下成{0}：连上 Wi-Fi 后自动接着下。没装好前长句不准。	Sentence model did not finish on mobile data{0}: it continues automatically on Wi-Fi. Long sentences are less accurate until then.
+升级前的接口设置	API settings from before the update
+翻译、AI 改写、AI 回复现在共用一份接口设置。下面这几份和现在用的不一样，原样留着、不会用到；换上哪份，换下来的那份也留在这里。	Translate, AI Rewrite and AI Reply now share one set of API settings. The sets below differ from the one in use and are kept as they were, unused. Switch to any of them and the one it replaces stays here too.
+升级前「AI 改写」里填的	Entered in AI Rewrite before the update
+升级前「翻译」里填的	Entered in Translate before the update
+升级前「AI 回复」里填的	Entered in AI Reply before the update
+恢复备份前用的	In use before restoring a backup
+之前填的	Entered earlier
+换上这一份	Use this one
+已换上，原来用的留在这里	Switched. The previous one is kept here
+删掉这份接口设置？	Delete these API settings?
+删掉后找不回来。现在用的那份不受影响。	This can't be undone. The settings in use are not affected.
+（这会儿读不出）	(can't be read right now)
+录音转文字	Audio transcription
+录音转文字记录	Transcription history
+无效文件路径	Invalid file path
+所选文件中未找到可识别的音轨	No audio track found in this file
+录音转文字插件尚未启用，请先在插件页或语音设置中开启	Audio transcription is off. Turn it on in Speech to text settings first
+导入音频	Imported audio
+导入音视频	Import audio or video
+音视频转写 {0}	Imported file {0}
+现场录音 {0}	Recording {0}
+音视频转写	Imported file
+正在录音，录完再导入文件	Recording now. Import the file after it finishes
+现场录音	Recording
+已经在录音了	Already recording
+麦克风初始化失败，请检查录音权限	Couldn't start the microphone. Check the microphone permission
+转写失败	Transcription failed
+录音和转写进行中时显示，完成后自动消失	Shown while recording or transcribing; goes away when done
+正在录音 {0}	Recording {0}
+已转写 {0} 段，锁屏也会继续录	{0} segments so far. Keeps recording with the screen locked
+正在读取音频	Reading audio
+正在读取音频…	Reading audio…
+正在生成初稿	Writing the draft
+{0}/{1} 段 · {2}	{0}/{1} segments · {2}
+正在深度精修	Refining
+精修暂停	Refining paused
+键盘语音输入优先，用完自动继续	Voice typing comes first; continues when you finish
+读取音频时被打断，请重新导入这个文件	Interrupted while reading the audio. Import the file again
+等待精修	Waiting to refine
+请先在「语音转文本」中下载 SenseVoice 或 Qwen3-ASR 0.6B 模型	Download SenseVoice or Qwen3-ASR 0.6B in Speech to text first
+未在音轨中检测到有效人声	No speech found in the audio
+请先下载本地语音模型（Paraformer / SenseVoice / Qwen3-ASR）	Download an offline speech model first (Paraformer, SenseVoice or Qwen3-ASR)
+录音文件未创建，请检查麦克风权限	Couldn't create the recording. Check the microphone permission
+需要麦克风权限才能开始现场录音	Recording needs the microphone permission
+导出成功	Exported
+导出失败	Export failed
+请先下载至少一个本地语音模型	Download at least one offline speech model first
+请先下载 SenseVoice 或 Qwen3-ASR 0.6B 模型	Download SenseVoice or Qwen3-ASR 0.6B first
+先出初稿，再用 Qwen3-ASR 0.6B 精修	Draft first, then refined with Qwen3-ASR 0.6B
+SenseVoice 初稿（下载 Qwen3-ASR 0.6B 后错字更少）	SenseVoice draft (fewer mistakes with Qwen3-ASR 0.6B)
+复制全文	Copy all
+编辑段落 [{0}]	Edit segment [{0}]
+手动修改后的段落会锁定为「已编辑」，后台 Qwen3-ASR 精修不会覆盖你的修改。	Segments you edit are kept as they are; refining never overwrites them.
+删除转写记录？	Delete this transcription?
+将从本机删除「{0}」的转写文字与缓存音频。	Deletes the text and audio of “{0}” from this device.
+开始录音	Record
+边录边转写，停顿自动修正	Text appears as you record
+音频、视频文件转成文字	Turn an audio or video file into text
+SenseVoice · 可加装 Qwen3	SenseVoice · Qwen3 optional
+最近转写	Recent
+全程本机离线处理 · 不上传录音	Processed on this device · Nothing is uploaded
+还没有转写记录	No transcriptions yet
+点击上方「开始录音」记录课堂/会议，或「导入音视频」转写本地 MP3、M4A、WAV、MP4 文件。	Tap Record for a class or meeting, or import an MP3, M4A, WAV or MP4 file.
+初稿模型还没下载	Draft model not downloaded
+SenseVoice · 中英日粤韩 · 228 MB	SenseVoice · Chinese, English, Japanese, Cantonese, Korean · 228 MB
+精修模型（推荐）	Refining model (recommended)
+Qwen3-ASR 0.6B · 再听一遍改错字 · 838 MB	Qwen3-ASR 0.6B · Listens again and fixes mistakes · 838 MB
+时长 {0} · 共 {1} 段	{0} long · {1} segments
+时长 {0} · 共 {1} 段 · Qwen3-ASR 精修 {2} 段	{0} long · {1} segments · {2} refined
+初稿 {0}/{1}	Draft {0}/{1}
+精修 {0}/{1}	Refining {0}/{1}
+边录边转写 · 时长 {0}	Recording · {0}
+正在出初稿	Writing the draft
+正在精修，文字已经可以看、可以复制	Refining. The text is ready to read and copy
+正在用键盘语音输入，精修先停一下	Voice typing in use; refining is paused
+转写中断	Transcription interrupted
+完成录音	Finish
+播放录音	Play recording
+导出 TXT	Export TXT
+导出 SRT 字幕	Export SRT
+Qwen3 下载 {0}%	Qwen3 downloading {0}%
+下载 Qwen3-ASR 精修	Get Qwen3-ASR
+编辑此段	Edit this segment
+（无语音文本）	(no speech)
+初稿（SenseVoice）：{0}	Draft (SenseVoice): {0}
+已复制全文到剪贴板	Copied
+实时预览	Live
+初稿	Draft
+深度精修	Refined
+已编辑	Edited
+正在解析音轨	Reading audio
+键盘听写优先，精修暂停中	Paused for voice typing
+打开录音转文字	Open audio transcription
+录音或导入音频、视频，整段转成文字	Record, or import audio or video, and get the text
+桌面显示“录音转文字”图标	Show “Audio transcription” on the home screen
+在桌面添加录音转文字快捷方式	Adds a home screen shortcut
+录音和音视频	Recordings and media
+会议、课堂边录边转，也能导入音频、视频文件，全部在本机完成	Transcribe meetings and classes as you record, or import a file. All on this device
+会议、课堂边录边转，也能导入音频、视频文件。点一下启用，不用联网	Transcribe meetings and classes as you record, or import a file. Tap to turn on, no internet needed
+字幕二次校正	Second pass for captions
+每句先出字，几秒后用 Qwen3-ASR 再听一遍改错字（中文、英文）。更耗电，手机跟不上时只显示原来的字。	Text appears right away; a few seconds later Qwen3-ASR listens again and fixes mistakes (Chinese, English). Uses more battery; if the phone can't keep up the first text stays.
+每句先出字，几秒后用 Qwen3-ASR 再听一遍改错字（中文、英文）。更耗电，手机跟不上时只显示原来的字。正在下载模型 {0}%。	Text appears right away; a few seconds later Qwen3-ASR listens again and fixes mistakes (Chinese, English). Uses more battery; if the phone can't keep up the first text stays. Downloading the model: {0}%.
+每句先出字，几秒后用 Qwen3-ASR 再听一遍改错字（中文、英文）。更耗电，手机跟不上时只显示原来的字。打开后会下载模型（838 MB）。	Text appears right away; a few seconds later Qwen3-ASR listens again and fixes mistakes (Chinese, English). Uses more battery; if the phone can't keep up the first text stays. Turning it on downloads the model (838 MB).
+录音转文字和字幕二次校正	Transcription and caption second pass
+把录音和字幕再听一遍、改掉错字。不影响平时语音输入	Listens to recordings and captions again and fixes mistakes. Doesn't affect voice typing
+未下载 · 838 MB	Not downloaded · 838 MB
+下载 Qwen3-ASR 0.6B	Download Qwen3-ASR 0.6B
+录音转文字和字幕二次校正 · 838 MB	Transcription and caption second pass · 838 MB
+装好后在键盘菜单和「设置 › 语音转文本」里，用手机上的语音模型，不用联网。	Once installed it's in the keyboard menu and Settings › Speech to text. Uses the speech models on this device, no internet needed.
+正在下载 Qwen3-ASR（{0}%），下完自动开始校正	Downloading Qwen3-ASR ({0}%); starts when done
+要先下载 Qwen3-ASR（约 840 MB）	Needs Qwen3-ASR first (about 840 MB)
+每句先出字，几秒后用 Qwen3-ASR 大模型再听一遍，改一次错字。手机跟不上时只显示原来的字；更耗电、发热	Text appears right away; a few seconds later Qwen3-ASR listens again and fixes mistakes once. If the phone can't keep up the first text stays. Uses more battery and runs warmer
+二次校正	Second pass
+Qwen3-ASR 0.6B · 录音和字幕精修	Qwen3-ASR 0.6B · Refines recordings and captions
+把录音转文字和字幕再听一遍、改掉错字，中英文和专有名词更准。比较慢，平时语音输入不用它。	Listens to recordings and captions again and fixes mistakes, better with mixed Chinese-English and names. Too slow for voice typing, which doesn't use it.
+本机保存的长录音与音视频转写文本及缓存音轨	Text and audio of your transcriptions on this device
+字幕设置	Caption settings
+声音来源	Audio source
+识别模型	Recognition model
+字幕大小	Caption size
+同时控制字幕页与后台悬浮字幕	Applies to both caption page and floating bar
+按声音分人并标名字，会多占一点算力	Separates voices and labels speakers; uses extra battery
+关着时不分人、不标名字，出字更快更准	Single stream with no labels; faster and more accurate
+说话人数	Speakers
+显示样式	Display style
+未分人时连贯显示，点分人自动开启	Continuous when off; selecting others enables separation
+切到其他应用仍浮在屏幕上，拖动可记位置	Stays floating over other apps; drag to set position
+需在系统无障碍里打开“CyIME 通话字幕”，通话也可用	Enable "CyIME Call Captions" in Accessibility (works for calls too)
+保存和分享	Save & share
+退出字幕	Exit captions
+
+日语输入	Japanese input
+假名直出、长音键、手写笔顺容错、查词读音	Direct kana, long vowel key, stroke-order-tolerant handwriting, lookup readings
+假名输入	Kana input
+假名输入直出	Direct kana output
+假名键与日语 26 键直接输出假名，不经过汉字转换（适合查词与纯假名场景）	Output hiragana or katakana directly without kanji conversion (great for lookup and kana-only fields)
+假名直出默认片假名	Default katakana in direct kana mode
+开启后直出片假名（アイウ），关闭时直出平假名（あいう）	Outputs katakana (アイウ) when on, hiragana (あいう) when off
+需先打开「假名输入直出」	Requires "Direct kana output" to be enabled
+在日语十二键键面上显示四个方向的假名提示	Show directional kana hints on the 12-key Japanese keypad
+日语手写	Japanese handwriting
+日语手写笔顺容错识别	Stroke-order-tolerant Japanese handwriting
+融合 2D 字形与日本新字体模板，覆盖 3400+ 汉字与假名，写错笔顺或拆笔也能认出	Fuses 2D visual shape matching and Japanese shinjitai templates for 3,400+ kanji and kana, even with wrong stroke order or split strokes
+日语手写单字查字模式	Single-character Japanese lookup mode
+停顿不自动清空画板，边写边出候选与读音，点候选上屏后清空（类似 MOJi 手写）	Keeps strokes on canvas until you tap a candidate, showing live candidates and readings as you write (like MOJi)
+日语手写显示汉字读音	Show kanji readings in Japanese handwriting
+在日语手写候选上方显示假名读音	Show kana readings above Japanese handwriting candidates
+日语词典	Japanese dictionary
+日语候选显示读音	Show readings on Japanese candidates
+在日语打字候选旁显示离线词典假名读音（遵循候选注释开关）	Show offline kana readings beside Japanese typing candidates (follows candidate comment mode)
+日语词典查词	Japanese dictionary lookup
+在词库查词页查看日语词条读音、汉字音训读、画数与联想词	View Japanese readings, on/kun kanji readings, stroke counts, and related words in Dictionary lookup
+五十音	50-on
+↩ 撤回	↩ Undo
+复制读音	Copy reading
+复制词条	Copy word
+汉字信息	Kanji info
+音读：{0}	On: {0}
+训读：{0}	Kun: {0}
+开头	Prefix
+结尾	Suffix
+已复制「{0}」	Copied "{0}"
+朗读	Read aloud
+停止朗读	Stop reading
+朗读原文	Read original
+停止朗读原文	Stop reading original
+正在在线翻译…	Translating online…
+正在离线翻译…	Translating offline…
+改用离线	Use offline
+下载离线模型	Download offline model
+配置在线接口	Set up online API
+接口设置	API settings
+已复制译文	Translation copied
+上屏	Insert
+展开原文	Expand original
+收起原文	Collapse original
+在线接口连不上，已自动改用离线翻译	Online API unreachable; switched to offline translation
+没有可翻译的文字	Nothing to translate
+没有能读的字	Nothing to read aloud
+密码之类的内容不朗读	Sensitive content is not read aloud
+内容太长，不朗读	Text is too long to read aloud
+朗读太频繁，稍后再试	Too many read-aloud requests; try again later
+手机上没有可用的朗读引擎	No text-to-speech engine available on this device
+朗读出错了	Read-aloud failed
+开\n关	Opt
+内置预设	Built-in presets
+我的预设	My presets
+不弹键盘，用笔在输入框上写字，停笔后直接上屏；支持横划或涂抹删字、竖线分词合词、∨ 插入空格或补字、⌒ 合词、圈选。	Write directly in text fields with a stylus without opening the keyboard; supports strikethrough/scribble delete, vertical split/join, ∨ insert space or text, ⌒ join, and circle select.
+「键上滑动」里没勾角标的键盘（{0}）角标长按输入。	Keyboards with the hint card unticked under “Key swipes” ({0}) type hints by long-press.
+长按出上角标，滑动出下角标	Long-press for the top hint, swipe for the bottom hint
+角标长按输入	Long-press types the hints
+「上下滑输入符号」关着，不输入角标	“Swipe up/down for symbols” is off; hints are not typed
+「{0}」可以用上自带的标点	“{0}” can use its own punctuation
+这个包是以前导入的，当时没有存下它自带的标点表。重新安装一次，包里的方案就用它自己的标点；碰到你改过的配置会先问你。	This package was imported before CyIME kept a package's own punctuation table. Reinstall it once and its schemes will use their own punctuation; you'll be asked first if it touches settings you changed.
+重新安装	Reinstall
+不再提示	Don't remind me
+包里 default.yaml 自带的标点表没有用上（{0}），包里方案的标点照 CyIME 的	The punctuation table in the package's default.yaml wasn't used ({0}); its schemes use CyIME's punctuation
+标点表超过 64 KB	the table is larger than 64 KB
+标点表引用了别的配置	the table references other configuration
+标点表读不出来	the table can't be read
+标点表里没有 half_shape / full_shape	the table has no half_shape or full_shape
+{0} 的标点表	{0}'s punctuation table
+选键盘	Choose a keyboard
+合并键	Merged keys
+其他语言	Other languages
+适用于 14、17、18 键布局	For 14-, 17- and 18-key layouts
+键上手势	Gestures on keys
+试一下	Try it
+选择布局	Choose a layout
+跟「{0}」	Follows {0}
+上下左右滑打假名	Swipes type kana
+不用这里的设置	Doesn't use these settings
+这个布局的上下左右滑都用来打假名，所以没有角标、光标和笔画这些选项。	Swipes in all four directions type kana on this layout, so it has no options for hints, cursor or strokes.
+这个布局不用这里的键上手势和角标输入方式。	This layout doesn't use the key gestures or hint input modes here.
+正在用	In use
+↑ 上滑输入	↑ Swipe up:
+↓ 下滑输入	↓ Swipe down:
+长按弹出	Hold shows
+，不挪手出	; release for
+长按直接输入	Hold types
+长按没有气泡	Hold shows nothing
+上下滑不出角标	Swiping up or down types no hints
+← 左滑	← Swipe left:
+→ 右滑	→ Swipe right:
+同向	Same way
+反向	Reversed
+角标滑动方向	Hint swipe direction
+删除键的方向在「删除键」里单独设	The delete key's direction is set separately under Delete key
+试键盘	Try keyboard
+滑动输入	Swipe
+滑动＋气泡	Swipe + popup
+滑动＋长按	Swipe + hold
+仅长按	Hold only
+输入角标	Type hints
+左右滑移动光标	Swipe sideways to move the cursor
+左右滑选字母	Swipe sideways to pick a letter
+键上手写	Handwriting on keys
+打拼音时划笔画	Strokes while typing pinyin
+关了「{0}」：键上不画角标，滑动和长按都不出角标	“{0}” is off: keys show no hints, and swiping or holding types none
+上下滑现在给了「{0}」，先按「{1}」出角标；关掉它就回到「{2}」	Swiping up and down is now used by “{0}”, so hints use “{1}” for now; turn it off to go back to “{2}”
+开着「{0}」：打拼音时滑动都归笔画，长按 {1}	“{0}” is on: while typing pinyin, swipes are strokes; hold: {1}
+关掉后键上不画角标，滑动、长按都不出角标	When off, keys show no hints, and swiping or holding types none
+上下左右滑出这个键的字母，数字改为长按	Swipe in four directions for the key's letters; hold for the digit
+左右滑出双字母键的左边、右边字母	Swipe left or right for the left or right letter of a two-letter key
+手指连着划过几个字母打出整个词	Slide across letters to type a whole word
+打拼音时在键上划横竖撇点折筛字	Draw strokes on the keys while typing pinyin to filter characters
+没在打拼音时直接在键盘上写字	Write on the keyboard when not typing pinyin
+按一下、滑一下或长按这个键	Tap, swipe or hold this key
+17 键	17-key
+18 键	18-key
+全部其他语言	All other languages
+一起设置	Set together
+已单独设置	Set separately
+已删除的布局	Deleted layout
+单独设置此布局	Set this layout separately
+跟着「{0}」的设置	Follows the “{0}” settings
+想让「{0}」不一样，先单独设置	To make “{0}” different, set it separately first
+下面只改「{0}」。恢复默认后重新跟着「{1}」，自定义的角标符号不变	Changes below apply only to “{0}”. Restore defaults to follow “{1}” again; your custom key symbols stay
+{0} 已单独设置，改这里不影响	{0}: set separately, not affected by changes here
+已开：{0}。开关管所有键盘，分键盘在「{1}」选	On for: {0}. This switch covers all keyboards; choose per keyboard in “{1}”
+双字母键左滑输入左边的字母，右滑输入右边的，上下滑照常出角标；和打拼音时划笔画、键上手写、左右滑移动光标不能同时开。现在改的是单独设置过的「{0}」	On two-letter keys, swipe left for the left letter and right for the right one; swiping up or down still types hints. Can't be combined with strokes while typing pinyin, handwriting on keys, or swiping sideways to move the cursor. This now changes “{0}”, which is set separately
+英文键盘现在长按字母不弹这一排。在「更多」里选英文，把「角标输入方式」改成「滑动＋气泡」才会弹出。	Holding a letter on the English keyboard does not show this row now. Pick English under “More” and set “Corner symbol input” to “Swipe + popup”.
+
+辅码单字	Aux char first
+「{0}」还没启用，这里只能试滑动和长按，打不出中文	“{0}” isn't enabled yet. You can only try swipes and long presses here, not type Chinese.
+删掉了 {0} 个词，打字时不会出现	{0} removed words won't appear when you type
+查看	View
+旧版本九键长按删掉的 {0} 个词，升级后已经放回，能正常打出。不想要的，在「查词」里再删掉	{0} words removed by long-pressing on the 9-key keyboard in older versions are back after the update. Remove any you don't want again in Look up
+收起键盘时停在数字键盘或符号页，下次在同一个应用里打开还在这页；关着时，收起不到一分钟再打开仍在原来那页。数字框、密码框照输入框的要求	If the keyboard is on the number or symbol page when hidden, it opens there again next time in the same app. When this is off, that only happens within a minute of hiding. Number and password fields keep their own layout
+音频过短或无有效声音	The audio is too short or has no clear sound
+音频过短，无法作为按键音	The audio is too short for a key sound
+所选音频几乎静音，未检测到按键声	The audio is nearly silent; no key press was found
+重置失败，请检查存储空间	Could not reset. Check the free storage
+收起再打开保留当前面板	Keep current panel on hide and reopen
+同一个输入框收起键盘再打开时，保留刚才的数字页、符号页和大写锁定；关闭则回到打字键盘	When hiding and reopening the keyboard in the same field, keep the number pad, symbol page, and Caps Lock; when off, return to the typing keyboard
+打拼音、仓颉时在逗号键上下滑插入分词符 '	While typing Pinyin or Cangjie, swipe down on the comma key to insert the ' separator
+打拼音时 Shift 键变成分词键（仓颉组字时默认开启）	Shift becomes the separator key while typing Pinyin (on by default when composing Cangjie)
+展开候选	Expand candidates
+清空候选	Clear candidates
+强调色的是设成了动作，比如撤销、复制、展开候选。	Accent-colored labels are actions such as Undo, Copy, or Expand candidates.
+按键间距	Key spacing
+小屏手机选标准或宽松可拉开键帽间隙减少误触，触控命中范围仍覆盖整格	Standard or Relaxed widens visual gaps between keycaps on compact phones to reduce mis-taps while keeping full-cell touch targets
+紧凑	Compact
+宽松	Relaxed
+同时加入拼音词库	Also add to Pinyin dictionary
+全拼、简拼、整句都能打出，并同步语音热词	Type with full Pinyin, initials, sentences, and sync voice hotwords
+拼音读音（空格隔开，多音字可改）	Pinyin reading (space-separated; editable)
+例如 zhang xiao ming	e.g. zhang xiao ming
+正在按词库自动注音…	Auto-annotating Pinyin…
+请填写 {0} 个字的拼音，音节用空格隔开	Enter {0} Pinyin syllables separated by spaces
+自动按内置词库注音，多音字可直接修改	Auto-filled from built-in dictionary; edit polyphones as needed
+没查到读音：填上才会加入拼音词库，空着只存成短语	No reading found: fill it in to add to the Pinyin dictionary, or leave blank to save the phrase only
+加入拼音词库	Add to Pinyin dictionary
+已加入拼音词库，全拼、简拼与语音热词均可用	Added to Pinyin dictionary for full Pinyin, initials, and voice hotwords
+已保存「{0}」，全拼、简拼、整句与语音热词均可用	Saved “{0}” for full Pinyin, initials, sentences, and voice hotwords
+已更新「{0}」并加入拼音词库，全拼、简拼与语音热词均可用	Updated “{0}” and added to Pinyin dictionary
+已保存短语「{0}」，但未能写入拼音词库，请检查读音或在「查词」页补充	Saved phrase “{0}”, but could not add to Pinyin dictionary; check the reading or add it in Lookup
+已更新短语「{0}」，但未能写入拼音词库，请检查读音或在「查词」页补充	Updated phrase “{0}”, but could not add to Pinyin dictionary; check the reading or add it in Lookup
+柔光·鼠尾草	Soft Sage
+几何·琥珀	Geo Amber
+设计主题	Design themes
+自带独立字体、键帽造型与图标风格。点击可预览。	Includes dedicated typography, keycap shapes, and icon style. Tap to preview.
+设计主题自带材质外观，换配色方案后恢复	Design themes use their own surface finish; switch to a color scheme to restore
+允许相机后，在键盘内拍照识别	Allow the camera to read text from photos inside the keyboard
+重拍	Retake
+已复制到剪贴板	Copied to clipboard
+未能自动回到输入框，已复制到剪贴板	Could not return to the text field; copied to clipboard
+当前输入框暂不支持直接上屏，已复制到剪贴板	This field doesn't support direct insertion; copied to clipboard
+输入剪贴板内容	Enter clipboard text
+编辑剪贴板	Edit clipboard
+新增固定	Add pinned item
+编码（选填，如 dh）	Code (optional, e.g. dh)
+葡萄牙语（巴西）	Portuguese (Brazil)
+葡萄牙语（巴西）补全词表	Portuguese (Brazil) word list
+巴西葡萄牙语键盘的单词补全，约 3.8 万个常用词。不打重音也能补全：nao → não、voce → você、coracao → coração。	Word completion for the Brazilian Portuguese keyboard, about 38,000 common words. Works without accents: nao → não, voce → você, coracao → coração.
+候选显示全部表情	All emoji in candidates
+包含非常用及更多新表情（如 🧋、🕴）；关闭时只出常用表情	Include less common and more emoji (e.g. 🧋, 🕴); off shows common emoji only
+要先打开「候选里显示表情」	Turn on “Emoji in candidates” first
+中文手写增强模型（CyInk-Zh）	Chinese neural handwriting model (CyInk-Zh)
+可选增强：免疫倒笔顺并强化双字连写与 8,105 规范字识别；安装后自动启用，删除后回退默认手写模型。	Optional upgrade: stroke-order invariant recognition for 8,105 characters and 2-character cursive words; enabled automatically once installed, falls back to the default model if removed.
+空间条带金字塔 2D 骨干（8,555 类笔顺无关）配双字切分边界网络，倒笔顺与双字连写识别更准。	Spatial strip-pyramid 2D backbone (8,555 classes, stroke-order invariant) with 2-character boundary network for better reversed-stroke and cursive 2-character accuracy.
+识别方式	Recognition
+文字格式	Text formatting
+联网与隐私	Network & privacy
+仅在本机处理	On-device only
+本机识别 · 在线校正	On-device ASR · Online correction
+在线语音已开启	Online speech enabled
+在线识别与校正已开启	Online speech & correction enabled
+语音输入已关闭	Voice input off
+全部自动	All automatic
+全部手动	All manual
+{0}手动 · 其余自动	{0} manual · others auto
+{0} 种语言手动	{0} languages manual
+手动指定	Manual selection
+选择后，下次说话生效	Applies next time you speak
+自动选择	Automatic selection
+当前使用 {0}	Currently using {0}
+下载下方语音包后自动选用最优方案	Download a voice pack below to select the best scheme automatically
+已手动指定 · {0}	Manual · {0}
+识别方案	Scheme
+错字率	CER
+耗时 / 秒	Time / s
+未下载 · 点击下载并选用	Not downloaded · Tap to download & select
+可下载的语音包	Available speech packs
+自动选择的依据	How automatic selection works
+当前自动方案为 {0}。	Current automatic scheme: {0}.
+系统根据本机已下载的语音包与公开测试集的实测表现自动选择方案；手动指定后，该语言将固定使用所选方案。	Chooses a scheme automatically based on downloaded voice packs and benchmark accuracy; once specified manually, this language keeps your selection.
+公开录音与人工稿对照。耗时为处理 1 秒语音所需的秒数，— 表示未测。	Measured against human transcripts on public recordings. Time is compute seconds per 1 s of speech; — means unmeasured.
+录音转写	Audio transcription
+实时字幕	Live captions
+收音与输入	Microphone & input
+收音与连续说话	Microphone & continuous speech
+默认收音	Default mic
+蓝牙收音	Bluetooth mic
+自动复听	Auto re-listen
+不复听	No re-listen
+始终复听	Always re-listen
+仅在测试表现更优、设备算力足够且模型已下载时使用	Used only when benchmarks improve, the device can keep up, and the model is downloaded
+只做首轮识别，不调用精修模型复听	Single pass only, without refinement re-listening
+每次均使用精修模型额外识别一遍	Always run an extra refinement pass
+每次均额外识别一遍（需先下载精修模型）	Always run an extra pass (download refinement model first)
+整段精修	Full-segment refinement
+精修模型已下载	Refinement model ready
+精修模型未下载	Refinement model not downloaded
+实时字幕已启用精修	Caption refinement active
+实时字幕默认不使用精修	Captions skip refinement by default
+对比复听前后的错字率与耗时	Compare CER & compute time before and after re-listening
+每秒语音耗时	Compute time per 1 s audio
+标点与空格	Punctuation & spacing
+自动标点	Auto punctuation
+仅加空格	Spaces only
+效果预览	Live preview
+自动排版	Auto formatting
+保留哪些标点	Punctuation to keep
+只在没有标点的停顿处加空格	Insert spaces only at pauses without punctuation
+仅影响整段话的最后一个标点	Affects only the final punctuation mark of an utterance
+使用阿拉伯数字	Use Arabic numerals
+三百二十五 → 325	Three hundred twenty-five → 325
+保留中文数字	Keep spoken numerals
+自定义纠错	Custom corrections
+已开启 · {0} 条	On · {0} rules
+启用自定义纠错	Enable custom corrections
+识别结果上屏前，按下方条目自动替换常认错的词	Replace misrecognized words using the table below before committing text
+添加纠错条目	Add correction rule
+添加条目	Add rule
+批量导入	Batch import
+批量导入纠错条目	Batch import correction rules
+纠错词表	Correction table
+共 {0} 条	{0} rules
+暂无纠错条目	No correction rules yet
+识别错词	Misrecognized
+正确写法	Replacement
+编辑纠错条目	Edit correction rule
+错词：熊本大雪	Wrong: Kumamoto Snow
+正词：熊本大学	Right: Kumamoto Univ.
+在线服务	Online services
+全部关闭	All off
+仅文本校正	Text correction only
+仅语音识别	Speech recognition only
+在线语音识别	Online speech recognition
+只发送识别文字和语种，不上传录音	Sends recognized text and language only; no audio uploaded
+发送录音到所选在线语音服务	Sends audio recordings to the configured online service
+配置接口密钥	Configure API key
+语音服务来源	Speech service source
+英文错词按整词匹配且不区分大小写；中文按字面替换，不会对已替换的文字连环套用。	English rules match whole words case-insensitively; Chinese rules replace literally without chaining on already-replaced text.
+一次识别	First-pass recognition
+二次校正	Second-pass refinement
+不使用	None
+X-ASR 整句	X-ASR full-sentence
+可下载的语音包	Available speech packs
+配置向导	Setup guide
+按语种设置自动选择、一次识别与二次校正模型	Configure automatic selection, first-pass, and second-pass models per language
+长录音与音视频转写的整段复听精修	Full-pass refinement for audio and video transcription
+后台与悬浮实时字幕的复听设置	Refinement options for background and floating live captions
+连续语音、蓝牙耳机收音、屏蔽外放音与隔空输入	Continuous listening, Bluetooth mic, audio ducking, and remote dictation
+自动补全标点符号与停顿空格	Auto-insert punctuation marks and pause spaces
+按词表自动替换常认错的同音词	Auto-replace commonly misrecognized homophones using custom rules
+在线文本校正与在线语音识别接口配置	Online text refinement and online speech recognition endpoints
+说话时使用的首轮识别模型（点此可手动指定）	Primary recognizer while speaking (tap to override manually)
+不使用二次校正，直接采用一次识别结果	Skip second-pass refinement and keep first-pass output directly
+不做二次校正，直接采用一次识别结果	Do not run a second pass; use first-pass recognition directly
+当前一次识别已为整句定稿，无需二次校正	Current first-pass recognizer already finalizes full sentences
+当前一次识别模型本身为整句定稿，无需二次校正	This first-pass recognizer already finalizes full sentences
+选「不使用」时只运行一次识别模型，省去停顿后的二次计算。	Choosing "None" runs only the first-pass model without extra post-pause compute.
+复听方式	Replay mode
+整段复听	Full-pass replay
+光标调整	Cursor control
+光标调整遮罩	Cursor control overlay
+移动光标时压淡按键并显示光标调整图标，关闭后仅在空格键上提示	Dim keys and show the cursor control icon while moving the cursor; when off, show a hint on the Space key only

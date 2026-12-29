@@ -97,7 +97,8 @@ internal fun KeyboardKeySpacingScope(
 ) {
     BoxWithConstraints(modifier) {
         val widened = widenKeys && applyGutter
-        val basePolicy = if (widened) policy.widened() else policy
+        val spacedPolicy = if (applyGutter) policy.withSpacing(KeySpacings.current) else policy
+        val basePolicy = if (widened) spacedPolicy.widened() else spacedPolicy
         // 不铺 gutter 时（嵌套面板/编辑盘）：不加键宽上限，度量按真实格宽算，
         // 避免"按上限缩格"却又不把多出的宽度变成留白。
         val effectivePolicy = when {
@@ -136,11 +137,15 @@ internal fun KeyboardKeySpacingScope(
                 onDispose { bottomClearance.floatValue = 0f; capInset?.floatValue = 0f }
             }
         }
+        val themeLook = com.kingzcheung.xime.ui.theme.currentThemeLook()
+        val resolvedCornerRadius = themeLook?.resolveCornerRadius(LocalKeyCornerRadius.current, metrics.capShortEdge)
+            ?: LocalKeyCornerRadius.current
         CompositionLocalProvider(
             // 符号页等嵌套网格不能覆盖整张键盘的底部留白。
             LocalFloatingBottomClearance provides null,
             LocalFloatingKeyCapInset provides null,
             LocalKeyboardKeyVisualMetrics provides metrics,
+            LocalKeyCornerRadius provides resolvedCornerRadius,
             LocalKeyboardKeyContentScale provides KeyboardKeyMetrics.contentScale(metrics.capShortEdge, metrics.capShortEdge),
         ) {
             // 调用方声明的 horizontalInset 只作为 gutter 下限（历史参数：曾经只是公式预留）
@@ -162,12 +167,19 @@ internal fun KeyboardKeySpacingScope(
 internal fun scaledKeyVisualPadding(padding: PaddingValues = LocalKeyVisualPadding.current): PaddingValues {
     val metrics = LocalKeyboardKeyVisualMetrics.current
     val direction = LocalLayoutDirection.current
-    return remember(padding, metrics, direction) {
+    val look = com.kingzcheung.xime.ui.theme.currentThemeLook()
+    val scaleX = look?.visualGapScaleX ?: 1f
+    val scaleY = look?.visualGapScaleY ?: 1f
+    return remember(padding, metrics, direction, scaleX, scaleY) {
+        val maxX = if (metrics.cellWidthDp > 0f) (metrics.cellWidthDp * 0.13f).dp else 16.dp
+        val maxY = if (metrics.cellHeightDp > 0f) (metrics.cellHeightDp * 0.15f).dp else 16.dp
+        fun scaleInset(base: Dp, factor: Float, cap: Dp): Dp =
+            if (factor == 1f) base else minOf((base.value * factor).dp, maxOf(base, cap))
         PaddingValues(
-            start = resolvedKeyInset(padding.calculateStartPadding(direction), metrics.insetX),
-            top = resolvedKeyInset(padding.calculateTopPadding(), metrics.insetY) + metrics.extraInsetY.dp,
-            end = resolvedKeyInset(padding.calculateEndPadding(direction), metrics.insetX),
-            bottom = resolvedKeyInset(padding.calculateBottomPadding(), metrics.insetY) + metrics.extraInsetY.dp,
+            start = scaleInset(resolvedKeyInset(padding.calculateStartPadding(direction), metrics.insetX), scaleX, maxX),
+            top = scaleInset(resolvedKeyInset(padding.calculateTopPadding(), metrics.insetY) + metrics.extraInsetY.dp, scaleY, maxY),
+            end = scaleInset(resolvedKeyInset(padding.calculateEndPadding(direction), metrics.insetX), scaleX, maxX),
+            bottom = scaleInset(resolvedKeyInset(padding.calculateBottomPadding(), metrics.insetY) + metrics.extraInsetY.dp, scaleY, maxY),
         )
     }
 }

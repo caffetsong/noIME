@@ -43,6 +43,8 @@ data class SchemaUiState(
     /** 上次部署没生效的方案和原因。 */
     val schemaProblems: Map<String, String> = emptyMap(),
     val importReport: String? = null,
+    val bundledSchemaIds: Set<String> = emptySet(),
+    val owningPackageBySchema: Map<String, String> = emptyMap(),
 )
 
 class SchemaSettingsViewModel(application: Application) : AndroidViewModel(application) {
@@ -75,26 +77,40 @@ class SchemaSettingsViewModel(application: Application) : AndroidViewModel(appli
     fun refresh() {
         // 在 IO 线程读盘（discoverSchemas/getEnabledSchemas 扫描文件），避免 ON_RESUME 在主线程卡顿
         viewModelScope.launch {
-            val (allSchemas, enabledSchemas, currentSchema) = withContext(Dispatchers.IO) {
+            val loaded = withContext(Dispatchers.IO) {
                 if (!KeysConfigHelper.hasLoadedLayoutBindings) KeysConfigHelper.loadConfig(context)
-                Triple(
-                    SchemaManager.discoverSchemas(context),
-                    SchemaManager.getEnabledSchemas(context),
-                    SettingsPreferences.getCurrentSchema(context),
-                )
-            }
-            val (deployed, problems) = withContext(Dispatchers.IO) {
-                RimeConfigHelper.compiledSchemaList(context)?.toSet() to RimeConfigHelper.schemaProblems(context)
-            }
-            // 语言与方案页需要所有组合，只有独立的启停开关列表排除联动项。
-            val sorted = allSchemas.sortedByDescending { it.schemaId in enabledSchemas }
-            _uiState.update {
-                it.copy(
+                val allSchemas = SchemaManager.discoverSchemas(context)
+                val enabledSchemas = SchemaManager.getEnabledSchemas(context)
+                val currentSchema = SettingsPreferences.getCurrentSchema(context)
+                val deployed = RimeConfigHelper.compiledSchemaList(context)?.toSet()
+                val problems = RimeConfigHelper.schemaProblems(context)
+                val bundled = allSchemas.mapNotNull { s ->
+                    s.schemaId.takeIf { SchemaManager.isBundledSchema(context, it) }
+                }.toSet()
+                val owners = allSchemas.mapNotNull { s ->
+                    com.kingzcheung.xime.settings.RimeFileCatalog.findOwningPackageId(context, s.schemaId)?.let { s.schemaId to it }
+                }.toMap()
+                // 语言与方案页需要所有组合，只有独立的启停开关列表排除联动项。
+                val sorted = allSchemas.sortedByDescending { it.schemaId in enabledSchemas }
+                SchemaUiState(
                     allSchemas = sorted,
                     enabledSchemas = enabledSchemas,
                     currentSchema = currentSchema,
                     deployedSchemas = deployed,
                     schemaProblems = problems,
+                    bundledSchemaIds = bundled,
+                    owningPackageBySchema = owners,
+                )
+            }
+            _uiState.update {
+                it.copy(
+                    allSchemas = loaded.allSchemas,
+                    enabledSchemas = loaded.enabledSchemas,
+                    currentSchema = loaded.currentSchema,
+                    deployedSchemas = loaded.deployedSchemas,
+                    schemaProblems = loaded.schemaProblems,
+                    bundledSchemaIds = loaded.bundledSchemaIds,
+                    owningPackageBySchema = loaded.owningPackageBySchema,
                 )
             }
         }

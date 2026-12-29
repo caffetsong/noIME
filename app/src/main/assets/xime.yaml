@@ -114,9 +114,9 @@ keyboard:
   # ── 按键配置（可选，不设置则使用默认值）──
   # corner_radius:      按键圆角半径（dp，默认 8），独立于 shadow.shape_radius
   # spacing_x:          相邻键帽之间的横向总缝覆盖值（dp）；不设置（或写 2）表示用布局策略默认：
-  #                       26 键 4.5 / 14 键 5 / 九宫格·数字·笔画 6
+  #                       26 键 5.8 / 14 键 5 / 九宫格·数字·笔画 6
   # spacing_y:          纵向总缝覆盖值（dp）；不设置（或写 2）表示用布局策略默认：
-  #                       26 键 5.5 / 14 键 6 / 九宫格·数字·笔画 6
+  #                       26 键 6.5 / 14 键 6 / 九宫格·数字·笔画 6
   # 说明：总缝 = 相邻两个键帽之间的可见间隙（两侧各一半）；宽度从手机参考格增至
   #       两倍时，平滑加大到 26 键 12/11、14 键 10/12、九键 12/12 dp。
   #       小悬浮可缩至基准的 0.85 倍；矮/窄键格最多留 20% 作缝。
@@ -703,6 +703,47 @@ keyboard:
       n: { tap: { label: "n", value: "n" } }
       m: { tap: { label: "m", value: "m" } }
       "'": { tap: { label: ",", value: "," }, swipe_up: { label: ".", value: "." }, long_press: { display: "bubble", values: [",", ".", "'", "«", "»", "?", "!"] } }
+      earth: { tap: { label: "@language", action: "toggle_ascii" }, long_press: { display: "bubble", values: [ { label: "选择输入法", action: "command", value: "show_ime_picker" } ] } }
+
+  # 葡萄牙语（巴西）：26 键（QWERTY + 独立 ç 键，同 Gboard / ABNT2），字母逐字上屏，补全不用打重音。
+  # 长按元音出 á à â ã / é ê / í / ó ô õ / ú ü，长按 c 也保留 ç；字母键的上下角标和英文键盘同一规则，这里不配。
+  qwerty_portuguese:
+    schemas: [portuguese]
+    button_layout: standard
+    layout:
+      rows:
+        - [q, w, e, r, t, y, u, i, o, p]
+        - [a, s, d, f, g, h, j, k, l, "ç"]
+        - [z, x, c, v, b, n, m]
+    keys:
+      q: { tap: { label: "q", value: "q" } }
+      w: { tap: { label: "w", value: "w" } }
+      e: { tap: { label: "e", value: "e" }, long_press: { display: "bubble", values: ["é", "ê"] } }
+      r: { tap: { label: "r", value: "r" } }
+      t: { tap: { label: "t", value: "t" } }
+      y: { tap: { label: "y", value: "y" } }
+      u: { tap: { label: "u", value: "u" }, long_press: { display: "bubble", values: ["ú", "ü"] } }
+      i: { tap: { label: "i", value: "i" }, long_press: { display: "bubble", values: ["í"] } }
+      o: { tap: { label: "o", value: "o" }, long_press: { display: "bubble", values: ["ó", "ô", "õ"] } }
+      p: { tap: { label: "p", value: "p" } }
+      a: { tap: { label: "a", value: "a" }, long_press: { display: "bubble", values: ["á", "ã", "â", "à"] } }
+      s: { tap: { label: "s", value: "s" } }
+      d: { tap: { label: "d", value: "d" } }
+      f: { tap: { label: "f", value: "f" } }
+      g: { tap: { label: "g", value: "g" } }
+      h: { tap: { label: "h", value: "h" } }
+      j: { tap: { label: "j", value: "j" } }
+      k: { tap: { label: "k", value: "k" } }
+      l: { tap: { label: "l", value: "l" } }
+      "ç": { tap: { label: "ç", value: "ç" } }
+      z: { tap: { label: "z", value: "z" } }
+      x: { tap: { label: "x", value: "x" } }
+      c: { tap: { label: "c", value: "c" }, long_press: { display: "bubble", values: ["ç"] } }
+      v: { tap: { label: "v", value: "v" } }
+      b: { tap: { label: "b", value: "b" } }
+      n: { tap: { label: "n", value: "n" } }
+      m: { tap: { label: "m", value: "m" } }
+      "'": { tap: { label: ",", value: "," }, swipe_up: { label: ".", value: "." }, long_press: { display: "bubble", values: [",", ".", "'", "-", "?", "!"] } }
       earth: { tap: { label: "@language", action: "toggle_ascii" }, long_press: { display: "bubble", values: [ { label: "选择输入法", action: "command", value: "show_ime_picker" } ] } }
 
   # 越南语：26 键（QWERTY），Telex 打声调和变音（aa → â、ow → ơ、dd → đ，s f r x j 打声调，见 VietnameseTelex），

@@ -2,6 +2,9 @@ package com.kingzcheung.xime.service
 
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
+import com.kingzcheung.xime.keyboard.KeyboardPanelLaunch
+import com.kingzcheung.xime.settings.InputModes
+import com.kingzcheung.xime.viewmodel.KeyboardUiState
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -374,5 +377,86 @@ class EditorSessionInputPolicyTest {
         assertEquals(" ", policy.typedLiteral("\u3000"))
         assertTrue(policy.typedLiteral("a中").isEmpty())
         assertTrue(policy.typedLiteral("\n").isEmpty())
+    }
+
+    private val text = InputType.TYPE_CLASS_TEXT
+    private fun trial(id: String, keysOnly: Boolean = false) = KeyboardPanelLaunch.Trial(id, keysOnly)
+
+    /** 他 12-18：「试键盘」弹出页面上选中的那种，收起后回到平时用的布局。 */
+    @Test fun trialShowsThePickedLayoutInThisFieldOnly() {
+        for ((ascii, picked) in listOf(false to "pinyin_14jian", true to "t9_pinyin", false to "japanese")) {
+            val session = EditorSessionInputPolicy()
+            session.begin(editor(text, 1), false, ascii, "rime_ice")
+            assertFalse(session.scoped)
+            assertEquals(EditorSessionPresentation(false, picked),
+                session.begin(editor(text, 2), false, ascii, "rime_ice", trial = trial(picked)))
+            // scoped：换方案、换语言都不写设置；引擎按这个方案准备。
+            assertTrue(session.scoped)
+            assertEquals(picked, session.schemaOverride)
+            assertEquals(false, session.engineAsciiOverride())
+            assertFalse(session.directInput)
+            assertFalse(session.trialTypesLetters)
+            assertNull(session.trialKeys)
+            session.completePreparation(false, picked)
+            // 同一个试打框重启输入，还是它。
+            assertEquals(EditorSessionPresentation(false, picked),
+                session.begin(editor(text, 2), true, false, picked, trial = trial(picked)))
+            // 收起、离开：回到原来的方案和中英文。
+            assertEquals(EditorSessionPresentation(ascii, "rime_ice"), session.begin(editor(text, 1), false, false, picked))
+            assertFalse(session.scoped)
+            assertNull(session.schemaOverride)
+            assertEquals(ascii, session.engineAsciiOverride())
+            session.completePreparation(ascii, "rime_ice")
+            assertNull(session.engineAsciiOverride())
+        }
+    }
+
+    @Test fun switchingLayoutsWithinAndBetweenTrialsStillReturnsToTheOriginal() {
+        val session = EditorSessionInputPolicy()
+        session.begin(editor(text), false, false, "rime_ice", trial = trial("pinyin_14jian"))
+        // 试的时候从菜单换了别的布局：也只在这个框里。
+        assertTrue(session.choose(false, "japanese"))
+        assertTrue(session.scoped)
+        // 没离开就换着试另一种（同一个框，只是带的方案变了）。
+        assertEquals("t9_pinyin", session.begin(editor(text), true, false, "japanese", trial = trial("t9_pinyin")).currentSchemaId)
+        assertEquals(EditorSessionPresentation(false, "rime_ice"), session.begin(null, false, false, "t9_pinyin"))
+    }
+
+    @Test fun englishTrialTypesLettersWithoutChangingTheScheme() {
+        val session = EditorSessionInputPolicy()
+        assertEquals(EditorSessionPresentation(true, "rime_ice"),
+            session.begin(editor(text), false, false, "rime_ice", trial = trial(InputModes.ENGLISH)))
+        assertNull(session.schemaOverride)
+        assertTrue(session.trialTypesLetters)
+        assertEquals(true, session.engineAsciiOverride())
+        assertEquals(EditorSessionPresentation(false, "rime_ice"), session.begin(editor(text, 2), false, true, "rime_ice"))
+        assertEquals(false, session.engineAsciiOverride())
+    }
+
+    /** 没启用、没部署的布局：键盘画它的键，引擎留在原来的方案直接出字母。 */
+    @Test fun undeployedTrialDrawsItsKeysAndKeepsTheEngine() {
+        val session = EditorSessionInputPolicy()
+        val shown = session.begin(editor(text), false, false, "rime_ice", trial = trial("pinyin_17jian", keysOnly = true))
+        assertEquals(EditorSessionPresentation(true, "rime_ice"), shown)
+        assertEquals("pinyin_17jian", session.trialKeys)
+        assertNull(session.schemaOverride)
+        val state = KeyboardUiState(isAsciiMode = true, currentSchemaId = "rime_ice")
+        val drawn = state.showingTrialKeys(session.trialKeys)
+        assertEquals("pinyin_17jian" to false, drawn.currentSchemaId to drawn.isAsciiMode)
+        assertSame(state, state.showingTrialKeys(null))
+        // 在框里换到能打字的布局，就照那个画。
+        session.choose(false, "rime_ice")
+        assertNull(session.trialKeys)
+        assertEquals(EditorSessionPresentation(false, "rime_ice"), session.begin(editor(text, 2), false, false, "rime_ice"))
+    }
+
+    @Test fun onlyTheSettingsTrialFieldCanAskForALayout() {
+        fun field(app: String, options: String?) = EditorInfo().apply { packageName = app; privateImeOptions = options }
+        for (wanted in listOf(trial("pinyin_14jian"), trial("pinyin_17jian", true), trial("my/odd scheme"))) {
+            assertEquals(wanted, KeyboardPanelLaunch.Trial.from(field("me", wanted.option), "me"))
+            assertNull(KeyboardPanelLaunch.Trial.from(field("other.app", wanted.option), "me"))
+        }
+        for (other in listOf(null, "", "nm", trial("").option)) assertNull(KeyboardPanelLaunch.Trial.from(field("me", other), "me"))
+        assertNull(KeyboardPanelLaunch.Trial.from(null, "me"))
     }
 }

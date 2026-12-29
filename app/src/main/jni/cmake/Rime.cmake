@@ -16,6 +16,8 @@ endforeach()
 
 # Lua filters let go of the translation they filter at once, lighter collector pacing; applied before the copy below.
 cyime_apply_patch("${CMAKE_SOURCE_DIR}/librime-lua" "${CMAKE_CURRENT_LIST_DIR}/LuaCollector.patch")
+# Scripts, their OpenCC tables and reverse dictionaries come only from the deployed set in use (RimePaths.active).
+cyime_apply_patch("${CMAKE_SOURCE_DIR}/librime-lua" "${CMAKE_CURRENT_LIST_DIR}/LuaDeployedSet.patch")
 file(COPY "${CMAKE_SOURCE_DIR}/librime-lua/"
      DESTINATION "${CMAKE_SOURCE_DIR}/librime/plugins/lua")
 

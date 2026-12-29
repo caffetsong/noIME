@@ -32,7 +32,28 @@ internal fun FrostedThemeControls(config: FrostedGlassConfig, isDark: Boolean,
         themeId?.let { runCatching { config.legibleForTheme(it, isDark) }.getOrNull() }
     }
     Column(verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 8.dp)) {
-        if (!compact) Text(if (isDark) "深色玻璃效果" else "浅色玻璃效果", style = MaterialTheme.typography.titleMedium)
+        if (!compact) {
+            val preset = remember(isDark, config.enabled) { FrostedGlassConfig.defaults(isDark, enabled = config.enabled) }
+            val isDefault = kotlin.math.abs(config.blurRadiusDp - preset.blurRadiusDp) < 0.5f &&
+                kotlin.math.abs(config.backgroundOpacity - preset.backgroundOpacity) < 0.005f &&
+                kotlin.math.abs(config.keyOpacity - preset.keyOpacity) < 0.005f &&
+                !config.lightPanelCustom
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (isDark) "深色玻璃效果" else "浅色玻璃效果",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                if (!isDefault) {
+                    TextButton(
+                        onClick = { onChange(preset) },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    ) {
+                        Text("恢复默认", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+        }
         // 系统中途关掉模糊（多半是省电模式）时滑条照样能调，存下的值等模糊回来就用上；下面写出是谁关的、怎么打开（11-25 群友反馈）。
         val context = LocalContext.current
         val blurOff = if (blurAvailable) null else remember(blurAvailable) { blurOffReason(context) }

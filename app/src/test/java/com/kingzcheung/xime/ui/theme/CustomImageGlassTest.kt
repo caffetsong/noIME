@@ -33,6 +33,15 @@ class CustomImageGlassTest {
         assertEquals(1f, glass.forBackground(custom).backgroundOpacity)
     }
 
+    @Test fun iosGradientFollowsGlassOpacityAndBlurSettings() {
+        val iosBg = requireNotNull(TransparentGlassTheme.create().keyboardBackground)
+        val used = glass.forBackground(iosBg)
+        assertEquals("iOS 渐变必须遵守模糊强度设置", glass.blurRadiusDp, used.blurRadiusDp)
+        assertEquals("iOS 渐变必须遵守背景不透明度设置，不能锁死 100%", glass.backgroundOpacity, used.backgroundOpacity)
+        assertEquals(glass.keyOpacity, used.keyOpacity)
+        assertTrue(used.enabled)
+    }
+
     @Test fun builtInImagesAndOtherBackgroundsStayGlass() {
         val builtIn = BackgroundConfig(type = "image", src = "themes/desert.jpg")
         assertFalse(CustomImageTheme.isCustomImage(builtIn))

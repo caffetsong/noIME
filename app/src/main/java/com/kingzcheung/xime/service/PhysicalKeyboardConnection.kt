@@ -22,3 +22,14 @@ internal fun hasPhysicalTextKeyboard(devices: Iterable<InputDevice>, typed: Set<
 internal fun isTypingKey(keyCode: Int): Boolean =
     keyCode in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z || keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 ||
         keyCode == KeyEvent.KEYCODE_SPACE
+
+/**
+ * 方案选单的热键（Rime 默认 F4）只认键盘上按出来的，或软件发来的（投屏、手势工具：没有设备，或虚拟键盘）。
+ * 熄屏手势也是用 F4 报的：OPPO、一加、真我的触摸屏驱动把黑屏时划到的手势发成 F4。打电话时屏幕贴脸熄灭，脸碰到就来一下，
+ * 1.16.12 加了这个热键后，微信语音通话里会自己弹出键盘（#1238，按代码和机型推断，没有那台手机）。
+ */
+internal fun mayOpenSchemaMenu(event: KeyEvent): Boolean {
+    if (event.deviceId == android.view.KeyCharacterMap.VIRTUAL_KEYBOARD) return true
+    val device = event.device ?: return true
+    return device.isVirtual || isTextKeyboardCandidate(device)
+}

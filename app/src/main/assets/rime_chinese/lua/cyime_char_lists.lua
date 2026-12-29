@@ -17,7 +17,7 @@ local function load(list)
   local set = {}
   list.set = set
   local path = list.file
-  local f = io.open(rime_api.get_shared_data_dir() .. path, "r") or io.open(rime_api.get_user_data_dir() .. path, "r")
+  local f = io.open(rime_api.get_shared_data_dir() .. path, "r")
   if not f then return set end
   for line in f:lines() do
     local text = line:match("^([^\t]+)\t")

@@ -83,11 +83,15 @@ internal fun Modifier.railScrollIndicator(state: LazyListState, color: Color): M
         if (contentHeight <= viewport + 1f) return@drawWithContent
         val inset = 4.dp.toPx()
         val track = size.height - inset * 2
-        val thumb = (track * viewport / contentHeight).coerceAtLeast(12.dp.toPx()).coerceAtMost(track)
+        if (track <= 2f) return@drawWithContent
+        val minThumb = minOf(12.dp.toPx(), track)
+        val thumb = (track * viewport / contentHeight).coerceIn(minThumb, track)
+        val scrollRange = (contentHeight - viewport).coerceAtLeast(1f)
         val scrolled = (state.firstVisibleItemIndex * itemHeight + state.firstVisibleItemScrollOffset)
-            .coerceIn(0f, contentHeight - viewport)
-        val top = inset + (track - thumb) * scrolled / (contentHeight - viewport)
-        val width = 2.5.dp.toPx()
+            .coerceIn(0f, scrollRange)
+        val top = inset + (track - thumb) * scrolled / scrollRange
+        val width = 2.5.dp.toPx().coerceAtMost(size.width.coerceAtLeast(0f))
+        if (width <= 0f) return@drawWithContent
         drawRoundRect(color, topLeft = Offset(size.width - width - 2.dp.toPx(), top), size = Size(width, thumb),
             cornerRadius = CornerRadius(width / 2), alpha = alpha)
     }
@@ -108,6 +112,7 @@ internal fun SideRailEditItem(target: SideSymbolTarget, textColor: Color, backgr
     Box(modifier.then(gamepadTarget(GamepadTargetKind.RAIL))
         .background(if (pressed) frostedKeyColor(backgroundColor, textColor, frosted,
             legacyStateColor = backgroundColor.copy(alpha = 0.7f), pressed = true) else Color.Transparent)
+        .screenReaderKey(null) { currentOnPress?.invoke(); onOpen(context); currentOnRelease?.invoke() }
         .pointerInput(target) {
             detectTapGestures(onPress = {
                 keyDown = true
@@ -117,7 +122,9 @@ internal fun SideRailEditItem(target: SideSymbolTarget, textColor: Color, backgr
                 currentOnRelease?.invoke()
             }, onTap = { onOpen(context) })
         }, contentAlignment = Alignment.Center) {
-        Icon(Icons.Filled.Edit, contentDescription = "编辑${target.label}", tint = textColor.copy(alpha = 0.6f),
+        val iconStyle = com.kingzcheung.xime.ui.theme.currentThemeLook()?.iconStyle
+        Icon(com.kingzcheung.xime.ui.theme.ThemeIcons.railEdit(iconStyle) ?: Icons.Filled.Edit,
+            contentDescription = "编辑${target.label}", tint = textColor.copy(alpha = 0.6f),
             modifier = Modifier.size(iconSize))
     }
 }

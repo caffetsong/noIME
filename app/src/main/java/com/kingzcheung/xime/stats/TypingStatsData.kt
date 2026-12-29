@@ -107,6 +107,14 @@ class TypingStatsData {
     /** 键是 [TypingStatsCombo.id]（和 [ComboStats.id] 相同），按第一次出现的顺序。 */
     val combos = LinkedHashMap<String, ComboStats>()
 
+    /**
+     * 这份统计的来历：第一次写盘时随机生成，之后不变；卸载重装后是新的一份。
+     * 从备份恢复时用它分清「备份就是这份统计早先的样子」（取大，不重复加）和「备份是另一份」（加进来），见 [mergeBackup]。
+     */
+    var lineage = ""
+    /** 已经加进来过的别的统计的 [lineage]：同一份备份恢复两次不会加两遍。 */
+    val mergedLineages = LinkedHashSet<String>()
+
     fun day(index: Int): LongArray = days.getOrPut(index) { LongArray(Day.SIZE) }
 
     fun add(dayIndex: Int, field: Int, amount: Long) {
@@ -201,6 +209,57 @@ class TypingStatsData {
         fixes.copyInto(out.fixes); wrongPairs.copyInto(out.wrongPairs)
         out.bestSpeed = bestSpeed; out.legacyBestSpeed = legacyBestSpeed; out.bestDayChars = bestDayChars; out.bestDay = bestDay
         combos.forEach { (id, c) -> out.combos[id] = c.copy() }
+        out.lineage = lineage
+        out.mergedLineages += mergedLineages
+        return out
+    }
+
+    /** 从备份恢复时怎么合的，见 [mergeBackup]。 */
+    enum class BackupMerge { EMPTY, ADDED, SAME, ALREADY }
+
+    /**
+     * 把备份里的统计合进这份（用户 12-13 转述：版本回退要卸载重装，统计全没了）。统计只增不减，这样合：
+     * - 备份是空的：不动（[BackupMerge.EMPTY]）。
+     * - 备份就是这份统计早先的样子（同一个 [lineage]），或备份里已经合过这份：每一项取大，不重复加（[BackupMerge.SAME]）。
+     * - 这份已经合过那份备份（[mergedLineages] 里有它）：不动，同一份备份恢复几次都一样（[BackupMerge.ALREADY]）。
+     * - 别的情况（卸载重装后新记的 + 旧备份）：两份相加，记下合过它（[BackupMerge.ADDED]）。
+     * 这份还没有 [lineage] 时调用方先给一个。
+     */
+    fun mergeBackup(backup: TypingStatsData): Pair<TypingStatsData, BackupMerge> {
+        if (backup.isEmpty() && backup.combos.isEmpty()) return copy() to BackupMerge.EMPTY
+        val id = backup.lineage.ifEmpty { "h" + Integer.toHexString(backup.encode().hashCode()) }
+        return when {
+            id == lineage || lineage in backup.mergedLineages -> maxWith(backup) to BackupMerge.SAME
+            id in mergedLineages -> copy() to BackupMerge.ALREADY
+            else -> plus(backup).also {
+                it.lineage = lineage
+                it.mergedLineages.clear()
+                it.mergedLineages += mergedLineages
+                it.mergedLineages += id
+                it.mergedLineages += backup.mergedLineages
+            } to BackupMerge.ADDED
+        }
+    }
+
+    /** 每一项取两份里大的那个（同一份统计的新旧两个样子合起来，结果就是新的那个）。 */
+    fun maxWith(other: TypingStatsData): TypingStatsData {
+        val out = copy()
+        fun max(a: LongArray, b: LongArray) { for (i in a.indices) if (i < b.size && b[i] > a[i]) a[i] = b[i] }
+        other.days.forEach { (k, v) -> max(out.day(k), v) }
+        max(out.total, other.total); max(out.hours, other.hours); max(out.sources, other.sources)
+        max(out.fixes, other.fixes); max(out.wrongPairs, other.wrongPairs)
+        other.combos.forEach { (id, b) ->
+            val a = out.combos[id]
+            if (a == null) { if (out.combos.size < MAX_COMBOS) out.combos[id] = b.copy(); return@forEach }
+            max(a.counts, b.counts)
+        }
+        out.bestSpeed = maxOf(bestSpeed, other.bestSpeed)
+        out.legacyBestSpeed = maxOf(legacyBestSpeed, other.legacyBestSpeed)
+        if (other.bestDayChars > out.bestDayChars) { out.bestDayChars = other.bestDayChars; out.bestDay = other.bestDay }
+        out.recomputeBestDay()
+        out.mergedLineages += other.mergedLineages
+        if (other.lineage.isNotEmpty()) out.mergedLineages += other.lineage
+        out.mergedLineages.remove(out.lineage)
         return out
     }
 
@@ -274,6 +333,8 @@ class TypingStatsData {
             .joinToString(",") { "$it:${wrongPairs[it]}" }).append('\n')
         append("best=").append(legacyBestSpeed).append(',').append(bestDayChars).append(',').append(bestDay).append('\n')
         append("best2=").append(bestSpeed).append('\n')
+        if (lineage.isNotEmpty()) append("id=").append(lineage).append('\n')
+        if (mergedLineages.isNotEmpty()) append("merged=").append(mergedLineages.joinToString(",")).append('\n')
         // c/<id>=计数;名字。id 只有字母数字和 /_.-，名字是内置名称。
         combos.forEach { (id, c) ->
             append("c/").append(id).append('=').append(c.counts.joinToString(",")).append(';')
@@ -317,6 +378,9 @@ class TypingStatsData {
                             out.bestDay = it.getOrNull(2)?.toIntOrNull() ?: 0
                         }
                         key == "best2" -> out.bestSpeed = value.trim().toLongOrNull() ?: 0
+                        key == "id" -> out.lineage = value.trim().takeIf(::isLineage).orEmpty()
+                        key == "merged" -> value.split(',').map { it.trim() }.filter(::isLineage)
+                            .take(MAX_MERGED).forEach { out.mergedLineages += it }
                         key.startsWith("c/") -> {
                             val id = key.substring(2)
                             val semi = value.indexOf(';')
@@ -334,6 +398,12 @@ class TypingStatsData {
             }
             return out
         }
+
+        /** 合过的统计最多记这么多份（防止文件异常变大）。 */
+        const val MAX_MERGED = 256
+
+        /** [lineage] 只用字母数字和 -，长度有限。 */
+        fun isLineage(s: String): Boolean = s.length in 1..64 && s.all { it.isLetterOrDigit() && it.code < 128 || it == '-' }
 
         private fun fill(target: LongArray, value: String) {
             value.split(',').forEachIndexed { i, s -> if (i < target.size) target[i] = s.toLongOrNull() ?: 0 }

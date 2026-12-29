@@ -16,6 +16,8 @@ object ChineseSchemas {
         val expected = when (path) {
             "pinyin_14jian.schema.yaml" -> "8c4006fcc6ef623384aa0f79335d548f14a1603a36cc8668cea0ec3e76f6a8da"
             "double_pinyin_flypy_14jian.schema.yaml" -> "fbae7fee582beda5e9ce16c9da53f5e5505db96ef9a83460043aec3a4025effa"
+            "cyime_cangjie.schema.yaml" -> "3ce04c7964a0ff32a13e352e67feca2f65a96eeedb8f7877dcc33135d0b85917"
+            "cyime_quick.schema.yaml" -> "b0d2117f59a65a818733c776122c1b5e5adf4df7e6deec6814a5f1a6bad6d6f1"
             else -> return false
         }
         val normalized = bytes.toString(Charsets.UTF_8).replace("\r\n", "\n").toByteArray()
@@ -199,6 +201,19 @@ object ChineseSchemas {
         "pinyin_simp" -> "旧版简体拼音"
         "t9_pinyin", "t9" -> "中文九键"
         "pinyin_14jian" -> "中文14键"
-        else -> original
+        "wubi86_pinyin" -> "五笔拼音混输"
+        "wubi86_trad_pinyin" -> "五笔拼音混输（繁体）"
+        "wubi86_trad" -> "五笔（简入繁出）"
+        "double_pinyin_znabc", "double_pinyin_znabc_t9", "double_pinyin_znabc_14jian" -> "智能 ABC 双拼"
+        "double_pinyin_flypy_t9" -> "小鹤双拼"
+        "double_pinyin_microsoft_t9" -> "微软双拼"
+        "double_pinyin_jiajia_t9" -> "拼音加加"
+        "double_pinyin_ziranma_t9" -> "自然码双拼"
+        "double_pinyin_shoudao_t9" -> "首道双拼"
+        else -> when {
+            DoublePinyinSchemes.isT9(id) && original.endsWith("九键") && original.length > 2 ->
+                original.removeSuffix("九键").trim()
+            else -> original
+        }
     }
 }

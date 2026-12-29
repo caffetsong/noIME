@@ -24,7 +24,7 @@ class DownloadMirrorsTest {
     /** hf-mirror 大文件常被限速：同一个文件魔搭也有时，国内先走魔搭；海外仍先走原站。 */
     @Test fun chinaTriesModelScopeBeforeHfMirror() {
         val mirror = "https://hf-mirror.com/csukuangfj/m/resolve/abc/tokens.txt"
-        val ms = "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/tokens.txt"
+        val ms = "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/models/speech/tokens.txt"
         assertEquals(listOf(ms, mirror, hf, github), DownloadMirrors.candidates(hf, listOf(github, ms), preferDomestic = true))
         assertEquals(listOf(hf, github, ms, mirror), DownloadMirrors.candidates(hf, listOf(github, ms), preferDomestic = false))
     }

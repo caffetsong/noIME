@@ -11,7 +11,7 @@
 schema:
   schema_id: stroke
   name: "笔画"
-  version: "0.6-cyime4"
+  version: "0.6-cyime5"
   dependencies:
     - stroke_phrase
   author:
@@ -57,6 +57,17 @@ engine:
     # 日文汉字、韩文汉字、粤语字（设置 › 中文输入，默认关）：开关关着时这些字不出（11-20 他：仓颉、注音都要一样），见 lua/cyime_char_lists.lua。
     - lua_filter@*cyime_char_lists
     - lua_filter@*cyime_stroke_rank
+    # 设置 › 中文输入 › 中文输出 的几项（时间日期、表情、符号名、化学式、繁体输出）笔画也要生效（12-13 他：设置写什么就做到什么；
+    # GitHub 1002 笔画开了繁体输出打字时还是简体）。表按简体词查，所以放在转繁体之前；同注音、九键。
+    - cyime_datetime
+    - simplifier@cyime_emoji_all
+    - simplifier@emoji
+    - simplifier@cyime_symbols
+    - simplifier@cyime_chemistry
+    - simplifier@traditionalize
+    - simplifier@traditionalize_user
+    # 码表里简繁都有：转成繁体后「门」「門」是同一个字，去掉重复的。
+    - uniquifier
 
 speller:
   alphabet: "abcdefghijklmnopqrstuvwxyz*"
@@ -111,3 +122,36 @@ key_binder:
 
 recognizer:
   import_preset: default
+
+# 中文输出（设置 › 中文输入，默认关；输入法按键前按设置写这些选项，见 ImeSessionController.applyCandidateOptions）。
+emoji:
+  option_name: emoji
+  opencc_config: emoji.json
+  inherit_comment: false
+
+cyime_emoji_all:
+  option_name: cyime_emoji_all
+  opencc_config: cyime_emoji_all.json
+  inherit_comment: false
+
+cyime_symbols:
+  option_name: cyime_symbol_names
+  opencc_config: cyime_symbols.json
+  inherit_comment: false
+
+cyime_chemistry:
+  option_name: cyime_chemical_formulas
+  opencc_config: cyime_chemistry.json
+  inherit_comment: false
+
+traditionalize:
+  option_name: traditionalization
+  opencc_config: cyime_s2tw.json
+  tips: none
+  excluded_types: [user_table]
+
+traditionalize_user:
+  option_name: traditionalization
+  opencc_config: cyime_s2tw_user.json
+  tips: none
+  excluded_types: [simplified]

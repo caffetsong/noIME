@@ -14,8 +14,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import com.kingzcheung.xime.ui.theme.liveWindowPosition
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -36,20 +38,25 @@ fun BoxScope.NavigationStripBelowCard(
     surface: Modifier,
 ) {
     val span = card?.takeIf { followCard && it.width > 0f }
-    val hostX = remember { mutableFloatStateOf(0f) }
+    val view = LocalView.current
+    val windowLoc = remember { IntArray(2) }
+    val hostRootX = remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
     Box(
         Modifier.fillMaxWidth().height(height).align(Alignment.BottomCenter)
-            .onGloballyPositioned { hostX.floatValue = it.positionInWindow().x }
+            .onGloballyPositioned { hostRootX.floatValue = it.positionInRoot().x }
     ) {
         Box(
             (if (span == null) Modifier.fillMaxSize() else Modifier
-                .offset { IntOffset((span.left - hostX.floatValue).roundToInt(), 0) }
+                .offset {
+                    val liveHostX = view.liveWindowPosition(androidx.compose.ui.geometry.Offset(hostRootX.floatValue, 0f), windowLoc).x
+                    IntOffset((span.left - liveHostX).roundToInt(), 0)
+                }
                 .width(with(density) { span.width.toDp() })
                 .fillMaxSize())
                 .testTag("navigation-strip")
                 .onGloballyPositioned { coordinates ->
-                    val position = coordinates.positionInWindow()
+                    val position = view.liveWindowPosition(coordinates.positionInRoot(), windowLoc)
                     onBounds(android.graphics.Rect(
                         position.x.roundToInt(), position.y.roundToInt(),
                         (position.x + coordinates.size.width).roundToInt(),

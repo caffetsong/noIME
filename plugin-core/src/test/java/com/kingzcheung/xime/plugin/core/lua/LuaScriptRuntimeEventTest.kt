@@ -76,7 +76,12 @@ class LuaScriptRuntimeEventTest {
 
     @Test
     fun `conflated 连发多事件只保最新`() {
-        val runtime = LuaScriptRuntime("evt-conflated", writePlugin(recorderLua), "main.lua", NoopPluginConfigStore)
+        // 插件处理一条要花几毫秒，比连发一条慢得多。以前处理几乎不花时间，机器快、两个线程正好轮流跑时 20 条一条条都收得到，
+        // 一条也不用合并，测试就时好时坏（Actions 51251705457 count=20）。
+        val slowLua = recorderLua.replace("function plugin.onPluginEvent(eventType, payload)\n",
+            "function plugin.onPluginEvent(eventType, payload)\n  local n = 0\n  for i = 1, 200000 do n = n + i % 7 end\n")
+        assertTrue(slowLua != recorderLua)
+        val runtime = LuaScriptRuntime("evt-conflated", writePlugin(slowLua), "main.lua", NoopPluginConfigStore)
         runtime.initEvents(setOf(PluginEvent.TYPE_INPUT_CHANGED))
         assertTrue(runtime.load())
 

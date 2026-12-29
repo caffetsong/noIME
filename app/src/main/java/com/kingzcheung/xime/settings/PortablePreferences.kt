@@ -17,7 +17,8 @@ internal object PortablePreferences {
         "AddressEnglish" to Flag(Keyboard.ADDRESS_FIELDS_ENGLISH_KEY, true),
         "SymbolNames" to Flag(Keyboard.SYMBOL_NAMES_KEY, true),
         "CandidateEmoji" to Flag(Keyboard.CANDIDATE_EMOJI_KEY, true),
-        "GreekLetters" to Flag(Keyboard.GREEK_LETTERS_KEY, false),
+        "CandidateAllEmoji" to Flag(SettingsPreferences.KEY_CANDIDATE_ALL_EMOJI, true),
+        "GreekLetters" to Flag(Keyboard.GREEK_LETTERS_KEY, true),
         "DatetimeCandidates" to Flag(Keyboard.DATETIME_CANDIDATES_KEY, false),
         "SpaceCommitPrediction" to Flag("space_commit_association", false),
         "DeleteSkipsPrediction" to Flag("delete_skips_association", false),
@@ -43,8 +44,11 @@ internal object PortablePreferences {
     private val modes = listOf("light", "dark", "system")
     private val accents = mapOf(
         "blue" to "soft_blue", "lavender" to "lavender_purple", "system" to "dynamic",
+        com.kingzcheung.xime.ui.theme.FlatThemes.LEGACY_SAGE_ID to com.kingzcheung.xime.ui.theme.FlatThemes.SAGE_ID,
+        com.kingzcheung.xime.ui.theme.FlatThemes.LEGACY_AMBER_ID to com.kingzcheung.xime.ui.theme.FlatThemes.AMBER_ID,
     ) + listOf("pure_black", "purple_gray", "sakura_pink", "mint_green", "cream_beige",
-        "olivcelso_desert", "sunset_gradient", "aurora_gradient").associateWith { it }
+        "olivcelso_desert", "sunset_gradient", "aurora_gradient",
+        com.kingzcheung.xime.ui.theme.FlatThemes.SAGE_ID, com.kingzcheung.xime.ui.theme.FlatThemes.AMBER_ID).associateWith { it }
 
     data class Changes(
         val input: JsonObject,
@@ -89,7 +93,7 @@ internal object PortablePreferences {
                 "Theme" -> primitive.content in modes
                 "Accent" -> primitive.content in accents
                 "CandidateComments" -> primitive.content in setOf("auto", "show", "hide")
-                "CandidateCommentContent" -> primitive.content in setOf("pinyin", "gloss")
+                "CandidateCommentContent" -> primitive.content in setOf("pinyin", "gloss", "aux_code")
                 "PreeditPosition" -> primitive.content in setOf("inline", "candidate")
                 else -> false
             }) appearance[name] = value

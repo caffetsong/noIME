@@ -101,7 +101,9 @@ internal data class CapabilitiesConfig(
     @kotlinx.serialization.SerialName("offline_translate")
     val offlineTranslate: Boolean = false,
     /** 日语（方案和转换在宿主里，插件只管装没装）。 */
-    val japanese: Boolean = false
+    val japanese: Boolean = false,
+    /** 录音转文字（录音和转写页在宿主里，插件只管装没装）。 */
+    val transcribe: Boolean = false
 )
 
 @Serializable
@@ -195,7 +197,8 @@ private fun CapabilitiesConfig.toModel(): com.kingzcheung.xime.plugin.core.model
         contacts = contacts,
         caption = caption,
         offlineTranslate = offlineTranslate,
-        japanese = japanese
+        japanese = japanese,
+        transcribe = transcribe
     )
 }
 
@@ -341,6 +344,7 @@ class InstallerManager(
         expectedId: String? = null,
         expectedVersion: String? = null,
         publisher: Publisher? = null,
+        startDisabled: Boolean = false,
     ): InstallResult = withContext(Dispatchers.IO) {
         if (!pluginFile.exists()) {
             return@withContext InstallResult.Failure("插件文件不存在")
@@ -390,13 +394,13 @@ class InstallerManager(
         }
 
         installationLock.withLock {
-            installValidated(pluginFile, pluginConfig, pluginDir, entryScript, forceOverwrite, source, publisher)
+            installValidated(pluginFile, pluginConfig, pluginDir, entryScript, forceOverwrite, source, publisher, startDisabled)
         }
     }
 
     private fun installValidated(
         pluginFile: File, pluginConfig: PluginConfig, pluginDir: File, entryScript: String,
-        forceOverwrite: Boolean, source: PluginSource, publisher: Publisher?,
+        forceOverwrite: Boolean, source: PluginSource, publisher: Publisher?, startDisabled: Boolean = false,
     ): InstallResult {
         val pluginId = pluginConfig.id
         val existingPlugin = xmlManager.getPluginById(pluginId)
@@ -436,7 +440,7 @@ class InstallerManager(
                 versionName = pluginConfig.version,
                 path = entryFile.absolutePath,
                 type = pluginConfig.type,
-                enabled = existingPlugin?.enabled ?: (source != PluginSource.REMOTE),
+                enabled = if (startDisabled) false else existingPlugin?.enabled ?: (source != PluginSource.REMOTE),
                 installTime = existingPlugin?.installTime ?: System.currentTimeMillis(),
                 source = source,
                 publisher = effectivePublisher,
@@ -451,7 +455,8 @@ class InstallerManager(
                 capabilities = pluginConfig.capabilities
             )
 
-            if (source == PluginSource.REMOTE && existingPlugin == null) {
+            // startDisabled：从别的应用分享进来的包（#1036），装好先关着，用户在插件页看过再打开。
+            if (startDisabled || (source == PluginSource.REMOTE && existingPlugin == null)) {
                 com.kingzcheung.xime.plugin.core.config.PluginEnablementStore.setEnabled(context, pluginId, false)
             }
             if (existingPlugin != null) {
@@ -484,17 +489,18 @@ class InstallerManager(
         }
     }
 
-    suspend fun installPluginFromUri(uri: Uri): InstallResult = withContext(Dispatchers.IO) {
+    /** [startDisabled]：装好先关着（别的应用分享进来的，#1036）。 */
+    suspend fun installPluginFromUri(uri: Uri, startDisabled: Boolean = false): InstallResult = withContext(Dispatchers.IO) {
         if (uri.scheme == "file") {
             val file = File(uri.path ?: return@withContext InstallResult.Failure("无法解析文件路径"))
-            installPlugin(file, forceOverwrite = true, source = PluginSource.FILE)
+            installPlugin(file, forceOverwrite = true, source = PluginSource.FILE, startDisabled = startDisabled)
         } else {
             val tempFile = File(context.cacheDir, "plugin_import_${System.currentTimeMillis()}.xipk")
             try {
                 context.contentResolver.openInputStream(uri)?.use { input ->
                     tempFile.outputStream().use { output -> input.copyTo(output) }
                 } ?: return@withContext InstallResult.Failure("无法读取文件")
-                installPlugin(tempFile, forceOverwrite = true, source = PluginSource.FILE)
+                installPlugin(tempFile, forceOverwrite = true, source = PluginSource.FILE, startDisabled = startDisabled)
             } catch (e: Exception) {
                 InstallResult.Failure("插件导入失败: ${e.message}", e)
             } finally {

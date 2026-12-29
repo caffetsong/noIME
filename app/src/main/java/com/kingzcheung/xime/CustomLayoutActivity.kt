@@ -64,7 +64,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class CustomLayoutActivity : ComponentActivity() {
-    companion object { const val EXTRA_LANGUAGE = "layout_menu_language" }
+    companion object {
+        const val EXTRA_LANGUAGE = "layout_menu_language"
+        const val EXTRA_EDIT_LAYOUT_ID = "edit_layout_id"
+        const val EXTRA_COPY_BUILTIN_ID = "copy_builtin_id"
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -95,7 +99,9 @@ class CustomLayoutActivity : ComponentActivity() {
                         initialLanguage = intent.getStringExtra(EXTRA_LANGUAGE)?.let(InputLanguage::fromId),
                         editSymbols = intent.getBooleanExtra("edit_symbols", false),
                         symbolTarget = intent.getStringExtra("symbol_target"),
-                        createNew = savedInstanceState == null && intent.getBooleanExtra("create_layout", false)) { finish() }
+                        createNew = savedInstanceState == null && intent.getBooleanExtra("create_layout", false),
+                        initialEditLayoutId = if (savedInstanceState == null) intent.getStringExtra(EXTRA_EDIT_LAYOUT_ID) else null,
+                        initialCopyBuiltinId = if (savedInstanceState == null) intent.getStringExtra(EXTRA_COPY_BUILTIN_ID) else null) { finish() }
                 } }
             }
         }}
@@ -105,10 +111,13 @@ class CustomLayoutActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Boolean = false,
-    editSymbols: Boolean = false, symbolTarget: String? = null, initialLanguage: InputLanguage? = null, close: () -> Unit) {
+    editSymbols: Boolean = false, symbolTarget: String? = null, initialLanguage: InputLanguage? = null,
+    initialEditLayoutId: String? = null, initialCopyBuiltinId: String? = null, close: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var layouts by remember { mutableStateOf<List<CustomKeyboardLayout>>(emptyList()) }
+    var enabledSchemas by remember { mutableStateOf<List<String>>(emptyList()) }
+    var currentSchema by remember { mutableStateOf("") }
     var id by rememberSaveable { mutableStateOf<String?>(null) }
     var name by rememberSaveable { mutableStateOf("") }
     var rowText by rememberSaveable { mutableStateOf("") }
@@ -119,11 +128,14 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var importedExactSwipe by remember { mutableStateOf(DoublePinyinSchemes.importedExactSwipe(context)) }
-    var deleteId by remember { mutableStateOf<String?>(null) }
+    var deleteTarget by remember { mutableStateOf<CustomKeyboardLayout?>(null) }
+    var renameTarget by remember { mutableStateOf<CustomKeyboardLayout?>(null) }
     var discard by remember { mutableStateOf(false) }
     var symbols by rememberSaveable { mutableStateOf(editSymbols) }
     // 首次读取期间旋转也要继续新建。恢复已有草稿时，不能再用空白布局覆盖它。
     var pendingCreate by rememberSaveable { mutableStateOf(createNew) }
+    var pendingEditId by rememberSaveable { mutableStateOf(initialEditLayoutId) }
+    var pendingCopyId by rememberSaveable { mutableStateOf(initialCopyBuiltinId) }
     if (symbols) {
         com.kingzcheung.xime.ui.settings.QwertySymbolEditor(
             onBack = { if (editSymbols) close() else symbols = false }, initialTarget = symbolTarget)
@@ -134,6 +146,43 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
         widthText = encodeWidths(layout.widths)
         red = layout.redVowels; redMoved = layout.redMoved; selected = null; message = ""
     }
+    fun refreshState() {
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    Triple(
+                        CustomKeyboardLayouts.load(context),
+                        SchemaManager.getEnabledSchemas(context),
+                        SettingsPreferences.getCurrentSchema(context),
+                    )
+                }
+            }.onSuccess { (loaded, enabled, current) ->
+                layouts = loaded
+                enabledSchemas = enabled
+                currentSchema = current
+                if (id == null) {
+                    when {
+                        pendingEditId != null -> {
+                            loaded.firstOrNull { it.id == pendingEditId }?.let(::edit)
+                            pendingEditId = null
+                        }
+                        pendingCopyId != null -> {
+                            pendingCopyId?.let { copyId ->
+                                BuiltinLetterLayouts.find(copyId)?.let { preset ->
+                                    edit(preset.copy(id = CustomKeyboardLayout.fresh().id, name = (preset.name.take(27) + " 副本")))
+                                }
+                            }
+                            pendingCopyId = null
+                        }
+                        pendingCreate -> {
+                            edit(CustomKeyboardLayout.fresh())
+                            pendingCreate = false
+                        }
+                    }
+                }
+            }.onFailure { message = "无法读取布局：${it.message}" }
+        }
+    }
     fun draft() = CustomKeyboardLayout(id.orEmpty(), name.trim(), rowText.split('/').map { it.split(',') }, red, redMoved,
         decodeWidths(widthText))
     fun update(layout: CustomKeyboardLayout) {
@@ -142,15 +191,7 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
     }
     fun back() { if (id != null) discard = true else close() }
     BackHandler { back() }
-    LaunchedEffect(Unit) {
-        runCatching { withContext(Dispatchers.IO) { CustomKeyboardLayouts.load(context) } }
-            .onSuccess {
-                layouts = it
-                if (pendingCreate && id == null) edit(CustomKeyboardLayout.fresh())
-                pendingCreate = false
-            }
-            .onFailure { message = "无法读取布局：${it.message}" }
-    }
+    LaunchedEffect(Unit) { refreshState() }
     DisposableEffect(context) {
         val prefs = SettingsPreferences.getPrefsPublic(context)
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -163,10 +204,17 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
             TopAppBar(
-                title = { Text(if (id == null) "布局管理" else "编辑布局") },
+                title = { Text(if (id == null) "自定义布局" else "编辑布局") },
                 navigationIcon = {
                     IconButton(onClick = { back() }, enabled = !busy) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                    }
+                },
+                actions = {
+                    if (id == null) {
+                        IconButton(onClick = { if (!busy) edit(CustomKeyboardLayout.fresh()) }, enabled = !busy) {
+                            Icon(Icons.Default.Add, contentDescription = "新建布局")
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -174,28 +222,90 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
                     titleContentColor = MaterialTheme.colorScheme.onSurface)
             )
         },
-        floatingActionButton = {
-            if (id == null) FloatingActionButton(onClick = { if (!busy) edit(CustomKeyboardLayout.fresh()) },
-                containerColor = MaterialTheme.colorScheme.primary) {
-                Icon(Icons.Default.Add, contentDescription = "新建布局", tint = MaterialTheme.colorScheme.onPrimary)
-            }
-        }
     ) { paddingValues ->
     val page = Modifier.fillMaxSize().padding(paddingValues).imePadding()
     if (id == null) {
         com.kingzcheung.xime.ui.settings.LayoutMenuManagement(initialLanguage, message, page) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                com.kingzcheung.xime.ui.settings.SettingsGroupTitle("我创建的布局")
+                if (layouts.isEmpty()) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        DictionaryEmptyLine("还没有自定义布局，点下方按钮新建或复制内置布局")
+                    }
+                } else {
+                    layouts.forEach { layout ->
+                        val usedBy = com.kingzcheung.xime.ui.settings.CustomLayoutUsageResolver.usedByLabels(
+                            layoutId = layout.id,
+                            currentSchema = currentSchema,
+                            enabledSchemas = enabledSchemas,
+                            letterLanguages = LetterLayouts.languagesUsing(context, layout.id),
+                        )
+                        com.kingzcheung.xime.ui.settings.CustomLayoutPreviewCard(
+                            layout = layout,
+                            usedBy = usedBy,
+                            isCurrent = currentSchema == layout.id,
+                            enabled = !busy,
+                            onEdit = { edit(layout) },
+                            onRename = { renameTarget = layout },
+                            onCopy = { edit(layout.copy(id = CustomKeyboardLayout.fresh().id, name = (layout.name.take(27) + " 副本"))) },
+                            onViewFiles = {
+                                val encodedName = android.net.Uri.encode(layout.name)
+                                val route = "${com.kingzcheung.xime.ui.settings.SettingsRoutes.RimeFileBrowser}?schemaId=${layout.id}&schemaName=$encodedName"
+                                context.startActivity(com.kingzcheung.xime.service.settingsActivityIntent(context, route))
+                            },
+                            onDelete = { deleteTarget = layout },
+                        )
+                    }
+                }
+                com.kingzcheung.xime.ui.settings.AddCustomLayoutButton(enabled = !busy) {
+                    edit(CustomKeyboardLayout.fresh())
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                com.kingzcheung.xime.ui.settings.SettingsGroupTitle("内置特色布局")
+                BuiltinLetterLayouts.all.forEach { preset ->
+                    val presetEnabled = preset.id in enabledSchemas
+                    com.kingzcheung.xime.ui.settings.BuiltinLayoutPreviewCard(
+                        layout = preset,
+                        enabledInMenu = presetEnabled,
+                        isCurrent = currentSchema == preset.id,
+                        busy = busy,
+                        onToggleEnabled = { turnOn ->
+                            busy = true
+                            scope.launch {
+                                runCatching {
+                                    withContext(Dispatchers.IO) {
+                                        val list = SchemaManager.getEnabledSchemas(context).toMutableList()
+                                        if (turnOn) {
+                                            if (preset.id !in list) list.add(preset.id)
+                                        } else {
+                                            if (list.size <= 1) error("至少保留一个启用方案")
+                                            list.remove(preset.id)
+                                        }
+                                        SchemaManager.setEnabledSchemas(context, list)
+                                        if (!turnOn) com.kingzcheung.xime.rime.RimeConfigHelper.moveOffDisabledSchema(context)
+                                        com.kingzcheung.xime.rime.SchemaChangeApplier.request(context)
+                                    }
+                                }.onSuccess {
+                                    message = if (turnOn) "已启用「${preset.name}」" else "已停用「${preset.name}」"
+                                    refreshState()
+                                }.onFailure { message = it.message ?: "切换失败" }
+                                busy = false
+                            }
+                        },
+                        onCopyToCustom = {
+                            edit(preset.copy(id = CustomKeyboardLayout.fresh().id, name = (preset.name.take(27) + " 副本")))
+                        },
+                    )
+                }
+            }
             SettingsSection(title = com.kingzcheung.xime.ui.settings.KEY_EDITOR_TITLE) {
                 SettingsListRow("26键", "固定字母排列 · 各输入方案共用符号") {
                     TextButton(onClick = { symbols = true }) { Text("编辑符号") }
-                }
-            }
-            SettingsSection(title = "我的布局") {
-                if (layouts.isEmpty()) DictionaryEmptyLine("还没有自定义布局，点 + 新建")
-                layouts.forEachIndexed { index, layout ->
-                    if (index > 0) SettingsRowDivider()
-                    CustomLayoutRow(layout, enabled = !busy, onEdit = { edit(layout) },
-                        onCopy = { edit(layout.copy(id = CustomKeyboardLayout.fresh().id, name = (layout.name.take(27) + " 副本"))) },
-                        onDelete = { deleteId = layout.id })
                 }
             }
             if (layouts.any { it.mergedGroups.isNotEmpty() }) SettingsSection(title = "导入方案配合并键") {
@@ -236,7 +346,7 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
             val prefs = rememberKeyboardInputPreferences()
             var autoShift by remember { mutableFloatStateOf(1.5f) }
             var autoDelete by remember { mutableFloatStateOf(1.5f) }
-            if (!layout.honeycomb) Text("Shift 和退格可单独调宽，默认跟随方案和屏宽。",
+            if (!layout.specialGrid) Text("Shift 和退格可单独调宽，默认跟随方案和屏宽。",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             CustomLayoutGrid(layout, selected, !busy, themeId, dark, prefs, { shift, delete ->
                 autoShift = shift
@@ -247,13 +357,17 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
                 update(changed)
             })
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("独立分号键", modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text("中排显示分号键")
+                    Text("在第二排增加分号键，也可长按拖到其他位置", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 Switch(checked = layout.hasSemicolon(), onCheckedChange = { update(layout.setSemicolonEnabled(it)); selected = null }, enabled = !busy,
                     colors = settingsSwitchColors())
             }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { selected?.let { update(layout.merge(it)) }; selected = null },
-                    enabled = !busy && selected != null && layout.merge(selected!!) != layout) { Text("合并右侧") }
+                    enabled = !busy && selected?.let { layout.merge(it) != layout } == true) { Text("合并右侧") }
                 OutlinedButton(onClick = { selected?.let { update(layout.split(it)) }; selected = null },
                     enabled = !busy && selected?.length == 2) { Text("拆分") }
                 TextButton(onClick = { update(layout.copy(rows = listOf("qwertyuiop", "asdfghjkl_", "zxcvbnm").map { it.map(Char::toString) }, widths = emptyMap())); selected = null }, enabled = !busy) { Text("恢复原位") }
@@ -296,14 +410,14 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
                 Text("强调改位字母", modifier = Modifier.weight(1f))
                 Switch(checked = redMoved, onCheckedChange = { redMoved = it }, enabled = !busy, colors = settingsSwitchColors())
             }
-            Text("开启后，对应字母的文字和按键底色随主题强调；两个选项均关闭时使用普通按键颜色。备用空位不显示在键盘中。只有开启“独立分号键”才增加分号按键。", style = MaterialTheme.typography.bodySmall)
+            Text("开启后，对应字母的文字和按键底色随主题强调；两个选项均关闭时使用普通按键颜色。备用空位不显示在键盘中。只有开启“中排显示分号键”才增加分号按键。", style = MaterialTheme.typography.bodySmall)
             }
             }
             Button(modifier = Modifier.fillMaxWidth(), enabled = !busy && layout.valid(), onClick = {
                 busy = true; message = "正在保存布局…"
                 scope.launch {
                     runCatching { withContext(Dispatchers.IO) { CustomKeyboardLayouts.save(context, layout); CustomKeyboardLayouts.load(context) } }
-                        .onSuccess { layouts = it; id = null; message = SettingsPreferences.getPrefsPublic(context).getString(CustomKeyboardLayouts.STATUS, "已保存").orEmpty() }
+                        .onSuccess { layouts = it; id = null; message = SettingsPreferences.getPrefsPublic(context).getString(CustomKeyboardLayouts.STATUS, "已保存").orEmpty(); refreshState() }
                         .onFailure { message = "保存失败：${it.message}" }
                     busy = false
                 }
@@ -315,34 +429,54 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
     if (discard) AlertDialog(onDismissRequest = { discard = false }, title = { Text("放弃未保存的修改？") },
         confirmButton = { TextButton(onClick = { discard = false; id = null }) { Text("放弃") } },
         dismissButton = { TextButton(onClick = { discard = false }) { Text("继续编辑") } })
-    deleteId?.let { target -> AlertDialog(onDismissRequest = { deleteId = null }, title = { Text("删除自定义布局？") },
-        text = { Text("仅删除此布局，保留词库和学习记录。若正在使用此布局，将切换至中文 26 键。") },
-        confirmButton = { TextButton(onClick = {
-            deleteId = null; busy = true
-            scope.launch {
-                runCatching { withContext(Dispatchers.IO) { CustomKeyboardLayouts.delete(context, target); CustomKeyboardLayouts.load(context) } }
-                    .onSuccess { layouts = it; message = "布局已删除" }.onFailure { message = "删除失败：${it.message}" }
-                busy = false
-            }
-        }) { Text("删除") } }, dismissButton = { TextButton(onClick = { deleteId = null }) { Text("取消") } }) }
-}
-
-/** 布局管理里的一个布局：点整行编辑，复制和删除在「更多」里，和词库页的一行一样。 */
-@Composable
-private fun CustomLayoutRow(layout: CustomKeyboardLayout, enabled: Boolean,
-    onEdit: () -> Unit, onCopy: () -> Unit, onDelete: () -> Unit) {
-    var menu by remember { mutableStateOf(false) }
-    SettingsListRow(layout.name, "${layout.typingRows().sumOf { it.size }}个按键 · ${layout.movedLetters().size}个字母改位",
-        Modifier.clickable(enabled = enabled, onClick = onEdit)) {
-        Box {
-            IconButton(onClick = { menu = true }, enabled = enabled) { Icon(Icons.Default.MoreVert, "更多") }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("编辑") }, onClick = { menu = false; onEdit() })
-                DropdownMenuItem(text = { Text("复制") }, onClick = { menu = false; onCopy() })
-                DropdownMenuItem(text = { Text("删除", color = MaterialTheme.colorScheme.error) },
-                    onClick = { menu = false; onDelete() })
-            }
-        }
+    deleteTarget?.let { target ->
+        val usedBy = com.kingzcheung.xime.ui.settings.CustomLayoutUsageResolver.usedByLabels(
+            layoutId = target.id,
+            currentSchema = currentSchema,
+            enabledSchemas = enabledSchemas,
+            letterLanguages = LetterLayouts.languagesUsing(context, target.id),
+        )
+        com.kingzcheung.xime.ui.settings.DeleteCustomLayoutDialog(
+            layoutName = target.name,
+            usedBy = usedBy,
+            onConfirm = {
+                deleteTarget = null; busy = true
+                scope.launch {
+                    runCatching {
+                        withContext(Dispatchers.IO) {
+                            CustomKeyboardLayouts.delete(context, target.id)
+                            com.kingzcheung.xime.rime.SchemaChangeApplier.request(context)
+                        }
+                    }.onSuccess {
+                        message = "已删除「${target.name}」"
+                        refreshState()
+                    }.onFailure { message = "删除失败：${it.message}" }
+                    busy = false
+                }
+            },
+            onDismiss = { deleteTarget = null },
+        )
+    }
+    renameTarget?.let { target ->
+        com.kingzcheung.xime.ui.settings.RenameCustomLayoutDialog(
+            currentName = target.name,
+            onConfirm = { newName ->
+                renameTarget = null; busy = true
+                scope.launch {
+                    runCatching {
+                        withContext(Dispatchers.IO) {
+                            CustomKeyboardLayouts.rename(context, target.id, newName)
+                            com.kingzcheung.xime.rime.SchemaChangeApplier.request(context)
+                        }
+                    }.onSuccess {
+                        message = "已重命名为「$newName」"
+                        refreshState()
+                    }.onFailure { message = "重命名失败：${it.message}" }
+                    busy = false
+                }
+            },
+            onDismiss = { renameTarget = null },
+        )
     }
 }
 
@@ -374,7 +508,8 @@ private fun CustomLayoutGrid(layout: CustomKeyboardLayout, selected: String?, en
     val dragConfig = remember(config) { object : ViewConfiguration by config { override val longPressTimeoutMillis = 300L } }
     CompositionLocalProvider(LocalViewConfiguration provides dragConfig) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            BoxWithConstraints(Modifier.fillMaxWidth().height(186.dp).onGloballyPositioned { origin = it.boundsInRoot().topLeft }) {
+            val gridHeight = (layout.rows.size * 64 - 6).coerceAtLeast(186).dp
+            BoxWithConstraints(Modifier.fillMaxWidth().height(gridHeight).onGloballyPositioned { origin = it.boundsInRoot().topLeft }) {
                 val slot = (maxWidth - 27.dp) / 10
                 val pitch = slot + 3.dp
                 val frame = letterKeyboardFrame(layout.typingRows())
@@ -447,7 +582,9 @@ private fun CustomLayoutGrid(layout: CustomKeyboardLayout, selected: String?, en
                     }
                 }
             }
-            if (dragging != null) Text("${dragging!!.uppercase()} → ${target?.uppercase() ?: "拖到目标按键"}", style = MaterialTheme.typography.labelMedium)
+            dragging?.let { dragKey ->
+                Text("${dragKey.uppercase()} → ${target?.uppercase() ?: "拖到目标按键"}", style = MaterialTheme.typography.labelMedium)
+            }
         }
     }
 }

@@ -23,12 +23,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
- * 日语词库和转换引擎的状态（「语言与方案」的日语一行、日语插件页）：
+ * 日语词库和转换引擎的状态（「语言与方案」的日语一行，同西班牙语等的 WordListStatus）：
  * 缺的写出大小和「下载」，下载中写进度，失败写原因和「重试」，下好了正在解开写「正在准备」。
- * 都好了不占地方；[showReady] 时（插件页）写一句已装好。
+ * 都好了不占地方。下载的文件列在「扩展 › 模型 › 语言」。
  */
 @Composable
-internal fun JapanesePackStatus(modifier: Modifier = Modifier, showReady: Boolean = false) {
+internal fun JapanesePackStatus(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val states by ModelManager.downloadStates.collectAsState()
     val installed by ModelManager.installedRevision.collectAsState()
@@ -46,10 +46,9 @@ internal fun JapanesePackStatus(modifier: Modifier = Modifier, showReady: Boolea
     val isReady = ready ?: return
     val downloading = missing.firstNotNullOfOrNull { states[it.id] as? ModelDownloadState.Downloading }
     val failed = missing.firstNotNullOfOrNull { states[it.id] as? ModelDownloadState.Error }
-    if (isReady && !showReady) return
+    if (isReady) return
     Column(modifier.testTag("japanese-pack-status")) {
         val text = when {
-            isReady -> "日语已装好，在「语言与方案」里开关。"
             downloading != null -> if (downloading.progress > 0f) "正在下载日语词库 ${(downloading.progress * 100).toInt()}%…" else "正在下载日语词库…"
             failed != null -> "日语词库下载失败：${failed.message}"
             missing.isEmpty() -> "正在准备日语词库…"

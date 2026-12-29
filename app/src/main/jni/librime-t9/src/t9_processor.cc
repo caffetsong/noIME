@@ -1,3 +1,4 @@
+#include "learned_given_name.h"
 #include "t9_processor.h"
 #include "t9_rail_choice.h"
 #include <rime/candidate.h>
@@ -20,11 +21,12 @@
 #include <algorithm>
 #include <atomic>
 #include <set>
+#include <unordered_set>
 
+#include "learned_context.h"
 #include "t9_log.h"
 #include "t9_right_commit_utils.h"  // ParseSyllables
 #include "t9_pinyin_map.h"           // NormalizePinyinComment（声调归一化，统一入口）
-#include "t9_digit_userdict.h"      // 数字序列用户词召回（方案 A）
 
 namespace rime {
 
@@ -114,6 +116,9 @@ T9Processor::T9Processor(const Ticket& ticket) : Processor(ticket) {
         if (user_dict_) {
             user_dict_->Load();
             if (dict_) user_dict_->Attach(dict_->primary_table(), dict_->prism());
+            if (auto* schema = ticket.schema)
+                if (auto* config = schema->config()) config->GetBool("t9/learned_context", &context_learning_);
+            if (context_learning_) user_dict_->set_context_learning(true);
         }
     }
     if (auto dictionary = Dictionary::Require("dictionary")) {
@@ -157,6 +162,8 @@ ProcessResult T9Processor::ProcessKeyEvent(const KeyEvent& key_event) {
     int ch = key_event.keycode();
     Context* ctx = engine_->context();
     string cur_input = ctx->input();
+    if (context_learning_ && undo_model_.commit_captures().empty())
+        commit_before_ = ctx->get_property("cyime_left_context");
 
     T9LOG("ProcessKeyEvent: ch=%d('%c'), cur_input='%s', buf='%s'",
           ch, (ch >= 32 && ch < 127) ? (char)ch : '?',
@@ -485,6 +492,60 @@ void T9Processor::HandleSelectionReplacementChoice(const SyllableOption& option)
 bool T9Processor::SelectCandidate(const std::string& candidate_pinyin,
                                    const std::string& candidate_text,
                                    int candidate_text_length) {
+    if (candidate_pinyin.empty()) {
+        // 表情按它对应的那个词的读音用掉数字，剩下的接着选。
+        if (const auto source = PartialSource(candidate_text)) {
+            const int length = static_cast<int>(std::count_if(source->text.begin(), source->text.end(),
+                [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }));
+            return ChooseWord(source->reading, source->text, length, source->text == candidate_text);
+        }
+    }
+    return ChooseWord(ReadingOf(candidate_pinyin, candidate_text), candidate_text, candidate_text_length, true);
+}
+
+std::string T9Processor::ReadingOf(const std::string& shown, const std::string& text) const {
+    static const std::unordered_set<std::string> kSyllables(T9PinyinMap::PinyinList().begin(),
+                                                            T9PinyinMap::PinyinList().end());
+    const auto spells = [&text](const std::string& comment) {
+        const auto syllables = ParseSyllables(NormalizePinyinComment(comment));
+        return !syllables.empty() &&
+            static_cast<int64_t>(syllables.size()) == std::count_if(text.begin(), text.end(),
+                [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }) &&
+            std::all_of(syllables.begin(), syllables.end(),
+                [](const std::string& s) { return kSyllables.count(s) > 0; });
+    };
+    if (text.empty() || spells(shown)) return shown;
+    for (const auto& entry : phrase_code_cache_)
+        if (entry.text == text && spells(entry.comment)) return entry.comment;
+    return shown;
+}
+
+std::optional<T9Processor::SourceWord> T9Processor::PartialSource(const std::string& candidate_text) const {
+    const auto* ctx = engine_->context();
+    if (!ctx || candidate_text.empty()) return std::nullopt;
+    const std::string& input = ctx->input();
+    for (const auto& seg : ctx->composition()) {
+        if (!seg.menu) continue;
+        // 只看已经列出来的候选，点得到的都在里面（同 QueryRimeConsumedDigits）。
+        const size_t n = seg.menu->candidate_count();
+        for (size_t i = 0; i < n; ++i) {
+            const auto cand = seg.menu->GetCandidateAt(i);
+            if (!cand || cand->text() != candidate_text || !cand->comment().empty()) continue;
+            if (cand->end() >= input.size() ||
+                input.find_first_not_of("' ", cand->end()) == std::string::npos) return std::nullopt;
+            const auto word = Candidate::GetGenuineCandidate(cand);
+            // 左栏选过音节时靠读音算用掉几位；没有读音就算不出，照旧整段上屏。
+            const std::string reading = ReadingOf(word->comment(), word->text());
+            if (reading.empty() && !input_buffer_.selections.empty()) return std::nullopt;
+            return SourceWord{reading, word->text()};
+        }
+    }
+    return std::nullopt;
+}
+
+bool T9Processor::ChooseWord(const std::string& candidate_pinyin,
+                             const std::string& candidate_text,
+                             int candidate_text_length, bool learn) {
     // ── 诊断日志：入口状态 ──
     T9_SCOPED_TIMER_TAG("T9Processor", "SelectCandidate");
     T9_PERF_SCOPED_TIMER("[T9] SelectCandidate");
@@ -543,6 +604,7 @@ bool T9Processor::SelectCandidate(const std::string& candidate_pinyin,
         QueryRimeConsumedDigits(candidate_pinyin, candidate_text, &captured,
                                 &is_t9_user, &candidate_end);
     CaptureFromReading(candidate_pinyin, candidate_text, &captured);
+    if (!learn) captured = {};
     if (rime_consumed >= 0 && !input_buffer_.selections.empty()) {
         // 双拼九键：选中段在 RIME input 里是双拼键位（一个字母一个键），按段换算成键数，
         // 只选了前半段的候选（选 gua、hao 后选「挂」）不能算成全消费。对不上时照旧。
@@ -563,7 +625,8 @@ bool T9Processor::SelectCandidate(const std::string& candidate_pinyin,
           !input_buffer_.selections.empty() ? 1 : 0);
     // One capture per selected segment, even when its code is unavailable, so undo
     // always removes the matching selection. Missing codes must not be guessed.
-    undo_model_.PushCommitCapture(captured.text, captured.code, captured.table_code);
+    MarkChangedFromOffered(&captured);
+    undo_model_.PushCommitCapture(captured);
     pending_fullcommit_capture_.reset();
     bool complete_capture = true;
     for (const auto& capture : undo_model_.commit_captures()) {
@@ -791,7 +854,20 @@ bool T9Processor::WriteDictEntry(const std::string& text,
     user_dict_->Load();
     const char* op = commits > 0 ? "Memorize" : "Forget";
     if (user_dict_->UpdateEntry(entry, commits)) {
+        if (commits > 0) cyime::LearnGivenName(user_dict_.get(), entry);
         T9LOG(">> %sEntry OK: '%s'", op, text.c_str());
+        // learned_evidence.h, 5.: the word was chosen for these keys, so every other learned word the same keys
+        // spell (9443: 资格 beside 一个, another reading altogether) gives way by one choice. Full pinyin only: the
+        // keys of a syllable are the digits of its letters.
+        std::string spelled, keys;
+        if (commits > 0 && full_pinyin_ && user_dict_->SpellCode(code, &spelled)) {
+            for (char c : spelled) {
+                if (c == ' ') continue;
+                if (c < 'a' || c > 'z') { keys.clear(); break; }
+                keys += "22233344455566677778889999"[c - 'a'];
+            }
+            if (!keys.empty()) user_dict_->YieldOthers(keys, " '", text, 1.0);
+        }
         return true;
     }
     T9LOG(">> %sEntry FAIL: '%s'", op, text.c_str());
@@ -888,7 +964,8 @@ std::optional<bool> T9Processor::SelectLetterCandidate(const std::string& candid
     while (rest < input.size() && (input[rest] == manual_delimiter_ || input[rest] == ' ' || input[rest] == '\''))
         ++rest;
     // 每段一条调频捕获，整句选完后和数字串一样整句记忆（MemorizeEntry）。
-    undo_model_.PushCommitCapture(captured.text, captured.code, captured.table_code);
+    MarkChangedFromOffered(&captured);
+    undo_model_.PushCommitCapture(captured);
     pending_fullcommit_capture_.reset();
     if (rest >= input.size()) {
         bool complete = true;
@@ -1090,6 +1167,10 @@ bool T9Processor::MemorizeEntry(const std::string& text,
             if (!part.table_code.empty() && (!english_user_dict_ ||
                 !english_user_dict_->loaded() || english_user_dict_->readonly())) return false;
         }
+        // One commit, so that 「删掉刚打的词不学习」 can take all of it back (UserDictionary::Unlearn).
+        const bool one_commit = !IncognitoActive(engine_) && user_dict_ && user_dict_->loaded() &&
+            !user_dict_->readonly() && user_dict_->Load() && user_dict_->NewTransaction();
+        if (one_commit) user_dict_->NoteCommit(text);
         bool result = true;
         std::string chinese_text;
         Code chinese_code;
@@ -1114,6 +1195,8 @@ bool T9Processor::MemorizeEntry(const std::string& text,
             }
         }
         flush_chinese();
+        if (one_commit) user_dict_->CommitPendingTransaction();
+        if (result) LearnContextOfCommit(*capture);
         return result;
     }
     if (pinyin.empty()) return false;
@@ -1122,6 +1205,47 @@ bool T9Processor::MemorizeEntry(const std::string& text,
     // Do not report success by writing to the retired digit dictionary: it has
     // no active recall path and cannot affect subsequent candidate ordering.
     return WriteDictEntry(text, entry.code, 1);
+}
+
+// A first candidate taken after a part of the sentence was picked: by hand when the candidate that led for all the
+// keys, before anything was picked, had other characters where this text now stands (learned_context.h,
+// ChangedFromOffered). The letter layouts: ScriptTranslator::ChangedWhatWasOffered.
+void T9Processor::MarkChangedFromOffered(T9CommitCapture* captured) const {
+    if (captured->by_hand || !captured->valid() || !captured->table_code.empty()) return;
+    const auto& captures = undo_model_.commit_captures();
+    size_t first = 0;
+    while (first < captures.size() && captures[first].led.empty()) ++first;
+    if (first == captures.size()) return;
+    std::string taken;
+    for (size_t i = first; i < captures.size(); ++i) taken += captures[i].text;
+    captured->by_hand = cyime::ChangedFromOffered(captures[first].led, taken, captured->text);
+}
+
+// learned_context.h: every Chinese word of the commit is counted after the characters before it, a pick past the
+// first candidate 1, a first candidate taken as it stood cyime::kAccepted. A word from the English dictionary is not
+// counted; it stands in the text before the next word, where a letter starts the text anew.
+void T9Processor::LearnContextOfCommit(const std::vector<T9CommitCapture>& capture) {
+    if (!context_learning_ || !user_dict_ || IncognitoActive(engine_)) return;
+    std::string before = !commit_before_.empty() && commit_before_[0] == '\x1e'
+        ? user_dict_->TypedHere(commit_before_.substr(1)) : std::string(1, cyime::kUnknownBefore);
+    std::string text;
+    for (const auto& part : capture) {
+        if (part.table_code.empty()) {
+            const double amount = part.by_hand ? 1.0 : cyime::kAccepted;
+            if (part.words.empty()) {
+                user_dict_->LearnContext(before, part.text, amount);
+            } else {
+                std::string at = before;
+                for (const auto& word : part.words) {
+                    user_dict_->LearnContext(at, word, amount);
+                    at += word;
+                }
+            }
+        }
+        before += part.text;
+        text += part.text;
+    }
+    user_dict_->EndContextCommit(text);
 }
 
 bool T9Processor::ForgetEntry(const std::string& text,
@@ -1177,13 +1301,17 @@ int T9Processor::QueryRimeConsumedDigits(
             // （"jì huà"），而 UI comment 经方案 lua 处理为无声调（"ji hua"）。
             // 精确比较会漏匹配 → 调频码捕获失败 → fallback 命中轻声音节。
             // 归一化后两者同为 "jihua"；多音字（yínháng/yínxíng）仍可区分。
-            if (NormalizePinyinComment(genuine->comment()) !=
-                NormalizePinyinComment(requested_comment))
-                continue;
             // 注释歧义根治：Kotlin 同时传入候选文本，双条件精确定位用户点选
             // 的候选（如 几股/击鼓 同注释 "ji gu"），避免捕获同注释他词的码。
             // text 为空（兼容/异常兜底）时退化为仅按注释匹配的旧行为。
-            if (match_text && genuine->text() != candidate_text) continue;
+            bool same = NormalizePinyinComment(genuine->comment()) ==
+                NormalizePinyinComment(requested_comment) &&
+                (!match_text || genuine->text() == candidate_text);
+            // 导入的方案会用 Lua 把候选旁的读音换成辅助码、或者去掉（万象），这时按显示的字和它原来的读音认（#820）。
+            if (!same && match_text && cand->text() == candidate_text)
+                same = NormalizePinyinComment(ReadingOf(cand->comment(), candidate_text)) ==
+                    NormalizePinyinComment(requested_comment);
+            if (!same) continue;
             // T9 用户词识别：候选 type=="t9_user"（历史遗留类型，
             // t9_user_translator 已移除后正常候选不会再命中；防御性保留）。
             if (out_is_t9_user) *out_is_t9_user = (genuine->type() == "t9_user");
@@ -1214,6 +1342,17 @@ int T9Processor::QueryRimeConsumedDigits(
                         *capture = {genuine->text(), cached, ""};
                     }
                 }
+            }
+            if (capture && capture->valid() && capture->table_code.empty()) {
+                // learned_context.h: past the first candidate is a choice made by hand; a sentence is counted word
+                // by word.
+                capture->by_hand = i > 0;
+                if (i > 0)
+                    if (auto first = Candidate::GetGenuineCandidate(seg.menu->GetCandidateAt(0)))
+                        if (first->start() == genuine->start() && first->end() > genuine->end())
+                            capture->led = first->text();
+                if (auto sentence = As<Sentence>(genuine))
+                    for (const auto& word : sentence->components()) capture->words.push_back(word.text);
             }
             size_t end = genuine->end();
             if (out_end) *out_end = end;

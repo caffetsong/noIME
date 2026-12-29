@@ -14,6 +14,7 @@
 #   ./run_t9_tests.sh --rebuild          # 强制重新构建
 #   ./run_t9_tests.sh --no-build         # 跳过构建，直接运行
 #   ./run_t9_tests.sh -v                 # 详细输出
+#   ./run_t9_tests.sh --android SERIAL   # 用 Android SDK 里的 NDK、cmake、ninja 编，推到这台设备上跑（Windows 电脑上没有本机编译器时用）
 #   ./run_t9_tests.sh --help             # 显示帮助
 # ─────────────────────────────────────────────────────────────
 set -euo pipefail
@@ -28,6 +29,7 @@ FILTER=""
 DO_BUILD=true
 REBUILD=false
 VERBOSE=false
+ANDROID_SERIAL=""
 
 # 颜色输出
 RED='\033[0;31m'
@@ -55,6 +57,10 @@ while [[ $# -gt 0 ]]; do
             VERBOSE=true
             shift
             ;;
+        --android)
+            ANDROID_SERIAL="$2"
+            shift 2
+            ;;
         -h|--help)
             echo "用法: $0 [选项]"
             echo ""
@@ -63,6 +69,7 @@ while [[ $# -gt 0 ]]; do
             echo "  --no-build             跳过构建，直接运行现有测试"
             echo "  --rebuild              强制重新构建（删除 build_test 目录）"
             echo "  -v, --verbose          详细输出（显示 cmake 构建细节）"
+            echo "  --android SERIAL       用 Android SDK 的 NDK 编，推到设备 /data/local/tmp/t9_test 上跑，跑完删掉"
             echo "  -h, --help             显示此帮助"
             echo ""
             echo "示例:"
@@ -82,6 +89,59 @@ while [[ $# -gt 0 ]]; do
             ;;
     esac
 done
+
+# ── 在 Android 设备上跑：Windows 电脑上没有本机编译器（原来的 build_test 是 WSL 编的，WSL 已经不用） ──
+if [ -n "$ANDROID_SERIAL" ]; then
+    SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-${LOCALAPPDATA:-$HOME/AppData/Local}/Android/Sdk}}"
+    SDK="$(cd "$SDK" 2>/dev/null && pwd)" || { echo -e "${RED}找不到 Android SDK（设 ANDROID_SDK_ROOT）${NC}"; exit 1; }
+    NDK="$(ls -d "$SDK"/ndk/*/ 2>/dev/null | sort -V | tail -1)"
+    CMAKE_BIN="$(ls -d "$SDK"/cmake/*/bin 2>/dev/null | sort -V | tail -1)"
+    [ -n "$NDK" ] && [ -n "$CMAKE_BIN" ] || { echo -e "${RED}SDK 里没有 ndk 或 cmake：$SDK${NC}"; exit 1; }
+    EXE=""; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=".exe" ;; esac
+    winpath() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else echo "$1"; fi; }
+    # Git Bash 会把 /data/... 当成本机路径改写，设备上的路径不许改写（本机路径已经用 winpath 写成 D:/...）。
+    ADB="env MSYS_NO_PATHCONV=1 adb -s $ANDROID_SERIAL"
+    ABI="$($ADB shell getprop ro.product.cpu.abi | tr -d '\r')"
+    [ -n "$ABI" ] || { echo -e "${RED}设备 $ANDROID_SERIAL 没连上${NC}"; exit 1; }
+    BUILD_DIR="${SCRIPT_DIR}/build_test_android_${ABI}"
+    REMOTE=/data/local/tmp/t9_test
+    echo -e "${YELLOW}  T9 单元测试（设备 ${ANDROID_SERIAL}，${ABI}）  过滤: ${FILTER:-无}${NC}"
+    if $DO_BUILD; then
+        $REBUILD && rm -rf "${BUILD_DIR}"
+        if [ ! -f "${BUILD_DIR}/CMakeCache.txt" ]; then
+            MSYS_NO_PATHCONV=1 "${CMAKE_BIN}/cmake${EXE}" -S "$(winpath "${SCRIPT_DIR}")" -B "$(winpath "${BUILD_DIR}")" -G Ninja \
+              -DCMAKE_MAKE_PROGRAM="$(winpath "${CMAKE_BIN}/ninja${EXE}")" \
+              -DCMAKE_TOOLCHAIN_FILE="$(winpath "${NDK}")/build/cmake/android.toolchain.cmake" \
+              -DANDROID_ABI="${ABI}" -DANDROID_PLATFORM=android-28 -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release \
+              -DT9_BUILD_TESTS=ON -DT9_GTEST_DIR="$(winpath "${GTEST_DIR}")" -DT9_DEVICE_DIR="${REMOTE}" -Wno-dev 2>&1 | tail -3
+        fi
+        "${CMAKE_BIN}/cmake${EXE}" --build "$(winpath "${BUILD_DIR}")" --target t9_test -j"${JOBS}" 2>&1 | tail -3
+    fi
+    [ -f "${BUILD_DIR}/t9_test" ] || { echo -e "${RED}  ✗ t9_test 没编出来${NC}"; exit 1; }
+    # 有的测试读仓库里的文件（两份 librime 补丁、整句打分源码、方案配置），按相对仓库根的位置推过去。
+    REPO="$(cd "${SCRIPT_DIR}/../../../../.." && pwd)"
+    REPO_FILES="app/src/main/jni/cmake/RimeDictionary.patch patches/cyime-librime.patch
+        app/src/main/jni/cyime_rime/t9_sentence_rescore.cc app/src/main/jni/cyime_rime/t9_joint_decoder.cc
+        app/src/main/jni/cyime_rime/t9_script_options.cc
+        app/src/main/jni/librime_jni/candidate_policy.cc
+        app/src/main/assets/rime_chinese/pinyin_14jian.schema.yaml app/src/main/assets/rime_chinese/double_pinyin_flypy_14jian.schema.yaml
+        app/src/main/assets/rime_chinese/t9_pinyin.schema.yaml
+        app/build-logic/tasks-chinese.gradle.kts"
+    $ADB shell "rm -rf ${REMOTE} && mkdir -p ${REMOTE}/tmp" >/dev/null
+    $ADB push "$(winpath "${BUILD_DIR}/t9_test")" "${REMOTE}/t9_test" >/dev/null
+    for f in $REPO_FILES; do
+        $ADB shell "mkdir -p ${REMOTE}/repo/$(dirname "$f")" >/dev/null
+        $ADB push "$(winpath "${REPO}/$f")" "${REMOTE}/repo/$f" >/dev/null
+    done
+    set +e
+    $ADB shell "cd ${REMOTE} && chmod 755 t9_test && TMPDIR=${REMOTE}/tmp ./t9_test ${FILTER:+--gtest_filter='${FILTER}'}; echo T9_EXIT=\$?" > "${BUILD_DIR}/last-run.txt" 2>&1
+    set -e
+    tr -d '\r' < "${BUILD_DIR}/last-run.txt" | grep -v '^T9_EXIT='
+    EXIT_CODE="$(tr -d '\r' < "${BUILD_DIR}/last-run.txt" | sed -n 's/^T9_EXIT=//p' | tail -1)"
+    $ADB shell "rm -rf ${REMOTE}" >/dev/null
+    [ "${EXIT_CODE:-1}" = 0 ] && echo -e "${GREEN}  ✓ 单元测试通过${NC}" || echo -e "${RED}  ✗ 单元测试失败 (exit code: ${EXIT_CODE:-没拿到})${NC}"
+    exit "${EXIT_CODE:-1}"
+fi
 
 # ── 打印标题 ──
 echo -e "${YELLOW}══════════════════════════════════════════════${NC}"

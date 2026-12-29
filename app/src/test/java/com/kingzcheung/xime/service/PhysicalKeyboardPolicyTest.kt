@@ -98,7 +98,11 @@ class PhysicalKeyboardPolicyTest {
     @Test fun `only displayed numbered candidates claim digits`() {
         assertEquals(HardwareCandidateDecision.Confirm(1, false), physicalCandidateDecision(HardwareCandidateKey.DIGIT, source(composing), true, 1))
         val suggestions = source(CandidateState(associationCandidates = listOf("世界", "朋友")))
-        assertEquals(HardwareCandidateDecision.Confirm(0, true), physicalCandidateDecision(HardwareCandidateKey.DIGIT, suggestions, false, 0))
+        // 他 12-16：一句话打完出着联想，光按数字是打数字，不选联想；注音 Shift/Ctrl+数字照旧选。
+        for (digit in 0..1) assertEquals(HardwareCandidateDecision.DefaultInput,
+            physicalCandidateDecision(HardwareCandidateKey.DIGIT, suggestions, false, digit))
+        assertEquals(HardwareCandidateDecision.Confirm(0, true),
+            physicalCandidateDecision(HardwareCandidateKey.DIGIT, suggestions, false, 0, associationDigits = true))
         for (state in listOf(source(), source(pending = true), source(composing.copy(candidates = emptyList())),
             source(CandidateState(pendingEnglishText = "hello", associationCandidates = listOf("hello")), english = true))) {
             for (digit in 0..9) assertEquals(HardwareCandidateDecision.DefaultInput,

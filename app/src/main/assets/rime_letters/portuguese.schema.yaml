@@ -1,0 +1,24 @@
+# CyIME 葡萄牙语（巴西）：字母像英文一样逐字直接上屏，补全由应用按商店里的葡萄牙语（巴西）补全词表给出。
+# 这个方案只是语言入口（语言列表、语言键、键盘布局 qwerty_portuguese 都按方案识别），
+# 不组字、不翻译、不转标点：按键交回应用原样上屏。
+schema:
+  schema_id: portuguese
+  name: 葡萄牙语（巴西）
+  version: "1"
+  author:
+    - Cyletix
+  description: |
+    巴西葡萄牙语 26 键，带 ç 键；长按元音出 á à â ã é ê í ó ô õ ú ü，补全不用打重音（nao → não、voce → você）。
+
+switches:
+  - name: ascii_mode
+    states: [ PT, ABC ]
+    reset: 0
+
+engine:
+  processors:
+    - express_editor
+  segmentors:
+    - fallback_segmentor
+  translators:
+    - echo_translator

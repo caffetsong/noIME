@@ -112,7 +112,7 @@ const val SHAPE_SCALE = 32f
 
 /**
  * 滑行词表补充词（english_glide_words.txt，tools/glide_lab/build_english_bigrams.py 生成）：english.txt 是去掉脏话的网页常用词，
- * 没有 fuck、god、huh、alright、goodbye 这类常用词。每行「词 插入排名」，只给滑行和滑行双词表用，英文补全不读。
+ * 没有 fuck、god、huh、alright、goodbye 这类常用词。每行「词 插入排名」，给滑行和滑行双词表用；英文补全用的是去掉脏话和拼错写法的那份（english_completion_words.txt）。
  */
 fun glideExtraWords(lines: Sequence<String>): List<Pair<String, Int>> = lines.mapNotNull { line ->
     if (line.isBlank() || line.startsWith("#")) return@mapNotNull null

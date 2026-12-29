@@ -1,0 +1,5 @@
+{
+  "name": "English words to emoji (CyIME, Unicode CLDR names)",
+  "segmentation": { "type": "mmseg", "dict": { "type": "text", "file": "cyime_emoji_en.txt" } },
+  "conversion_chain": [ { "dict": { "type": "text", "file": "cyime_emoji_en.txt" } } ]
+}

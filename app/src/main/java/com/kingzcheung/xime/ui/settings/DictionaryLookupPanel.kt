@@ -80,24 +80,33 @@ internal fun DictionaryLookupPanel() {
     var refresh by remember { mutableIntStateOf(0) }
     var searching by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<WordLookupResult?>(null) }
+    var japaneseResult by remember { mutableStateOf<com.kingzcheung.xime.gloss.JapaneseDictionary.LookupResult?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var keyboardIndex by rememberSaveable { mutableIntStateOf(0) }
     var picked by remember { mutableStateOf<LookupCandidate?>(null) }
     var busy by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
+    var deletedWords by remember { mutableStateOf<List<Pair<String, Boolean>>>(emptyList()) }
+
+    LaunchedEffect(refresh) {
+        runCatching { withContext(Dispatchers.IO) { WordLookup.deletedEntries(context) } }
+            .onSuccess { deletedWords = it }
+    }
 
     LaunchedEffect(query, readingEdit, refresh) {
         val target = query.trim()
-        if (target.isEmpty()) { result = null; error = null; return@LaunchedEffect }
+        if (target.isEmpty()) { result = null; japaneseResult = null; error = null; return@LaunchedEffect }
         delay(LOOKUP_DEBOUNCE_MS)
         searching = true
         try {
+            val ja = runCatching { withContext(Dispatchers.IO) { com.kingzcheung.xime.gloss.JapaneseDictionary.search(context, target) } }.getOrNull()
+            japaneseResult = ja
             result = withContext(Dispatchers.IO) { WordLookup.load(context, target, readingEdit) }
             error = null
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            error = "暂时查不了，请稍后再试"
+            if (japaneseResult?.hasContent != true) error = "暂时查不了，请稍后再试"
         } finally { searching = false }
     }
 
@@ -124,20 +133,63 @@ internal fun DictionaryLookupPanel() {
         }
         if (searching) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 16.dp)) }
         error?.let { item { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 16.dp)) } }
-        val shown = result?.takeIf { it.word == query.trim() }
-        if (shown != null) {
+        val trimmedQuery = query.trim()
+        val shown = result?.takeIf { it.word == trimmedQuery }
+        val jaShown = japaneseResult?.takeIf {
+            it.query == trimmedQuery && it.hasContent && (
+                com.kingzcheung.xime.settings.LanguagePreferences.japaneseOn(context) ||
+                    com.kingzcheung.xime.gloss.JapaneseDictionary.containsKana(trimmedQuery) ||
+                    shown == null || shown.unlisted
+                )
+        }
+        if (trimmedQuery.isEmpty()) {
+            note?.let { item { SettingsNote(it) } }
+            if (deletedWords.isNotEmpty()) {
+                item { SettingsGroupTitle("已删除的字词", Modifier.padding(top = 4.dp)) }
+                itemsIndexed(deletedWords, key = { _, (word, t9) -> (if (t9) "t9:" else "all:") + word }) { i, (word, t9) ->
+                    SettingsGroupRow(i, deletedWords.size) {
+                        SettingsListRow(word, if (t9) "九键" else "全部键盘",
+                            modifier = Modifier.clickable { query = word; picked = null; note = null }) {
+                            androidx.compose.material3.TextButton(
+                                enabled = !busy,
+                                onClick = { act("恢复失败，请重试", "已恢复「$word」") { WordLookup.restore(context, word) } },
+                            ) { Text("恢复") }
+                        }
+                    }
+                }
+            }
+        } else if (shown != null || jaShown != null) {
+            if (jaShown != null) {
+                item(key = "ja-dict-card") {
+                    JapaneseDictionaryCard(
+                        result = jaShown,
+                        onSelectWord = { word -> query = word; picked = null; note = null },
+                        onCopyText = { label, text ->
+                            val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                            cm?.setPrimaryClip(android.content.ClipData.newPlainText(label, text))
+                            note = "已复制「$text」"
+                        },
+                    )
+                }
+            }
+            if (shown != null && (!shown.unlisted || jaShown == null)) {
             item {
                 WordCard(shown, busy = busy, readingEdit = readingEdit ?: shown.reading,
                     onReadingChange = { readingEdit = it },
-                    onDelete = { act("删除失败，请重试") { WordLookup.delete(context, shown.word) } },
-                    onRestore = { act("恢复失败，请重试") { WordLookup.restore(context, shown.word) } },
+                    onDelete = {
+                        act("删除失败，请重试", "已加入删除列表；清空搜索框或切到「删掉的候选」可随时恢复") {
+                            WordLookup.delete(context, shown.word)
+                        }
+                    },
+                    onRestore = { act("恢复失败，请重试", "已恢复「${shown.word}」") { WordLookup.restore(context, shown.word) } },
                     onAddPhrase = { act("加入失败，请重试") { WordLookup.addPhrase(context, shown.word, shown.reading) } },
-                    onLearn = { act("没能添加：这个读音打不出这个词，改一下读音再试") {
-                        WordLookup.learn(context, shown.word, shown.keyboards)
+                    onLearn = { act("没能添加：这个读音打不出这个词，改一下读音再试", "已加入拼音词库，全拼、简拼与语音热词均可用") {
+                        WordLookup.learn(context, shown.word, shown.keyboards, reading = readingEdit ?: shown.reading)
                     } })
             }
+            }
             note?.let { item { SettingsNote(it) } }
-            if (shown.keyboards.isNotEmpty()) {
+            if (shown != null && shown.keyboards.isNotEmpty()) {
                 val index = keyboardIndex.coerceIn(0, shown.keyboards.lastIndex)
                 val keyboard = shown.keyboards[index]
                 item { SettingsGroupTitle("候选", Modifier.padding(top = 8.dp)) }
@@ -160,8 +212,12 @@ internal fun DictionaryLookupPanel() {
                         CandidateLine(row, highlighted = row.text == shown.word, onClick = { picked = row })
                         if (picked?.text == row.text) CandidateActions(row, keyboard, busy,
                             onPin = { pin -> act("没改成，请重试") { WordLookup.setPinned(context, keyboard, row.text, pin) } },
-                            onDelete = { act("删除失败，请重试") { WordLookup.delete(context, row.text) } },
-                            onRestore = { act("恢复失败，请重试") { WordLookup.restore(context, row.text) } },
+                            onDelete = {
+                                act("删除失败，请重试", "已加入删除列表；清空搜索框或切到「删掉的候选」可随时恢复") {
+                                    WordLookup.delete(context, row.text)
+                                }
+                            },
+                            onRestore = { act("恢复失败，请重试", "已恢复「${row.text}」") { WordLookup.restore(context, row.text) } },
                             onLookUp = { query = row.text; picked = null; note = null })
                     }
                 }
@@ -171,6 +227,116 @@ internal fun DictionaryLookupPanel() {
 }
 
 private const val LOOKUP_DEBOUNCE_MS = 300L
+
+/** MOJi 风格离线日语词卡：精确读音、假名反查、逐汉字音训读/画数/释义、开头/结尾联想词。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun JapaneseDictionaryCard(
+    result: com.kingzcheung.xime.gloss.JapaneseDictionary.LookupResult,
+    onSelectWord: (String) -> Unit,
+    onCopyText: (String, String) -> Unit,
+) {
+    var filterMode by remember(result.query) { mutableIntStateOf(0) } // 0=全部/假名, 1=开头, 2=结尾
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp).testTag("lookup-japanese-card"),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(result.query, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                if (!result.exactReading.isNullOrEmpty()) {
+                    Text(
+                        result.exactReading,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 10.dp, bottom = 3.dp),
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                LookupTag("日语词典", MaterialTheme.colorScheme.primary, Modifier.padding(bottom = 5.dp))
+            }
+            if (!result.exactReading.isNullOrEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { onCopyText("日语读音", result.exactReading.substringBefore('/')) }) {
+                        Text("复制读音")
+                    }
+                    OutlinedButton(onClick = { onCopyText("日语词条", result.query) }) {
+                        Text("复制词条")
+                    }
+                }
+            }
+            if (result.kanjiEntries.isNotEmpty()) {
+                Text("汉字信息", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                result.kanjiEntries.forEach { entry ->
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(10.dp))
+                            .clickable { onSelectWord(entry.kanji) }
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(entry.kanji, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            if (entry.strokes > 0) {
+                                Text("${entry.strokes}画", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (entry.jlpt.isNotEmpty()) {
+                                LookupTag(entry.jlpt, MaterialTheme.colorScheme.secondary)
+                            }
+                        }
+                        if (entry.onReadings.isNotEmpty()) {
+                            Text("音读：${entry.onReadings}", style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (entry.kunReadings.isNotEmpty()) {
+                            Text("训读：${entry.kunReadings}", style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (entry.meaning.isNotEmpty()) {
+                            Text(entry.meaning, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+            val relatedAll = (result.readingMatches + result.prefixMatches + result.suffixMatches).distinctBy { it.surface }
+            if (relatedAll.isNotEmpty()) {
+                if (result.prefixMatches.isNotEmpty() || result.suffixMatches.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = filterMode == 0, onClick = { filterMode = 0 }, label = { Text("全部") })
+                        if (result.prefixMatches.isNotEmpty()) {
+                            FilterChip(selected = filterMode == 1, onClick = { filterMode = 1 }, label = { Text("开头") })
+                        }
+                        if (result.suffixMatches.isNotEmpty()) {
+                            FilterChip(selected = filterMode == 2, onClick = { filterMode = 2 }, label = { Text("结尾") })
+                        }
+                    }
+                }
+                val shownWords = when (filterMode) {
+                    1 -> result.prefixMatches
+                    2 -> result.suffixMatches
+                    else -> relatedAll
+                }.take(12)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    shownWords.forEach { w ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier.clickable { onSelectWord(w.surface) },
+                        ) {
+                            Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(w.surface, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                Text(
+                                    " ${w.reading.substringBefore('/')}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 /** 带放大镜的圆角搜索框，右边一个清空。进页面不抢焦点（同 [DictionarySearchField]）。 */
 @Composable
@@ -206,7 +372,7 @@ private fun WordCard(result: WordLookupResult, busy: Boolean, readingEdit: Strin
             result.sources.forEach { CardRow(it.name, it.detail) }
             if (result.learned) CardRow("学习", "学到的词")
             if (result.keyboards.isNotEmpty() && !result.unlisted) CardRow("排第几", result.ranks, MaterialTheme.colorScheme.primary)
-            if (result.unlisted) {
+            if (!result.deleted && !result.inPinyinDict) {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("读音", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     OutlinedTextField(value = readingEdit, onValueChange = onReadingChange, singleLine = true,
@@ -221,10 +387,18 @@ private fun WordCard(result: WordLookupResult, busy: Boolean, readingEdit: Strin
                     result.unlisted -> FilledTonalButton(onClick = onLearn, enabled = !busy && result.keyboards.isNotEmpty() &&
                         readingEdit.isNotBlank()) { Text("添加") }
                     else -> {
+                        if (!result.inPinyinDict) {
+                            FilledTonalButton(onClick = onLearn, enabled = !busy && readingEdit.isNotBlank()) { Text("加入拼音词库") }
+                        }
                         OutlinedButton(onClick = onDelete, enabled = !busy) { Text("删除") }
                         if (!result.inPhrases && result.reading.isNotEmpty()) OutlinedButton(onClick = onAddPhrase, enabled = !busy) { Text("加入短语") }
                     }
                 }
+            }
+            if (!result.deleted && !result.unlisted && result.keyboards.isNotEmpty()) {
+                Text("删除会在所有键盘隐藏该字词；若只想换掉首选，可点下方目标字选「固定在第一」",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp))
             }
         }
     }

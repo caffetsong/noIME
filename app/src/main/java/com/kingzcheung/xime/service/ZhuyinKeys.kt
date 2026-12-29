@@ -14,6 +14,9 @@ internal object ZhuyinKeys {
 
     fun isTone(code: Char): Boolean = code in TONES
 
+    /** 注音方案的输入里会有的键码：大千键、声调（空格是第一声）和分隔符。 */
+    fun isCode(code: Char): Boolean = code in CODES || code in TONES || code == '\''
+
     /**
      * 编码条上的大千键码换回注音符号：打到第三四个音节以后，Rime 常把还没并进整句的那段按键码原样接在后面
      * （ㄨㄛˇ ㄇㄣ˙ ㄒㄧㄢˋy、…ㄗㄞˋfm4），用户看到一串字母数字（yuzlyn 12-01）。只换这段尾巴：它和 [input]

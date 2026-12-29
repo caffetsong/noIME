@@ -6,11 +6,11 @@ import android.content.res.Configuration
 
 data class FrostedGlassConfig(
     val enabled: Boolean = false,
-    val blurRadiusDp: Float = 10f,
-    val backgroundOpacity: Float = 0.8f,
-    val keyOpacity: Float = 0.2f,
+    val blurRadiusDp: Float = DEFAULT_BLUR_RADIUS_DP,
+    val backgroundOpacity: Float = DEFAULT_BACKGROUND_OPACITY,
+    val keyOpacity: Float = DEFAULT_KEY_OPACITY,
     /**
-     * 只对浅色外观：用户在浅色页亲手拖过「背景不透明度」。拖过后白色玻璃不再补到 88%，
+     * 只对浅色外观：用户在浅色页亲手拖过「背景不透明度」。拖过后白色玻璃不再补底，
      * 工具栏也不再单独补厚，整块跟着滑条走（用户反馈 11-03：更新后工具栏不跟着透明度调整）。
      */
     val lightPanelCustom: Boolean = false,
@@ -22,10 +22,14 @@ data class FrostedGlassConfig(
     )
 
     companion object {
+        const val DEFAULT_BLUR_RADIUS_DP = 10f
+        const val DEFAULT_BACKGROUND_OPACITY = 0.7f
+        const val DEFAULT_KEY_OPACITY = 0.3f
+
         fun defaults(isDark: Boolean, enabled: Boolean = false) = FrostedGlassConfig(
-            enabled = enabled, blurRadiusDp = 10f,
-            backgroundOpacity = if (isDark) 0.8f else 0.2f,
-            keyOpacity = if (isDark) 0.2f else 0.8f,
+            enabled = enabled, blurRadiusDp = DEFAULT_BLUR_RADIUS_DP,
+            backgroundOpacity = DEFAULT_BACKGROUND_OPACITY,
+            keyOpacity = DEFAULT_KEY_OPACITY,
         )
     }
 }
@@ -72,7 +76,15 @@ object FrostedGlassPreferences {
     }
 
     fun read(context: Context, isDark: Boolean = FrostedGlassPreferences.isDark(context)): FrostedGlassConfig =
-        readProfiles(context).forAppearance(isDark)
+        readProfiles(context).forAppearance(isDark).let { if (themeAllowsGlass(context)) it else it.copy(enabled = false) }
+
+    /**
+     * 所选主题能不能开玻璃：扁平主题（[com.kingzcheung.xime.ui.theme.ThemeLook.glass] = false）和玻璃二选一。
+     * 直接按存的 keyboard_theme 查，不靠别的监听器的先后（换主题时本类的 [keys] 也会让键盘重读）。
+     * 存的玻璃开关不动，换回别的主题照旧。
+     */
+    fun themeAllowsGlass(context: Context, themeId: String = SettingsPreferences.getKeyboardTheme(context)): Boolean =
+        com.kingzcheung.xime.ui.theme.KeyboardThemes.getThemeById(themeId).look?.glass != false
 
     fun readProfiles(context: Context): FrostedGlassProfiles {
         val prefs = SettingsPreferences.getPrefsPublic(context)
@@ -102,8 +114,16 @@ object FrostedGlassPreferences {
             backgroundOpacity = prefs.getFloat(KEY_BACKGROUND_OPACITY, 0.55f),
             keyOpacity = prefs.getFloat(KEY_KEY_OPACITY, 0.22f),
         )
-        val targetDark = legacy == FrostedGlassConfig.defaults(true) || isDark(context)
+        val isLegacyDarkPreset = legacy.blurRadiusDp == 10f &&
+            ((legacy.backgroundOpacity == 0.8f && legacy.keyOpacity == 0.2f) ||
+                legacy == FrostedGlassConfig.defaults(true))
+        val targetDark = isLegacyDarkPreset || isDark(context)
         val editor = prefs.edit().putBoolean(KEY_APPEARANCE_MIGRATED, true)
+        if (isLegacyDarkPreset && !prefs.contains(appearanceKey(KEY_BACKGROUND_OPACITY, false)) &&
+            !prefs.contains(appearanceKey(KEY_KEY_OPACITY, false))
+        ) {
+            editor.putBoolean(KEY_OPACITY_SPLIT, true)
+        }
         if (parameterKeys.none { prefs.contains(appearanceKey(it, targetDark)) }) {
             writeAppearance(editor, legacy.normalized(FrostedGlassConfig.defaults(targetDark)), targetDark)
         }

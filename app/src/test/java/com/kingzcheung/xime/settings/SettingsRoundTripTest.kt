@@ -5,6 +5,9 @@ import android.content.SharedPreferences
 import com.kingzcheung.xime.ui.keyboard.CursorGestureMode
 import com.kingzcheung.xime.ui.keyboard.FormulaDelimiter
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
+import com.kingzcheung.xime.ui.keyboard.KeySlide
+import com.kingzcheung.xime.ui.keyboard.KeySlides
+import com.kingzcheung.xime.ui.keyboard.withLegacyFromSlides
 import com.kingzcheung.xime.ui.keyboard.QwertyStaggerMode
 import com.kingzcheung.xime.ui.keyboard.SpaceHoldAction
 import com.kingzcheung.xime.ui.keyboard.SymbolInputMode
@@ -85,15 +88,24 @@ class SettingsRoundTripTest {
     /** 各布局、角标、光标、手写等设置都存在同一个对象里：每一项改成非默认值保存后都要原样读回。 */
     @Test fun keyboardInputSettingsReadBackEveryField() {
         val changed = KeyboardInputPreferences().copy(
-            spaceHold = SpaceHoldAction.VOICE_TOGGLE, cursorGesture = CursorGestureMode.KEYBOARD,
+            spaceHold = SpaceHoldAction.VOICE_TOGGLE,
             cursorHoldSeconds = 0.5f, languageMenuHoldSeconds = 0.3f, symbolKeyHoldSeconds = 1.5f, candidateDragPercent = 30f, neighborCorrection = false,
             fourteenLetterSwipe = false, fourteenLetterSwipeDp = 30f, symbolInputMode = SymbolInputMode.LONG_PRESS, symbolLongPressSeconds = 0.45f,
-            reverseSymbolSwipe = true, clearAllWhileComposing = true, clearBeforeCursorOnly = true, kanaDirectionHints = true, flickDirectionDisc = false, glideTyping = true,
-            t9FlickLetters = true, letterLongPressMenu = true, cursorStepDp = 14f, cursorSwipeLines = 1.75f, keyTextScale = 1.3f, handwritingPauseSeconds = 0.8f,
+            reverseSymbolSwipe = true, clearAllWhileComposing = true, clearBeforeCursorOnly = true, kanaDirectionHints = true, flickDirectionDisc = false,
+            letterLongPressMenu = true, cursorStepDp = 14f, cursorSwipeLines = 1.75f, keyTextScale = 1.3f, handwritingPauseSeconds = 0.8f,
             formulaDelimiter = FormulaDelimiter.entries.last { it != FormulaDelimiter.DOLLAR }, fixedSymbols = "，\n。",
             qwertyStagger = QwertyStaggerMode.PHYSICAL, qwertyStaggerCustom = 0.25f,
             qwertyCommaKey = false, qwertyPeriodKey = false, shiftTapLocks = true,
-        )
+            // 英文长按弹出哪些分类（12-14）。
+            englishLongPress = setOf(EnglishLongPressGroup.DIGITS, EnglishLongPressGroup.PINYIN_TONES),
+            // 键上滑动：每个键盘一组不冲突的滑动，旧开关（滑行、拂动、键盘光标…）由 keySlides 换算，不能各自乱开。
+            keySlides = KeySlides(chineseLetters = setOf(KeySlide.CORNER, KeySlide.CURSOR, KeySlide.STROKE), merged = setOf(KeySlide.STROKE, KeySlide.HANDWRITING),
+                t9 = setOf(KeySlide.KEY_LETTERS), otherLetters = setOf(KeySlide.GLIDE)),
+            // 单独设置过的布局（12-18）。
+            cornerSettings = com.kingzcheung.xime.ui.keyboard.CornerSettings(layouts = mapOf("zh/qwerty_17" to
+                com.kingzcheung.xime.ui.keyboard.LayoutGestures(com.kingzcheung.xime.ui.keyboard.SlideKeyboard.MERGED, setOf(KeySlide.CURSOR),
+                    com.kingzcheung.xime.ui.keyboard.CornerMode.SWIPE_LONG))),
+        ).withLegacyFromSlides()
         changed.save(context)
         val read = KeyboardInputPreferences.read(context)
         // 玻璃、炫光、分体等由各自的设置函数保存，不经 save()；只比 save() 负责的字段。

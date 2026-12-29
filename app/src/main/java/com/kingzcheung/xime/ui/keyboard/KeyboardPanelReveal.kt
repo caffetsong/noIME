@@ -23,15 +23,16 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 
 internal class KeyboardPanelRevealState(
     val visibility: MutableTransitionState<Boolean>,
     val progress: State<Float>,
 ) {
-    var boundsInWindow by mutableStateOf(Rect.Zero)
+    var boundsInRoot by mutableStateOf(Rect.Zero)
 }
 
 /** [instant] swaps a keyboard page in one frame: no curtain, and no touch shield while it moves. */
@@ -76,9 +77,13 @@ internal fun KeyboardPanelReveal(
                 interactionSource = remember { MutableInteractionSource() }, indication = null,
             ) {})
             Box(Modifier.fillMaxSize().onGloballyPositioned {
-                state.boundsInWindow = Rect(it.positionInWindow(), Size(it.size.width.toFloat(), it.size.height.toFloat()))
+                state.boundsInRoot = Rect(it.positionInRoot(), Size(it.size.width.toFloat(), it.size.height.toFloat()))
             }.drawWithContent {
                 clipRect(bottom = size.height * state.progress.value) { this@drawWithContent.drawContent() }
+            }.graphicsLayer {
+                val p = state.progress.value.coerceIn(0f, 1f)
+                alpha = if (closing) p else (0.5f + 0.5f * p)
+                translationY = -(1f - p) * 10.dp.toPx()
             }) {
                 if (!closing) {
                     val layerToken = remember { Any() }

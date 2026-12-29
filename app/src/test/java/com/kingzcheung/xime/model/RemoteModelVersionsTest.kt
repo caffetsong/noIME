@@ -19,7 +19,7 @@ class RemoteModelVersionsTest {
                 size: 6.7 MB
                 files:
                   - name: ochwpro.onnx
-                    url: "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/ochwpro-v1.3-ochwpro.onnx"
+                    url: "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/models/handwriting/ochwpro-v1.3-ochwpro.onnx"
                     sha256: "$sha"
                     sizeBytes: 7001270
                     mirrors:
@@ -46,7 +46,7 @@ class RemoteModelVersionsTest {
                 archive:
                   url: "https://github.com/Cyletix/CyIME/releases/download/models/handwriting-rare-v13pack.tar.bz2"
                   mirrors:
-                    - "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/handwriting-rare-v13pack.tar.bz2"
+                    - "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/models/handwriting/handwriting-rare-v13pack.tar.bz2"
                 sha256: "$sha"
                 files:
                   - name: hanzi_rare_och.bin
@@ -109,7 +109,15 @@ class RemoteModelVersionsTest {
             for (version in model.versions) assertTrue("${model.id} ${version.version}", RemoteModelVersions.pinned(version))
         }
         val all = RemoteModelVersions.merge(BuiltinModelCatalog.models, published)
-        for (model in published) assertEquals(model.versions.first().version, all.first { it.id == model.id }.versions.first().version)
+        for (model in published) {
+            val merged = all.first { it.id == model.id }.versions
+            val first = model.versions.first().version
+            // 整句模型 2026-12-22 起 App 里默认 r6pro，目录里仍写 r5pro：同一代的另一种选择，不该被当成新版顶到前面。
+            // 目录不改：旧版 App 用 onnxruntime 算 r6pro 要慢近一倍，不能让它们自动换过去。
+            if (merged.first { it.version == first }.alternative)
+                assertEquals(BuiltinModelCatalog.models.first { it.id == model.id }.versions, merged)
+            else assertEquals(first, merged.first().version)
+        }
     }
 
     /** #498：网上目录不能换、不能加程序库，带原生库的模型只用 App 里写死的版本。 */
@@ -140,5 +148,27 @@ class RemoteModelVersionsTest {
         assertFalse(RemoteModelVersions.pinned(ModelVersion("1", files = listOf(file.copy(mirrors = listOf("http://x/a.bin"))))))
         assertFalse(RemoteModelVersions.pinned(ModelVersion("1", files = listOf(file), archiveUrl = "https://example.com/a.tar.bz2")))
         assertFalse(RemoteModelVersions.pinned(ModelVersion("1")))
+    }
+
+    /** 1.16.11：网上目录还写着只有 .lm 的 v10d，内置的 v10d-dr5pro 带着同一个 .lm 加重排；v10d 不能排到前面当「新版」。 */
+    @Test fun remoteVersionWhoseFilesTheAppAlreadyShipsIsNotNewer() {
+        val ngram = BuiltinModelCatalog.models.first { it.id == CandidateModelCatalog.NGRAM }
+        val lm = ngram.versions.first().files.first { it.name == "t9_ngram.lm" }
+        val remote = ModelIndexLoader.parseModelsIndex("""
+            models:
+              - id: ${CandidateModelCatalog.NGRAM}
+                name: 整句模型
+                category: candidate
+                versions:
+                  - version: v10d
+                    files:
+                      - name: t9_ngram.lm
+                        url: "https://github.com/Cyletix/CyIME/releases/download/models/sentence-model-v10d.lm"
+                        sha256: "${lm.sha256}"
+                        sizeBytes: ${lm.sizeBytes}
+        """.trimIndent())
+        val model = RemoteModelVersions.merge(BuiltinModelCatalog.models, remote).first { it.id == CandidateModelCatalog.NGRAM }
+        assertEquals(ngram.versions.map { it.version }, model.versions.map { it.version })
+        assertEquals(ngram.versions.first().version, ModelAutoUpdater.latestVersion(model)?.version)
     }
 }

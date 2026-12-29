@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.kingzcheung.xime.settings.FrostedGlassConfig
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,6 +27,9 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = android.app.Application::class)
 class VoicePillContinuousTest {
     @get:Rule val rule = createComposeRule()
+
+    /** 悬浮条上的语言键用键帽字体；单独跑这个类、或者排在最前面时，没有别的测试替它初始化。 */
+    @Before fun fonts() = AppFonts.initialize(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>())
 
     private fun setPill(continuous: Boolean?, onChange: (Boolean) -> Unit = {}) {
         rule.setContent {

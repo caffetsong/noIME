@@ -1,0 +1,89 @@
+{
+ "half": "final",
+ "shards": 13,
+ "list": 13,
+ "schemas": "t9_pinyin,pinyin_14jian,rime_ice,double_pinyin_flypy,double_pinyin_flypy_14jian",
+ "touch": [
+  {
+   "schema": "double_pinyin_flypy",
+   "mode": "drop",
+   "every": 12
+  },
+  {
+   "schema": "double_pinyin_flypy_14jian",
+   "mode": "drop",
+   "every": 12
+  },
+  {
+   "schema": "double_pinyin_flypy",
+   "mode": "extra",
+   "every": 12
+  },
+  {
+   "schema": "double_pinyin_flypy_14jian",
+   "mode": "extra",
+   "every": 12
+  },
+  {
+   "schema": "double_pinyin_flypy",
+   "mode": "swap",
+   "every": 12
+  },
+  {
+   "schema": "double_pinyin_flypy_14jian",
+   "mode": "swap",
+   "every": 12
+  },
+  {
+   "schema": "double_pinyin_flypy",
+   "mode": "clean",
+   "every": 4
+  },
+  {
+   "schema": "double_pinyin_flypy_14jian",
+   "mode": "clean",
+   "every": 4
+  },
+  {
+   "schema": "double_pinyin_flypy",
+   "mode": "slip",
+   "every": 12
+  },
+  {
+   "schema": "double_pinyin_flypy_14jian",
+   "mode": "slip",
+   "every": 12
+  },
+  {
+   "schema": "t9_pinyin",
+   "mode": "swap",
+   "every": 12
+  },
+  {
+   "schema": "pinyin_14jian",
+   "mode": "swap",
+   "every": 12
+  },
+  {
+   "schema": "rime_ice",
+   "mode": "swap",
+   "every": 12
+  }
+ ],
+ "runs": [
+  {
+   "tag": "base",
+   "ref": "d15250c285fb560af0250795286f52221a99be39",
+   "files": {
+    "t9_rerank.onnx": "t9_rerank-r6-pro.onnx"
+   }
+  },
+  {
+   "tag": "on",
+   "ref": "HEAD",
+   "files": {
+    "t9_rerank.onnx": "t9_rerank-r6-pro.onnx"
+   }
+  }
+ ]
+}

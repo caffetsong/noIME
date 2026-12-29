@@ -144,17 +144,19 @@ internal data class SplitPlacement(val sides: Pair<Float, Float>, val gapFractio
          * （不是折叠屏内屏为 null）、用户拖过的外侧边 [outerDp]（没拖过 null）。
          */
         fun resolve(widthDp: Float, gapFraction: Float, gutterDp: Float, panels: Pair<Float, Float>?, outerDp: Float?): SplitPlacement {
+            val safeGap = if (gapFraction.isFinite()) gapFraction.coerceIn(0f, 1f) else 0f
+            if (!widthDp.isFinite() || widthDp <= 0f) return SplitPlacement(0f to 0f, safeGap, false)
             if (outerDp != null && outerDp.isFinite()) {
-                val outer = outerDp.coerceIn(0f, maxOuterDp(widthDp, gapFraction, gutterDp))
-                if (outer < 0.5f) return SplitPlacement(0f to 0f, gapFraction, false)
+                val outer = outerDp.coerceIn(0f, maxOuterDp(widthDp, safeGap, gutterDp))
+                if (outer < 0.5f) return SplitPlacement(0f to 0f, safeGap, false)
                 val area = widthDp - 2f * outer
                 // 中缝的 dp 宽和没留白时一样，外侧往里拖只让两半变窄，内侧边不动。
-                return SplitPlacement(outer to outer, (gapFraction * widthDp / area).coerceIn(0f, 1f), false)
+                return SplitPlacement(outer to outer, if (area > 0f) (safeGap * widthDp / area).coerceIn(0f, 1f) else safeGap, false)
             }
             val sides = panels?.let { FoldKeyboardGeometry.centeredSides(it,
-                FoldKeyboardGeometry.halfWidth(widthDp, gapFraction, gutterDp), gutterDp) }
-                ?: return SplitPlacement(0f to 0f, gapFraction, false)
-            return SplitPlacement(sides, FoldKeyboardGeometry.gapAfterSides(widthDp, gapFraction, gutterDp, sides), true)
+                FoldKeyboardGeometry.halfWidth(widthDp, safeGap, gutterDp), gutterDp) }
+                ?: return SplitPlacement(0f to 0f, safeGap, false)
+            return SplitPlacement(sides, FoldKeyboardGeometry.gapAfterSides(widthDp, safeGap, gutterDp, sides), true)
         }
     }
 }
@@ -205,9 +207,13 @@ internal data class T9SplitPlacement(val half: Float, val leftX: Float, val righ
          * 用户拖过外侧边时两边各多留 [outer]（dp，见 [SplitPlacement]），中缝不变。
          */
         fun edges(width: Float, gutter: Float, gapFraction: Float, outer: Float = 0f): T9SplitPlacement {
-            val side = outer.coerceIn(0f, SplitPlacement.maxOuterDp(width, gapFraction, gutter))
-            val half = (FoldKeyboardGeometry.halfWidth(width, gapFraction, gutter) - side).coerceAtLeast(0f)
-            return T9SplitPlacement(half, side + gutter, width - side - gutter - half, width / 2f)
+            if (!width.isFinite() || width <= 0f) return T9SplitPlacement(0f, 0f, 0f, 0f)
+            val safeGap = if (gapFraction.isFinite()) gapFraction.coerceIn(0f, 1f) else 0f
+            val safeGutter = if (gutter.isFinite()) gutter.coerceAtLeast(0f) else 0f
+            val safeOuter = if (outer.isFinite()) outer else 0f
+            val side = safeOuter.coerceIn(0f, SplitPlacement.maxOuterDp(width, safeGap, safeGutter))
+            val half = (FoldKeyboardGeometry.halfWidth(width, safeGap, safeGutter) - side).coerceAtLeast(0f)
+            return T9SplitPlacement(half, side + safeGutter, width - side - safeGutter - half, width / 2f)
         }
     }
 

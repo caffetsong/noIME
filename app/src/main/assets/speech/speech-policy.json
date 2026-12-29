@@ -1,0 +1,293 @@
+{
+ "version": 2,
+ "measured": {
+  "zh": "2026-12-14 公开人工标注 600 段（ASCEND/FLEURS/WenetSpeech 会议/网络各 150，14,714 字），同机同数据，sherpa-onnx 1.13.8；见 架构.md 第二节",
+  "ja": "2026-12-15 日语短句听写（只拿这类数据定听写和字幕初稿，会议录音的结果不套过来）：FLEURS ja 32 段朗读 + Common Voice 8 ja 测试集 1～10 秒的前 600 句，共 632 句、12,248 字，人工文稿，按字合计；sherpa-onnx 1.13.8，云端 4 核同机同数据。FLEURS / Common Voice：日语 Zipformer 原版 8.70 / 8.84，轻量 9.40 / 9.28，SenseVoice（日语）8.19 / 11.63（自动判语言 8.38 / 11.61），千问 0.6B 12.54 / 18.03。四组公开数据（加混响噪声、电视节目）和真实远场会议录音上千问也都不如 SenseVoice。没有日语的两两融合数据。脚本和逐句结果见 架构.md 日语一节。",
+  "en": "2026-12-15 FLEURS en 32 段（人工文稿），千问/Zipformer 线程测：SenseVoice 7.50、千问 0.6B 5.48。没有英文的两两融合数据，也没测流式模型的英文。",
+  "ja-long": "2026-12-15 日语长录音（会议）：一段 30 分 45 秒的远场研究室组会（录音只在本机，不外传），参照稿是 Whisper large-v3 的机器稿（去掉它自己循环、套话的 11 窗），只能比高低，且偏向 Whisper 一家（turbo 的优势会被高估）。SenseVoice 按程序切的段（初稿）37.9；相邻段合到 28 秒以内再听：SenseVoice 34.1，Whisper turbo q5（whisper.cpp Vulkan）27.1，千问 0.6B 59.2；turbo 按窗口把关（见 pairs ja-long）25.1。公开集上 turbo 也比 SenseVoice 准（FLEURS 4.93 / 8.57，电视节目 19.38 / 26.12；电视节目上 Parakeet 10.95 最好，但那组数据偏向它）。见 架构.md 日语一节、千问线程 turbo-windows-1215。"
+ },
+ "reference": {
+  "zh": "参照人工文稿（公开录音）",
+  "ja": "参照人工文稿（公开录音）",
+  "en": "参照人工文稿（公开录音）",
+  "ja-long": "参照 Whisper large-v3 机器稿（一段日语会议，不是人工稿，turbo 的错字率会显得偏低）"
+ },
+ "models": {
+  "xstream": {
+   "kind": "streaming",
+   "rtf": {
+    "phone": 0.2,
+    "pc": 0.12
+   },
+   "firstPartialSec": 1.2,
+   "hotwords": "decoder",
+   "cer": {
+    "zh": 9.35
+   }
+  },
+  "paraformer": {
+   "kind": "streaming",
+   "rtf": {
+    "phone": 0.2,
+    "pc": 0.17
+   },
+   "firstPartialSec": 0.7,
+   "hotwords": "none",
+   "cer": {
+    "zh": 13.92
+   }
+  },
+  "zipformer": {
+   "kind": "streaming",
+   "rtf": {
+    "phone": 0.2,
+    "pc": 0.17
+   },
+   "firstPartialSec": 0.8,
+   "hotwords": "none",
+   "cer": {
+    "zh": 15.98
+   }
+  },
+  "zipformer-ja-fp32": {
+   "kind": "streaming",
+   "rtf": {
+    "pc": 0.05
+   },
+   "firstPartialSec": 0.8,
+   "hotwords": "none",
+   "cer": {
+    "ja": 8.83
+   }
+  },
+  "zipformer-ja-int8": {
+   "kind": "streaming",
+   "rtf": {
+    "pc": 0.03
+   },
+   "firstPartialSec": 0.8,
+   "hotwords": "none",
+   "cer": {
+    "ja": 9.3
+   }
+  },
+  "sensevoice": {
+   "kind": "offline",
+   "rtf": {
+    "phone": 0.07,
+    "pc": 0.04
+   },
+   "hotwords": "decoder",
+   "cer": {
+    "zh": 8.96,
+    "ja": 11.19,
+    "en": 7.5,
+    "ja-long": 37.9
+   }
+  },
+  "xasr": {
+   "kind": "offline",
+   "rtf": {
+    "phone": 0.05,
+    "pc": 0.03
+   },
+   "hotwords": "decoder",
+   "maxSegmentSec": 20,
+   "cer": {
+    "zh": 7.98
+   }
+  },
+  "qwen3": {
+   "kind": "offline",
+   "rtf": {
+    "phone": 1.1,
+    "pc": 0.28
+   },
+   "hotwords": "prompt",
+   "maxSegmentSec": 24,
+   "cer": {
+    "zh": 7.97,
+    "ja": 17.33,
+    "en": 5.48,
+    "ja-long": 59.2
+   }
+  },
+  "whisper-turbo": {
+   "kind": "offline",
+   "requires": "gpu",
+   "rtf": {
+    "pc": 0.149,
+    "pc-dgpu": 0.027
+   },
+   "maxSegmentSec": 28,
+   "hotwords": "none",
+   "cer": {
+    "ja-long": 27.1
+   }
+  }
+ },
+ "pairs": {
+  "zh": {
+   "xasr>qwen3": {
+    "fuse": true,
+    "cer": 7.39,
+    "secondAlone": 7.97
+   },
+   "xstream>qwen3": {
+    "fuse": true,
+    "cer": 7.54,
+    "secondAlone": 7.97
+   },
+   "qwen3>sensevoice": {
+    "fuse": true,
+    "cer": 7.65,
+    "secondAlone": 8.96
+   },
+   "sensevoice>qwen3": {
+    "fuse": true,
+    "cer": 7.77,
+    "secondAlone": 7.97
+   },
+   "paraformer>qwen3": {
+    "fuse": true,
+    "cer": 7.9,
+    "secondAlone": 7.97
+   },
+   "xstream>xasr": {
+    "fuse": false,
+    "cer": 7.98,
+    "secondAlone": 7.98
+   },
+   "paraformer>xasr": {
+    "fuse": false,
+    "cer": 7.98,
+    "secondAlone": 7.98
+   },
+   "zipformer>xasr": {
+    "fuse": false,
+    "cer": 7.98,
+    "secondAlone": 7.98
+   },
+   "sensevoice>xasr": {
+    "fuse": false,
+    "cer": 7.98,
+    "secondAlone": 7.98
+   },
+   "xstream>sensevoice": {
+    "fuse": true,
+    "cer": 8.14,
+    "secondAlone": 8.96
+   },
+   "paraformer>sensevoice": {
+    "fuse": true,
+    "cer": 8.88,
+    "secondAlone": 8.96
+   },
+   "zipformer>sensevoice": {
+    "fuse": false,
+    "cer": 8.96,
+    "secondAlone": 8.96
+   }
+  },
+  "ja": {},
+  "en": {},
+  "ja-long": {
+   "sensevoice>sensevoice": {
+    "fuse": false,
+    "how": "window",
+    "cer": 34.1,
+    "secondAlone": 34.1
+   },
+   "sensevoice>whisper-turbo": {
+    "fuse": true,
+    "how": "gate",
+    "minSimilarity": 0.3,
+    "cer": 25.1,
+    "secondAlone": 27.1
+   }
+  }
+ },
+ "draftOrder": {
+  "zh": [
+   "xstream",
+   "paraformer",
+   "zipformer"
+  ],
+  "ja": [
+   "zipformer-ja-fp32",
+   "zipformer-ja-int8"
+  ]
+ },
+ "scenarios": {
+  "dictation": {
+   "budgetSec": 1.5,
+   "segmentSec": 10,
+   "background": false
+  },
+  "continuous": {
+   "budgetSec": 3.0,
+   "segmentSec": 10,
+   "background": false
+  },
+  "caption": {
+   "budgetSec": 10.0,
+   "segmentSec": 8,
+   "background": true
+  },
+  "meeting": {
+   "budgetSec": 30.0,
+   "segmentSec": 20,
+   "background": true,
+   "long": true,
+   "windowSec": {
+    "ja-long": 28
+   }
+  },
+  "file": {
+   "budgetSec": -1,
+   "segmentSec": 20,
+   "background": true,
+   "long": true
+  },
+  "translate": {
+   "budgetSec": 3.0,
+   "segmentSec": 10,
+   "background": false
+  }
+ },
+ "notes": [
+  "pairs：前 > 后。fuse=true 表示逐处融合比直接用后一个更准；false 表示直接用后一个（实测融合不更好）。表里没有的一对：直接用错字率低的那个。",
+  "rtf = 每秒音频的计算秒数（先验）。本机第一次解码后以本机实测为准。phone 来自平板（千问/Zipformer 线程 12-15），pc 来自云端 4 核。",
+  "budgetSec：停顿后到定稿能等多久；background=true 的场景，超出预算的模型改在后台跑，结果到了再改已显示的文字；-1 不限。",
+  "cer、pairs、draftOrder 都按语言分开；某语言下没有 cer 的模型 = 不支持这种语言。pairs 里没有的一对不算两步组合（只比单个模型）。",
+  "日语 Zipformer（ReazonSpeech）是整句模型，说话时靠反复重认已录的音出预览，所以算能当初稿的（kind=streaming）；原版和轻量是两个模型，draftOrder 按错字率排，下载了哪个用哪个。它的速度只量了云端 4 核（rtf 里只有 pc）；初稿不按速度挑，手机上没量不影响选择。",
+  "长录音（scenarios 里 long=true：会议、录音转写）先查「语言-long」那一栏（如 ja-long），表里没有这一栏的语言照旧查短句那一栏。短句和长录音是两把尺子，不混着比：会议录音的结果不拿来定听写。中文会议（AliMeeting 8 场，人工文稿）上 turbo 36.2% 比 SenseVoice 29.3% 差，合到 28 秒也没有改善（29.3 → 29.2），所以没有 zh-long 一栏，中文会议照旧。",
+  "表里没有的语言（韩语、粤语……）：调度器返回 null；要不要加第二遍由调用方按原来的默认，千问精修和字幕再认一律不做（没测过的语言留初稿）。",
+  "pairs 的 how：fusion（默认）= 逐处融合；window（sensevoice>sensevoice）= 同一个模型把相邻段合成 windowSec 秒的窗口再听一遍；gate（sensevoice>whisper-turbo）= 按窗口把关：同一窗口 SenseVoice 和 turbo 各听一遍，turbo 这一窗自己循环、出「ご視聴ありがとう」这类套话，或两者文字的相似度（全角半角统一、只留字母数字、片假名当平假名，按字的编辑距离）低于 minSimilarity，就用 SenseVoice 的，否则用 turbo 的。原脚本按 pykakasi 读音比，程序里按字比；在同一段会议上两种都是换掉 75 窗里的 8 窗，结果都是 25.1%（门槛 0.2～0.3 结果相同）。",
+  "requires=gpu：whisper-turbo 只在有能用的显卡（Vulkan，独显优先）时算已安装；没有显卡时它会悄悄改用 CPU（RTF 约 0.5、占满 7 个核），不当默认。rtf.pc 写的是核显（0.149），pc-dgpu 是 RTX 4060 笔记本（0.027）；A 卡没测。windowSec：会议第二遍按这一栏的窗口长度把相邻段合起来再听（日语 28 秒）。",
+  "reference：每一栏错字率拿什么当参照，设置里的小字照写（12-15 Windows 线程指出：日语会议那一栏参照的是 Whisper large-v3 机器稿，会高估 turbo，界面上要说清）。"
+ ],
+ "candidates": {
+  "_note": "测过、还没接进程序的模型。调度器不读这一节；接入（识别器、下载、运行库）定下来以后再挪进 models。日语候选的数是四组公开数据的平均，和 models 里日语短句那一栏不是同一把尺子，挪进 models 前要在同一批短句上重测。",
+  "parakeet-ja": {
+   "kind": "offline",
+   "cer": {
+    "ja": 9.22
+   },
+   "rtf": {
+    "pc": 0.1
+   },
+   "note": "int8 655 MB。四组 8.5/10.2/7.2/11.0；电视节目那组和它的训练数据同源，偏好看。真实会议 39.5%，长段只出前半，要喂短段。先列候选，不直接换上。"
+  },
+  "whisper-large-v3-turbo": {
+   "kind": "offline",
+   "cer": {
+    "ja": 10.22
+   },
+   "rtf": {
+    "pc-gpu": 0.05
+   },
+   "note": "要显卡（实时率 0.04～0.07）。四组 4.9/6.4/10.2/19.4；真实会议 28 秒窗 26.5%，用 SenseVoice 把关（循环、套话、读音对不上换回）24.6%，会议参照稿是 large-v3 机器稿，偏向它。显卡运行库多大、没有 N 卡的电脑怎么办还没定。"
+  }
+ }
+}

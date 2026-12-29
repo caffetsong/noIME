@@ -1,21 +1,154 @@
 # 网上模型目录（App 的 RemoteModelVersions 读它）：只给 App 里已有的模型补新版本，最新的放前面。
 # 每个文件都要写 sha256 和 sizeBytes、地址用 https，否则 App 不收。魔搭一份由 scripts/store/sync_modelscope.py store 同步。
 models:
+  - id: t9-ngram-enhanced
+    name: 整句模型(增强·推荐)
+    category: candidate
+    versions:
+      - version: v11b-67m-r7pro
+        date: "2026-12-26"
+        changelog: 默认推荐：v11b-67m 多领域蒸馏词组模型配 r7_pro 8 层树注意力重排，准确率逼近旗舰档，体积省半
+        size: 95.8 MB
+        files:
+          - name: t9_ngram.lm
+            url: "https://github.com/Cyletix/CyIME/releases/download/models/t9_ngram-v11b-67m-v3.c3.lm"
+            sha256: "aa5cad923d3486de6f4b630d70efe3037aac37a8eec5f6d15ed3677ab105fc71"
+            sizeBytes: 66694056
+            mirrors:
+              - "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/models/sentence/t9_ngram-v11b-67m-v3.c3.lm"
+          - name: t9_rerank.vocab
+            url: "https://github.com/Cyletix/CyIME/releases/download/models/t9_rerank-v1.vocab"
+            sha256: "19dcc77a208c458ef8a17593e642fb2ab560e6f2bbbef6f3190acbcb7826da43"
+            sizeBytes: 32005
+            mirrors:
+              - "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/models/sentence/t9_rerank-v1.vocab"
+          - name: t9_rerank.onnx
+            url: "https://github.com/Cyletix/CyIME/releases/download/models/t9_rerank-r7-pro.onnx"
+            sha256: "a6d042e0c99086bf1bd489dbb7bf49d02b1c9d3f83364e0c3e333a6aa54c9727"
+            sizeBytes: 33757851
+            mirrors:
+              - "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/models/sentence/t9_rerank-r7-pro.onnx"
   - id: t9-ngram
     name: 整句模型
     category: candidate
     versions:
-      - version: v10d
-        date: "2026-11-29"
-        changelog: 用新语料（聊天、评论、弹幕）重新训练，流行说法、B站这类中英混合词和一些口语句式更准；比上一版小约 20 MB
-        size: 181.3 MB
+      - version: v11b-190m-r7pro
+        date: "2026-12-26"
+        changelog: 升级 v11b-190m 完整多领域蒸馏词组模型配 r7_pro 8 层树注意力重排，书面长句与跨句上文精度最高
+        size: 213.1 MB
         files:
           - name: t9_ngram.lm
-            url: "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/sentence-model-v10d.lm"
+            url: "https://github.com/Cyletix/CyIME/releases/download/models/t9_ngram-v11b-190m-v3.c3.lm"
+            sha256: "4c2215a1c43bc802a64bc8efdae27251903572d08fed3a21fee158548bcb789f"
+            sizeBytes: 189613128
+            mirrors:
+              - "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/models/sentence/t9_ngram-v11b-190m-v3.c3.lm"
+          - name: t9_rerank.vocab
+            url: "https://github.com/Cyletix/CyIME/releases/download/models/t9_rerank-v1.vocab"
+            sha256: "19dcc77a208c458ef8a17593e642fb2ab560e6f2bbbef6f3190acbcb7826da43"
+            sizeBytes: 32005
+            mirrors:
+              - "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/models/sentence/t9_rerank-v1.vocab"
+          - name: t9_rerank.onnx
+            url: "https://github.com/Cyletix/CyIME/releases/download/models/t9_rerank-r7-pro.onnx"
+            sha256: "a6d042e0c99086bf1bd489dbb7bf49d02b1c9d3f83364e0c3e333a6aa54c9727"
+            sizeBytes: 33757851
+            mirrors:
+              - "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/models/sentence/t9_rerank-r7-pro.onnx"
+      # 1.16.11 起内置这一版（同一个 v10d 词组模型 + 6 层重排）。不要再列只有 .lm 的 v10d：
+      # 1.16.11 会把它排到最前面当新版，Wi-Fi 下自动换掉，重排就没了（12-13）。
+      - version: v10d-dr5pro
+        date: "2026-12-10"
+        changelog: v10d 词组模型配 6 层树注意力重排，九键、14 键、26 键与双拼整句首选更准
+        size: 197.6 MB
+        files:
+          - name: t9_ngram.lm
+            url: "https://github.com/Cyletix/CyIME/releases/download/models/t9_ngram-model-v10d-p1e-08.c3.lm"
             sha256: "1e213c5513247a14eac69d4c18e1d14838caba7700840ffbf8ada6635e8ce751"
             sizeBytes: 190158296
             mirrors:
-              - "https://github.com/Cyletix/CyIME/releases/download/models/sentence-model-v10d.lm"
+              - "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/models/sentence/t9_ngram-model-v10d-p1e-08.c3.lm"
+          - name: t9_rerank.vocab
+            url: "https://github.com/Cyletix/CyIME/releases/download/models/t9_rerank-v1.vocab"
+            sha256: "19dcc77a208c458ef8a17593e642fb2ab560e6f2bbbef6f3190acbcb7826da43"
+            sizeBytes: 32005
+            mirrors:
+              - "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/models/sentence/t9_rerank-v1.vocab"
+          - name: t9_rerank.onnx
+            url: "https://github.com/Cyletix/CyIME/releases/download/models/t9_rerank-dr5-pro.onnx"
+            sha256: "2755e269e578482e6c826a7d9e2316e50782d966ed150d234e69df1418110a06"
+            sizeBytes: 17021836
+            mirrors:
+              - "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/models/sentence/t9_rerank-dr5-pro.onnx"
+  - id: t9-ngram-small
+    name: 整句模型(均衡)
+    category: candidate
+    versions:
+      - version: v11b-34m-dr6pro
+        date: "2026-12-26"
+        changelog: 升级 v11b-34m 多领域蒸馏词组模型配 dr6_pro 6 层重排，书面与口语均衡提升
+        size: 48.5 MB
+        files:
+          - name: t9_ngram.lm
+            url: "https://github.com/Cyletix/CyIME/releases/download/models/t9_ngram-v11b-34m-v3.c3.lm"
+            sha256: "d5e3cbb07a6ccf7cf0ee722c1fff75fb87b59f240d04477bfa12dd501fb09855"
+            sizeBytes: 33753352
+            mirrors:
+              - "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/models/sentence/t9_ngram-v11b-34m-v3.c3.lm"
+          - name: t9_rerank.vocab
+            url: "https://github.com/Cyletix/CyIME/releases/download/models/t9_rerank-v1.vocab"
+            sha256: "19dcc77a208c458ef8a17593e642fb2ab560e6f2bbbef6f3190acbcb7826da43"
+            sizeBytes: 32005
+            mirrors:
+              - "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/models/sentence/t9_rerank-v1.vocab"
+          - name: t9_rerank.onnx
+            url: "https://github.com/Cyletix/CyIME/releases/download/models/t9_rerank-dr6-pro.onnx"
+            sha256: "533ae680064dad6572674f9d360a89f1acebb738872b80f1f0d43535a0aaf473"
+            sizeBytes: 17021836
+            mirrors:
+              - "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/models/sentence/t9_rerank-dr6-pro.onnx"
+  - id: t9-ngram-lite
+    name: 整句模型(轻量)
+    category: candidate
+    versions:
+      - version: v11b-9m-rs2pro
+        date: "2026-12-26"
+        changelog: 升级 16.1 MB 轻量多领域蒸馏专档（9m 词组模型 + rs2_pro 4 层重排）
+        size: 15.4 MB
+        files:
+          - name: t9_ngram.lm
+            url: "https://github.com/Cyletix/CyIME/releases/download/models/t9_ngram_ios-v11b-9m.c3.lm"
+            sha256: "573ebb9bdfd06a78bbb702605d9e99faa0d39cd05bf3fb5585a2f41ab4d7e1e1"
+            sizeBytes: 8747320
+            mirrors:
+              - "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/models/sentence/t9_ngram_ios-v11b-9m.c3.lm"
+          - name: t9_rerank.vocab
+            url: "https://github.com/Cyletix/CyIME/releases/download/models/t9_rerank-v1.vocab"
+            sha256: "19dcc77a208c458ef8a17593e642fb2ab560e6f2bbbef6f3190acbcb7826da43"
+            sizeBytes: 32005
+            mirrors:
+              - "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/models/sentence/t9_rerank-v1.vocab"
+          - name: t9_rerank.onnx
+            url: "https://github.com/Cyletix/CyIME/releases/download/models/t9_rerank-rs2-pro.onnx"
+            sha256: "5803924f19300e4b95a3e6f1f636e628bc013025394646974e13c6568e1f0a79"
+            sizeBytes: 7390421
+            mirrors:
+              - "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/models/sentence/t9_rerank-rs2-pro.onnx"
+  - id: t9-second
+    name: 长句第二意见模型(可选)
+    category: candidate
+    versions:
+      - version: v2-orth35
+        date: "2026-12-26"
+        changelog: 零 UNK 异源正交语料 10 层树注意力模型，仅在高歧义停顿候选间按门控触发
+        size: 52.7 MB
+        files:
+          - name: t9_second.onnx
+            url: "https://github.com/Cyletix/CyIME/releases/download/models/t9_second-v2-orth35.onnx"
+            sha256: "6dbb4edcc67457f62ed8fcfeb49be6bec6618185d2316cf88211b0f58cf29b5f"
+            sizeBytes: 55188387
+            mirrors:
+              - "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/models/sentence/t9_second-v2-orth35.onnx"
   - id: ochwpro
     name: 手写模型
     category: handwriting
@@ -26,7 +159,7 @@ models:
         size: 6.7 MB
         files:
           - name: ochwpro.onnx
-            url: "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/ochwpro-v1.3-ochwpro.onnx"
+            url: "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/models/handwriting/ochwpro-v1.3-ochwpro.onnx"
             sha256: "e0250abf61e7efdf9ae0e4abd64ef7d52d86fc412d9f11a7c2615cdd4fca6d2b"
             sizeBytes: 7001270
             mirrors:
@@ -37,6 +170,33 @@ models:
             sizeBytes: 51317
             mirrors:
               - "https://github.com/Cyletix/CyIME/releases/download/models/ochwpro-v1.0-char_index.json"
+  - id: handwriting-chinese-neural
+    name: 中文手写增强模型（CyInk-Zh）
+    category: handwriting
+    versions:
+      - version: v3.1
+        date: "2026-12-27"
+        changelog: 可选增强：空间条带金字塔 2D 骨干（8,555 类笔顺无关）配双字切分边界网络，免疫倒笔顺并强化双字连写识别
+        size: 13.2 MB
+        files:
+          - name: cyink_zh_2d.onnx
+            url: "https://github.com/Cyletix/CyIME/releases/download/models/cyink-zh-v3.1-2d.onnx"
+            sha256: "8944fdf2d21d591a72f94aa532fefb6994a97bc0c0f56c4e83b3c3c201df2b9e"
+            sizeBytes: 12694839
+            mirrors:
+              - "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/models/handwriting/cyink-zh-v3.1-2d.onnx"
+          - name: cyink_zh_boundary.onnx
+            url: "https://github.com/Cyletix/CyIME/releases/download/models/cyink-zh-v3.1-boundary.onnx"
+            sha256: "1b039719171f79bc8845ec54234794a50f77d9cc0832a553fdbecef7e3bad0b8"
+            sizeBytes: 377789
+            mirrors:
+              - "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/models/handwriting/cyink-zh-v3.1-boundary.onnx"
+          - name: cyink_zh_meta.bin
+            url: "https://github.com/Cyletix/CyIME/releases/download/models/cyink-zh-v3.1-meta.bin"
+            sha256: "34f1fb5821776578c99d1089261f25f5bc2b3dcc7659d3a16d67049e825145ff"
+            sizeBytes: 718539
+            mirrors:
+              - "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/models/handwriting/cyink-zh-v3.1-meta.bin"
   - id: handwriting-rare
     name: 手写生僻字
     category: other
@@ -50,7 +210,7 @@ models:
           url: "https://github.com/Cyletix/CyIME/releases/download/models/handwriting-rare-47ef2324.tar.bz2"
           sha256: "47ef2324965aa395759a69f7137625d9485e02b30452f68c92cfcf918005e870"
           mirrors:
-            - "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/handwriting-rare-47ef2324.tar.bz2"
+            - "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/models/handwriting/handwriting-rare-47ef2324.tar.bz2"
         files:
           - name: hanzi_rare_och.bin
             sha256: "3e67104a9b70c488209cea69dfe201b2a249fa73b0b62c53fda4c88af84235e3"
@@ -71,7 +231,7 @@ models:
           url: "https://github.com/Cyletix/CyIME/releases/download/models/japanese-handwriting-67d122b5.tar.bz2"
           sha256: "67d122b56b7e9242daf01fa19acd1a11c414f7621bb4e0989316f755f719305a"
           mirrors:
-            - "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/japanese-handwriting-67d122b5.tar.bz2"
+            - "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/models/handwriting/japanese-handwriting-67d122b5.tar.bz2"
         files:
           - name: kana_default_strokes.json
             sha256: "2b82e9b4ee2c463909e385904f604709af411a02463bda0e46cfd66c801870ab"

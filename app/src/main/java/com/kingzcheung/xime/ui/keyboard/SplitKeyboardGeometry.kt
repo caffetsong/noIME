@@ -29,7 +29,8 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.positionInRoot
+import com.kingzcheung.xime.ui.theme.liveWindowPosition
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -72,16 +73,16 @@ internal object SplitKeyboardGeometry {
     private const val MAX_FOLD_OFFCENTER = 0.2f
 
     /**
-     * 这块屏幕上分体能不能分开（他 12-07「竖屏禁用，除非折叠屏」）：
+     * 这块屏幕上分体能不能分开（他 12-07「竖屏禁用，除非折叠屏」与 12-10 平板竖屏纠偏）：
      * - 窗口跨在一条竖折痕两边（折叠屏展开，系统通过 FoldingFeature 报告）：分体；
-     * - 手机竖屏（较短边不到 [PHONE_MAX_SMALLEST_WIDTH_DP]、高不小于宽）：不分体，哪怕调了显示大小屏宽超过 600dp；
-     * - 其余（手机横屏、平板）：屏宽够 [MIN_SCREEN_WIDTH_DP] 就分体。分体两半贴边占满屏宽，所以按屏宽判断，不按键盘宽。
-     * 普通手机不报折痕；折叠屏合上用外屏时也不报，外屏竖着就是手机竖屏。
+     * - 其余竖屏（高不小于宽，含手机竖屏与直板平板竖屏）：不分体，自动回退完整/单手键盘与常规边界调节；
+     * - 横屏（宽大于高）：屏宽够 [MIN_SCREEN_WIDTH_DP] 就分体。分体两半贴边占满屏宽，按屏宽判断。
+     * 普通手机与直板平板不报物理铰链折痕；折叠屏合上用外屏时也不报，竖着都不分体。
      */
+    @Suppress("UNUSED_PARAMETER")
     fun fitsScreen(screenWidthDp: Int, screenHeightDp: Int, smallestWidthDp: Int, fold: KeyboardFold?): Boolean {
         if (spansVerticalFold(fold)) return true
-        val phonePortrait = smallestWidthDp in 1 until PHONE_MAX_SMALLEST_WIDTH_DP && screenHeightDp >= screenWidthDp
-        if (phonePortrait) return false
+        if (screenHeightDp >= screenWidthDp) return false
         return screenWidthDp >= MIN_SCREEN_WIDTH_DP
     }
 
@@ -191,7 +192,7 @@ internal object SplitKeyboardGeometry {
 
     /**
      * 分体「右半边也放 G」（设置，默认关）：中排是 a s d f g | h j k l 时，右半开头再放一个 G，
-     * 右半五键贴到行尾，与上一排 y u i o p 上下对齐；左半不动，缝的右边与其他行一致，中缝不变。
+     * 右半外边距 [endInset] 与左半保持对称，h j k l 留在原位，补上的 G 对称探入中缝（中缝收窄一个键宽）。
      * 只认 26 键这一种中排（九个单字母键、左五右四、第五个是 g）：14 键、注音、自定义十键中排、不分体一律原样。
      * 缝窄到放不下一个键时也原样。尺寸都是 dp 数值。
      */
@@ -206,9 +207,9 @@ internal object SplitKeyboardGeometry {
         val plain = SplitHomeRow(keys, -1, gap, endInset)
         if (!enabled || splitAt != 5 || keys.size != 9 || keys.any { it.length != 1 } ||
             !keys[4].equals("g", ignoreCase = true)) return plain
-        val narrowed = gap + endInset - unitWidth
+        val narrowed = gap - unitWidth
         if (!narrowed.isFinite() || narrowed < 0f) return plain
-        return SplitHomeRow(keys.take(splitAt) + keys[4] + keys.drop(splitAt), splitAt, narrowed, 0f)
+        return SplitHomeRow(keys.take(splitAt) + keys[4] + keys.drop(splitAt), splitAt, narrowed, endInset)
     }
 
     /** 底排在空格键内部分开：左侧空格补足到中线，其余归右侧。[leftFixed] 是空格左边各键的总宽。 */
@@ -277,6 +278,33 @@ internal class SplitKeyboardGap {
         if (barTop == next || (barTop.isNaN() && next.isNaN())) return
         barTop = next
         onChanged?.invoke()
+    }
+
+    /** 输入法窗口上沿/左沿伸缩（如状态栏显隐）而键盘未重排时，同步平移已记下的窗口坐标。 */
+    fun shiftWindowOrigin(dx: Float, dy: Float) {
+        if (dx == 0f && dy == 0f) return
+        var changed = false
+        if (rows.isNotEmpty()) {
+            val shifted = rows.mapValues { (_, r) -> r.translate(dx, dy) }
+            rows.clear()
+            rows.putAll(shifted)
+            changed = true
+        }
+        if (!areaTop.isNaN() && dy != 0f) {
+            areaTop += dy
+            changed = true
+        }
+        if (!barTop.isNaN() && dy != 0f) {
+            barTop += dy
+            changed = true
+        }
+        outerX?.let { (l, r) ->
+            if (dx != 0f) {
+                outerX = (l + dx) to (r + dx)
+                changed = true
+            }
+        }
+        if (changed) onChanged?.invoke()
     }
 
     fun updateFooterHeight(heightPx: Float) {
@@ -473,8 +501,11 @@ internal fun SplitGapSpacer(row: Int, width: Dp) {
 @Composable
 internal fun Modifier.splitGapCutout(gap: SplitKeyboardGap?): Modifier {
     if (gap == null) return this
-    var origin by remember(gap) { mutableStateOf(Offset.Zero) }
-    return onGloballyPositioned { origin = it.positionInWindow() }.drawBehind {
+    val view = LocalView.current
+    val windowLoc = remember(gap) { IntArray(2) }
+    var rootOrigin by remember(gap) { mutableStateOf(Offset.Zero) }
+    return onGloballyPositioned { rootOrigin = it.positionInRoot() }.drawBehind {
+        val origin = view.liveWindowPosition(rootOrigin, windowLoc)
         val cutout = gap.cutout(origin.y + size.height) ?: return@drawBehind
         cutout.translate(Offset(-origin.x, -origin.y))
         drawPath(cutout, Color.Transparent, blendMode = BlendMode.Clear)
@@ -527,8 +558,11 @@ internal fun SplitGapRow(
     left: @Composable (leftWidth: Dp, rightWidth: Dp) -> Unit,
     right: @Composable (leftWidth: Dp, rightWidth: Dp) -> Unit,
 ) {
-    var originX by remember { mutableFloatStateOf(Float.NaN) }
-    androidx.compose.foundation.layout.BoxWithConstraints(modifier.onGloballyPositioned { originX = it.positionInWindow().x }) {
+    val view = LocalView.current
+    val windowLoc = remember { IntArray(2) }
+    var rootOriginX by remember { mutableFloatStateOf(Float.NaN) }
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.onGloballyPositioned { rootOriginX = it.positionInRoot().x }) {
+        val originX = if (rootOriginX.isNaN()) Float.NaN else view.liveWindowPosition(Offset(rootOriginX, 0f), windowLoc).x
         val density = LocalDensity.current.density
         val width = constraints.maxWidth.toFloat()
         val leftPx = if (originX.isNaN()) width / 2f else (gapWindowX.first - originX).coerceIn(0f, width)

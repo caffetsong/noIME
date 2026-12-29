@@ -49,19 +49,23 @@ engine:
     # 生僻字、日文汉字、韩文汉字、粤语字（设置 › 中文输入，默认关；关着时只看一下开关就返回），见 lua/cyime_rare_chars.lua：
     # 按下面的拼写规则把读音算成大千键码再查（同 14 键），打满一个注音音节时补在同音字后面（11-20）。
     - lua_translator@*cyime_rare_chars
-  # 先按正体匹配声调，再确定输出字形；候选隐藏及去重使用最后显示的字。
+  # 候选规则（cyime_candidate_policy）排最前，同 26 键、14 键：它按词库的简体字认候选，停一下整理时会补回打字时看见的那句，
+  # 放在转正体后面补回来的就是简体（2026-12-27）。再按正体匹配声调、确定输出字形，去重看最后显示的字。
   # 时间日期、表情、符号名同 14 键（设置 › 语言与方案 › 中文输出，默认关）：表按简体词查，所以放在转正体之前，
   # 雾凇词库出来的还是简体（开心 → 😄，时间 → 15:35）。注音原来没接，开了也不出（用户反馈 11-12）。
   # 希腊字母按拼音编码认，注音的大千键码对不上，不接。
   filters:
+    - cyime_candidate_policy
+    # 生僻字接在同读音最少见的规范字后面（12-14，lua/cyime_rare_order.lua）。
+    - lua_filter@*cyime_rare_order
     - cyime_datetime
+    - simplifier@cyime_emoji_all
     - simplifier@emoji
     - simplifier@cyime_symbols
     - simplifier@cyime_chemistry
     - simplifier@zh_tw
     - lua_filter@*cyime_zhuyin_tone
     - simplifier@zhuyin_simplified
-    - cyime_candidate_policy
     - uniquifier
 
 cyime_rare_merged_keys: true
@@ -75,6 +79,8 @@ speller:
   algebra:
     # 词库里带大写字母的读音（A 股的 A）在大千键盘上打不出，还会撞上下面的注音大写码。
     - erase/^.*[A-Z].*$/
+    # 儿化的音节（-dian、=tou，见 build-logic 的 cyime_erhua）只给拼音键盘；大千键盘的 - 键是 ㄦ，留着会撞上。
+    - erase/^[-=].*$/
     # 拼音 → 注音（rime-bopomofo zhuyin.yaml 的 pinyin_to_zhuyin，雾凇的 ü 写作 v）
     - xform/iu/iou/
     - xform/ui/uei/
@@ -127,6 +133,9 @@ translator:
   enable_correction: true
   cyime_neighbor_correction: true
   cyime_correct_into_initials: false
+  # 整句按打的声调拼（2026-12-27）：声调对不上的字词不进整句（引擎 cyime_rime/tone_table.h，表由 tools/zhuyin/build_tones.py
+  # 从小麦注音生成）。以前拼句、挑句都不看声调，拼好四句以后才由 cyime_zhuyin_tone 把对不上的往后挪。
+  cyime_tone_table: cyime_tones
   # 整句规则同 26 键（tasks-chinese.gradle.kts 检查这一行与 app/data 的语气词、量词表一致）。
   sentence_char_homophones: 4
   sentence_position_penalty: -2.0
@@ -137,11 +146,56 @@ translator:
   preedit_format:
     - "xlit|1qaz2wsxedcrfv5tgbyhnujm8ik,9ol.0p;/- 6347'|ㄅㄆㄇㄈㄉㄊㄋㄌㄍㄎㄏㄐㄑㄒㄓㄔㄕㄖㄗㄘㄙㄧㄨㄩㄚㄛㄜㄝㄞㄟㄠㄡㄢㄣㄤㄥㄦˉˊˇˋ˙ |"
 
-# 词组模型给 Rime 的四条整句重新打分，同 26 键、14 键。
+# 整句：同双拼（tasks-chinese.gradle.kts 双拼的 t9 段，每个数的来历见那里和 26 键那段）。注音每个音节两三个键再加声调，
+# 键里看不出元音，音节数按键数算（rescore_keys_per_syllable）。
 t9:
   sentence_rescore: true
+  # 这个方案的数字键是注音和声调（284 是 ㄉㄚˋ），不是九键。
+  digits_spell: true
+  rescore_keys_per_syllable: 2
   ngram_model: t9_ngram
   ngram_sentence_start: false
+  rescore_rime_weight: 0.15
+  near_homophone_penalty: 3.0
+  menu_prefixes: 3
+  # 停一下以后词组模型和整句模型一起拼整句、挑整句。
+  model_sentences: 16
+  model_sentences_on_pause: true
+  model_sentences_rime_weight: 0.15
+  sentence_model: t9_rerank
+  sentence_weight: 4
+  sentence_margin: 1.7
+  sentence_min_syllables: 4
+  sentence_max_candidates: 24
+  sentence_use_context: true
+  search_lines: 6
+  search_tried: 16
+  search_beside: 8
+  pause_eos_weight: 1
+  joint_requires_ngram: true
+  source_budget: 16
+  pool_budget: 16
+  dictionary_beam: 64
+  sentence_beam: 8
+  result_budget: 12
+  spelling_penalty: 0
+  word_penalty: 8.0
+  whole_input_phrases: 16
+  prefer_user_entries: true
+  ngram_dictionary_prior: 0.02
+  reading_table: cyime_readings
+  person_names: cyime_given_names
+  # 学过的词和前文：同双拼。
+  learned_evidence_prior: 3000
+  learned_code_prior: 10
+  learned_evidence_share: 0.5
+  learned_context: true
+  context_weight: 0.5
+  word_choice_weight: 0.75
+  word_choice_margin: 0.5
+
+# 停一下以后的整理由引擎在「补漏键、打反」那一步里做，只有写了补查方案的键盘才走那一步；注音没有补查，写成空名（同 14 键双拼）。
+cyime_omission_schema: ""
 
 zh_tw:
   option_name: zh_tw
@@ -158,6 +212,11 @@ zhuyin_simplified:
 emoji:
   option_name: emoji
   opencc_config: emoji.json
+  inherit_comment: false
+
+cyime_emoji_all:
+  option_name: cyime_emoji_all
+  opencc_config: cyime_emoji_all.json
   inherit_comment: false
 
 cyime_symbols:

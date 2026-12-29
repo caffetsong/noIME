@@ -16,6 +16,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
@@ -74,12 +75,18 @@ data class BubbleDrawData(
     val longPressIconBitmaps: List<Bitmap> = emptyList(),
     val accentArgb: Int = 0xFF8F73E2.toInt(),
     val gapPx: Float = 0f,
+    /** 长按胶囊首尾横向呼吸留白（像素）；普通单键按压浮标为 0。 */
+    val capsulePadPx: Float = 0f,
     /** 动画中的高亮位置（可在两项之间）；静止时等于 [selectedLongPressIndex]。 */
     val selectedPosition: Float = selectedLongPressIndex.toFloat(),
     /** 长按选项从按键气泡展开的进度：0 是按键上方的圆气泡，1 是完整的选项条。 */
     val reveal: Float = 1f,
     /** 整个气泡的透明度，出现和松手淡出用。 */
     val alpha: Float = 1f,
+    val glassEnabled: Boolean = false,
+    val liquidGlass: Boolean = false,
+    val isDark: Boolean = false,
+    val densityScale: Float = 1f,
 )
 
 /** 按压气泡抬起后的滞留时长：随抬起瞬间消失看不清键位提示（主流输入法约 50~80ms），取中值。 */
@@ -192,6 +199,9 @@ fun rememberSwipeBubbleDrawData(
     accentColor: Color = Color(0xFF8F73E2),
     keyWidth: Float,
     keyboardWidth: Float,
+    glassEnabled: Boolean = false,
+    liquidGlass: Boolean = false,
+    isDark: Boolean = keyTextColor.luminance() > 0.5f,
 ): BubbleDrawData? {
     val context = LocalContext.current
     val showPressBubble = LocalKeyboardInputPreferences.current.showPressBubble
@@ -214,7 +224,10 @@ fun rememberSwipeBubbleDrawData(
     }
 
     return measureSwipeBubble(swipeState, keyBounds, keyBackgroundColor, keyTextColor, accentColor,
-        keyWidth, keyboardWidth, LocalDensity.current, bubbleReferenceHeightDp(), longPressIconBitmaps)
+        keyWidth, keyboardWidth, LocalDensity.current, bubbleReferenceHeightDp(), longPressIconBitmaps,
+        glassEnabled = glassEnabled && !swipeState.isDanger,
+        liquidGlass = liquidGlass && !swipeState.isDanger,
+        isDark = isDark)
 }
 
 @Composable
@@ -224,7 +237,9 @@ internal fun bubbleReferenceHeightDp() =
 internal fun measureSwipeBubble(swipeState: SwipeState, keyBounds: Rect, keyBackgroundColor: Color,
     keyTextColor: Color, accentColor: Color, keyWidth: Float, keyboardWidth: Float, density: Density,
     referenceHeightDp: Float, longPressIconBitmaps: List<Bitmap> = emptyList(),
-    keyLabelTypeface: Typeface = AppFonts.keyLabelTypeface): BubbleDrawData? {
+    keyLabelTypeface: Typeface = AppFonts.keyLabelTypeface,
+    glassEnabled: Boolean = false, liquidGlass: Boolean = false,
+    isDark: Boolean = keyTextColor.luminance() > 0.5f): BubbleDrawData? {
     val isLongPressMode = swipeState.isLongPress && swipeState.longPressItems.isNotEmpty()
     val displayText = if (isLongPressMode) null
         else if (swipeState.isPressed) swipeState.pressedText
@@ -246,10 +261,9 @@ internal fun measureSwipeBubble(swipeState: SwipeState, keyBounds: Rect, keyBack
     val keyWidthPx = keyWidth
     // Same look as the kana flick disc: a single choice is a round bubble, several form a capsule.
     val minBodyWidthPx = bodyHeightPx
-    val shadowRadiusPx = with(density) { 4.dp.toPx() } * bubbleScale
+    val shadowRadiusPx = with(density) { (if (isLongPressMode) 8.dp else 4.dp).toPx() } * bubbleScale
 
     val accentArgb = accentColor.toArgb()
-    val isDarkTheme = keyTextColor == Color(0xFFE8EAED)
     val bgColor = (if (swipeState.isDanger) {
         if (swipeState.isSwipeDown) Color(0xFF1A73E8) else Color(0xFFD93025)
     } else keyBackgroundColor).toArgb()
@@ -257,37 +271,57 @@ internal fun measureSwipeBubble(swipeState: SwipeState, keyBounds: Rect, keyBack
 
     bubbleMeasurePaint.textSize = with(density) { 16.sp.toPx() } * bubbleScale
 
-    // A single long-press choice (the digit of a nine-key flick key) is the round bubble too.
     // 文字菜单（两项以上、没有图标）和按键手势同一份：默认项那格对准按键，格子贴着字宽（11-24 长按方案）。
     val textMenu = isLongPressMode && swipeState.longPressItems.size > 1 && swipeState.longPressDrawableIds.isEmpty()
     val menuCells = if (textMenu) KeyboardKeyMetrics.longPressTextMenuCells(keyBounds.left, keyWidthPx,
         swipeState.longPressItems, swipeState.longPressAnchorIndex, keyboardWidth, screenMarginPx, density.density)
     else KeyboardKeyMetrics.longPressMenuCells(keyBounds.left, keyWidthPx, swipeState.longPressItems.size,
         swipeState.longPressDrawableIds.isNotEmpty(), keyboardWidth, screenMarginPx)
-    val bodyWidth = if (isLongPressMode && swipeState.longPressItems.size == 1 && swipeState.longPressDrawableIds.isEmpty()) {
-        maxOf(bubbleMeasurePaint.measureText(swipeState.longPressItems.first()) + with(density) { 20.dp.toPx() } * bubbleScale, minBodyWidthPx)
+    val edgeClamp = if (isLongPressMode) screenMarginPx * 0.5f else screenMarginPx
+    val capsulePadPx = if (isLongPressMode && swipeState.longPressItems.size > 1) {
+        // 让首尾格中心尽量与胶囊两端半圆圆心（bodyHeightPx / 2）同心，同时在大菜单贴边时不溢出键盘可用宽度。
+        val idealPad = maxOf(
+            with(density) { 6.dp.toPx() } * bubbleScale,
+            (bodyHeightPx - menuCells.cellWidth) / 2f,
+        )
+        if (keyboardWidth > 0f) {
+            val maxPad = ((keyboardWidth - 2f * edgeClamp - menuCells.width) / 2f).coerceAtLeast(0f)
+            minOf(idealPad, maxPad)
+        } else idealPad
     } else if (isLongPressMode) {
-        menuCells.width
+        with(density) { 6.dp.toPx() } * bubbleScale
+    } else 0f
+    val bodyWidth = if (isLongPressMode && swipeState.longPressItems.size == 1 && swipeState.longPressDrawableIds.isEmpty()) {
+        val singleCell = maxOf(
+            bubbleMeasurePaint.measureText(swipeState.longPressItems.first()) + with(density) { 20.dp.toPx() } * bubbleScale,
+            with(density) { 40.dp.toPx() } * bubbleScale,
+        )
+        maxOf(singleCell + capsulePadPx * 2f, minBodyWidthPx)
+    } else if (isLongPressMode) {
+        menuCells.width + capsulePadPx * 2f
     } else {
         maxOf(bubbleMeasurePaint.measureText(displayText!!) + with(density) { 20.dp.toPx() } * bubbleScale, minBodyWidthPx)
     }
 
     val textSizePx = with(density) { 16.sp.toPx() } * bubbleScale
-    val selectedFontSizePx = with(density) { 20.sp.toPx() } * bubbleScale
+    val selectedFontSizePx = with(density) { (if (isLongPressMode) 21.sp else 20.sp).toPx() } * bubbleScale
     val normalFontSizePx = with(density) { 16.sp.toPx() } * bubbleScale
     val selectedBgRadiusPx = with(density) { 6.dp.toPx() } * bubbleScale
 
     val pointerCenterX = keyBounds.left + keyBounds.width / 2f
-    val bodyLeft = if (isLongPressMode && swipeState.longPressItems.size > 1) menuCells.left
-    else (pointerCenterX - bodyWidth / 2f).coerceIn(
+    val bodyLeft = if (isLongPressMode && swipeState.longPressItems.size > 1) {
+        (menuCells.left - capsulePadPx).coerceIn(
+            edgeClamp,
+            maxOf(edgeClamp, keyboardWidth - bodyWidth - edgeClamp),
+        )
+    } else (pointerCenterX - bodyWidth / 2f).coerceIn(
         screenMarginPx,
         maxOf(screenMarginPx, keyboardWidth - bodyWidth - screenMarginPx)
     )
-    val bodyRight = bodyLeft + bodyWidth
     val pointerLeft = pointerCenterX - keyWidthPx / 2f
     val boxLeft = minOf(bodyLeft, pointerLeft)
-    // 浮窗与日语假名圆盘同样悬在按键上方留一点空隙；按键区只保留顶部的小三角指向浮窗。
-    val gapPx = with(density) { 6.dp.toPx() } * bubbleScale
+    // 长按胶囊干脆悬停在按键上方，不再画脱离的小三角；普通单键按压浮标维持原间距。
+    val gapPx = with(density) { (if (isLongPressMode) 8.dp else 6.dp).toPx() } * bubbleScale
     val boxTop = keyBounds.top - bodyHeightPx - gapPx
     val bodyLeftInBox = bodyLeft - boxLeft
     val pointerLeftInBox = pointerLeft - boxLeft
@@ -325,6 +359,11 @@ internal fun measureSwipeBubble(swipeState: SwipeState, keyBounds: Rect, keyBack
         longPressIconBitmaps = longPressIconBitmaps,
         accentArgb = accentArgb,
         gapPx = gapPx,
+        capsulePadPx = capsulePadPx,
+        glassEnabled = glassEnabled,
+        liquidGlass = liquidGlass,
+        isDark = isDark,
+        densityScale = density.density,
     )
 }
 
@@ -348,12 +387,38 @@ internal fun paintSwipeBubble(canvas: android.graphics.Canvas, data: BubbleDrawD
         val bodyRight = lerp(startCenter + startWidth / 2f, fullRight, reveal)
         val radius = data.bodyHeightPx / 2f
         bubbleFillPaint.color = fade(data.bgColor, alpha)
-        bubbleFillPaint.setShadowLayer(data.shadowRadiusPx, 0f, 0f, fade(SHADOW_COLOR, alpha))
+        if (data.glassEnabled) {
+            // 半透明玻璃不画底层实心阴影（否则阴影从半透明底板下透出来整块发灰），改为玻璃高光边与顶部微光。
+            bubbleFillPaint.clearShadowLayer()
+        } else if (data.isLongPressMode) {
+            bubbleFillPaint.setShadowLayer(
+                data.shadowRadiusPx * 0.75f,
+                0f,
+                data.shadowRadiusPx * 0.22f,
+                fade(android.graphics.Color.argb(0x46, 0, 0, 0), alpha),
+            )
+        } else {
+            bubbleFillPaint.setShadowLayer(data.shadowRadiusPx, 0f, 0f, fade(SHADOW_COLOR, alpha))
+        }
         canvas.drawRoundRect(bodyLeft, 0f, bodyRight, data.bodyHeightPx, radius, radius, bubbleFillPaint)
+        if (data.glassEnabled) {
+            paintFloatingGlassRim(
+                canvas = canvas,
+                left = bodyLeft,
+                top = 0f,
+                right = bodyRight,
+                bottom = data.bodyHeightPx,
+                radius = radius,
+                isDark = data.isDark,
+                liquidGlass = data.liquidGlass,
+                alpha = alpha,
+                density = data.densityScale,
+            )
+        }
 
-        // Small triangle on the pressed key's top edge, as on the kana keys.
+        // 长按胶囊依靠键盘压暗遮罩与正上方实心高亮圆对齐锚点，不再画脱离的小三角；仅普通单键按压浮标保留指向尖角。
         val keyTop = data.bodyHeightPx + data.gapPx
-        if (data.pointerHeightPx > data.gapPx + 1f) {
+        if (!data.isLongPressMode && data.pointerHeightPx > data.gapPx + 1f) {
             val keyCenter = data.pointerLeftInBox + data.keyWidthPx / 2f
             val halfBase = minOf(data.keyWidthPx, data.pointerHeightPx - data.gapPx) * 0.16f
             val depth = halfBase * 1.06f
@@ -369,38 +434,55 @@ internal fun paintSwipeBubble(canvas: android.graphics.Canvas, data: BubbleDrawD
         if (data.isLongPressMode) {
             canvas.save()
             canvas.clipRect(bodyLeft, 0f, bodyRight, data.bodyHeightPx)
-            val cellWidth = data.pathBodyWidth / data.longPressItems.size
+            val pad = data.capsulePadPx
+            val innerWidth = (data.pathBodyWidth - pad * 2f).coerceAtLeast(1f)
+            val cellWidth = innerWidth / data.longPressItems.size
             // 展开过半才显出选项，免得字挤在窄条里。
-            val itemsAlpha = alpha * ((reveal - 0.35f) / 0.65f).coerceIn(0f, 1f)
+            val itemsAlpha = alpha * ((reveal - 0.30f) / 0.70f).coerceIn(0f, 1f)
             val position = data.selectedPosition.coerceIn(0f, (data.longPressItems.size - 1).toFloat())
+            // 下滑离开选择区（[KeyGestureActions.longPressCancelBelow]）：一项都不高亮，松手不输入。
+            val noneSelected = data.selectedLongPressIndex < 0
 
-            // Light disc behind the chosen item only, like the kana preview; it slides between items.
-            bubbleBgPaint.color = fade(withAlpha(data.textColor, 0x33), itemsAlpha)
-            canvas.drawCircle(fullLeft + (position + 0.5f) * cellWidth, data.bodyHeightPx / 2f,
-                minOf(cellWidth, data.bodyHeightPx) * 0.42f, bubbleBgPaint)
+            // Gboard 式实心主题强调色大圆（与胶囊端帽同心留约 6dp 呼吸边），随手指横滑平滑位移。
+            val discArgb = withAlpha(data.accentArgb, 0xFF)
+            val discRadius = minOf(data.bodyHeightPx * 0.38f, cellWidth * 0.55f)
+            bubbleBgPaint.color = fade(discArgb, if (noneSelected) 0f else itemsAlpha)
+            if (!noneSelected) canvas.drawCircle(
+                fullLeft + pad + (position + 0.5f) * cellWidth,
+                data.bodyHeightPx / 2f,
+                discRadius,
+                bubbleBgPaint,
+            )
+
+            val onAccentArgb = contrastOnAccent(discArgb)
+            val restingTextArgb = withAlpha(data.textColor, 0xE6)
 
             data.longPressItems.forEachIndexed { index, item ->
-                val itemLeft = fullLeft + index * cellWidth
-                // 1 = 高亮正停在这一项，0 = 离开一格以上；字号、深浅跟着高亮渐变。
-                val emphasis = (1f - kotlin.math.abs(position - index)).coerceIn(0f, 1f)
+                val itemLeft = fullLeft + pad + index * cellWidth
+                // 1 = 高亮正停在这一项，0 = 离开一格以上；颜色、字号与字重跟随实心高亮圆连续插值。
+                val emphasis = if (noneSelected) 0f else (1f - kotlin.math.abs(position - index)).coerceIn(0f, 1f)
                 if (data.longPressIconBitmaps.isNotEmpty() && index < data.longPressIconBitmaps.size) {
                     val icon = data.longPressIconBitmaps[index]
-                    val iconSize = data.bodyHeightPx * 0.45f
+                    val iconSize = data.bodyHeightPx * 0.44f
                     val iconLeft = itemLeft + (cellWidth - iconSize) / 2f
                     val iconTop = (data.bodyHeightPx - iconSize) / 2f
                     bubbleIconPaint.alpha = (itemsAlpha * 255f).toInt().coerceIn(0, 255)
+                    bubbleIconPaint.colorFilter = android.graphics.PorterDuffColorFilter(
+                        blendArgb(restingTextArgb, onAccentArgb, emphasis),
+                        android.graphics.PorterDuff.Mode.SRC_IN,
+                    )
                     canvas.drawBitmap(
                         icon, null,
                         android.graphics.RectF(iconLeft, iconTop, iconLeft + iconSize, iconTop + iconSize),
                         bubbleIconPaint
                     )
+                    bubbleIconPaint.colorFilter = null
                 } else {
-                    val restAlpha = data.textColor ushr 24
-                    bubbleLabelPaint.color = fade(if (emphasis >= 1f) data.textColor else withAlpha(data.textColor,
-                        (0xBF + (restAlpha - 0xBF) * emphasis).toInt().coerceIn(0, 255)), itemsAlpha)
-                    bubbleLabelPaint.textSize = lerp(data.normalFontSizePx, data.selectedFontSizePx, emphasis)
+                    val superscriptScale = if (item.length == 1 && item[0] in SUPERSCRIPT_DIGITS) 1.26f else 1f
+                    bubbleLabelPaint.color = fade(blendArgb(restingTextArgb, onAccentArgb, emphasis), itemsAlpha)
+                    bubbleLabelPaint.textSize = lerp(data.normalFontSizePx, data.selectedFontSizePx, emphasis) * superscriptScale
                     bubbleLabelPaint.textAlign = Paint.Align.CENTER
-                    bubbleLabelPaint.isFakeBoldText = emphasis >= 0.5f
+                    bubbleLabelPaint.isFakeBoldText = emphasis >= 0.45f
                     bubbleLabelPaint.typeface = data.keyLabelTypeface
                     val textY = data.bodyHeightPx / 2f - (bubbleLabelPaint.fontMetrics.ascent + bubbleLabelPaint.fontMetrics.descent) / 2f
                     canvas.drawText(item, itemLeft + cellWidth / 2f, textY, bubbleLabelPaint)
@@ -442,3 +524,22 @@ private fun fade(argb: Int, alpha: Float): Int =
     if (alpha >= 1f) argb else withAlpha(argb, ((argb ushr 24) * alpha).toInt().coerceIn(0, 255))
 
 private fun withAlpha(argb: Int, alpha: Int): Int = (argb and 0x00FFFFFF) or (alpha shl 24)
+
+private const val SUPERSCRIPT_DIGITS = "⁰¹²³⁴⁵⁶⁷⁸⁹"
+
+/** 实心强调色圆盘上的高对比文字颜色：按 WCAG 线性相对亮度判定，中饱和蓝/青/紫圆盘配纯白字，高明度浅圆盘配深黑字。 */
+internal fun contrastOnAccent(accentArgb: Int): Int {
+    val lum = androidx.core.graphics.ColorUtils.calculateLuminance(accentArgb)
+    return if (lum > 0.48) 0xFF0F141A.toInt() else 0xFFFFFFFF.toInt()
+}
+
+private fun blendArgb(from: Int, to: Int, t: Float): Int {
+    val f = t.coerceIn(0f, 1f)
+    if (f <= 0f) return from
+    if (f >= 1f) return to
+    val a = (android.graphics.Color.alpha(from) + (android.graphics.Color.alpha(to) - android.graphics.Color.alpha(from)) * f).toInt()
+    val r = (android.graphics.Color.red(from) + (android.graphics.Color.red(to) - android.graphics.Color.red(from)) * f).toInt()
+    val g = (android.graphics.Color.green(from) + (android.graphics.Color.green(to) - android.graphics.Color.green(from)) * f).toInt()
+    val b = (android.graphics.Color.blue(from) + (android.graphics.Color.blue(to) - android.graphics.Color.blue(from)) * f).toInt()
+    return android.graphics.Color.argb(a, r, g, b)
+}

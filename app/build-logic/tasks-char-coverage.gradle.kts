@@ -1,4 +1,5 @@
 import groovy.json.JsonSlurper
+import java.util.TreeSet
 
 // 缺字门禁（他 12-01：「手写缺字、打字缺字，补了之后还是缺」）：每次构建都按《通用规范汉字表》8105 字
 // （data/cyime_standard_chars.tsv，tools/dictionaries/standard_chars/build_standard_chars.py 生成）查一遍每种输入方式，
@@ -13,6 +14,7 @@ import groovy.json.JsonSlurper
 // 报告写在 build/reports/char-coverage.txt。表外的字（炤 这类 GBK 字）按他 11-20 的规矩跟「生僻字」开关，
 // 不算缺字，只在报告里列个数。
 val charCoverageReport = layout.buildDirectory.file("reports/char-coverage.txt")
+
 val checkCharacterCoverage by tasks.registering {
     dependsOn("prepareChineseDictionaries", "prepareStrokeDictionary", "prepareCangjieDictionary")
     val standardFile = file("data/cyime_standard_chars.tsv")
@@ -33,6 +35,22 @@ val checkCharacterCoverage by tasks.registering {
     inputs.file(emojiTest)
     inputs.file(emojiPanel)
     inputs.file(emojiWords)
+    // 音节表（他 12-14「biang 打不出来」）：九键左栏的音节表是手抄的，漏了 biang、cei，词库里有的字在九键选不到读音。
+    // 主词库 8105 字表里出现的每个音节，下面每张手抄的音节表都要有（多出来的不管，比如 nun）。新抄一张音节表就登记在这里。
+    // ScelDictionary.kt 的表不登记：那是搜狗 .scel 文件格式里按下标对应的 413 个音节，加一个就全错位。
+    val syllableLists = listOf(
+        "src/main/jni/librime-t9/src/t9_pinyin_map.cc",                      // 九键左栏、数字切音节
+        "src/main/java/com/kingzcheung/xime/settings/DoublePinyinScheme.kt", // 自定义双拼
+        "src/main/java/com/kingzcheung/xime/settings/TxtCellDictionary.kt",  // 导入拼音连写的词库
+        "src/main/assets/rime_chinese/lua/cyime_wubi_topup.lua",             // 五笔拼音混输顶屏
+        "data/cyime_single_syllable.lua",                                    // 整音节单字靠前
+        "src/main/assets/glide_pinyin.txt",                                  // 滑行
+    ).map(::file)
+    inputs.files(syllableLists)
+    // 补字字体：主词库里扩展 B 区以后的字（𰻝 biang 这类），系统字体常没有字形，候选成了方框。
+    // tools/fonts/build_han_ext_font.py 从遍黑体取这些字做成小字体，候选栏缺字形时用它画（ExtHanGlyphs.kt）。
+    val hanExtFont = file("src/main/assets/cyime_han_ext.ttf")
+    inputs.files(hanExtFont)
     outputs.file(charCoverageReport)
     doLast {
         val standard = LinkedHashMap<String, List<String>>()
@@ -91,6 +109,63 @@ val checkCharacterCoverage by tasks.registering {
             table.forEachLine { line -> if ('\t' in line) line.substringAfter('\t').split(' ').drop(1).forEach { searchable += plainEmoji(it) } }
         }
         gaps["表情搜不到中文词"] = panelEmoji.filter { plainEmoji(it) !in searchable }.distinct()
+        /** TrueType 字体 cmap 里的码位（格式 4 和 12，够读 tools/fonts 生成的字体）。 */
+        fun ttfCodePoints(font: ByteArray): Set<Int> {
+            val b = java.nio.ByteBuffer.wrap(font)
+            fun u16(at: Int) = b.getShort(at).toInt() and 0xFFFF
+            fun u32(at: Int) = b.getInt(at).toLong() and 0xFFFFFFFFL
+            val cmap = (0 until u16(4)).map { 12 + it * 16 }.firstOrNull { String(font, it, 4, Charsets.US_ASCII) == "cmap" }
+                ?.let { u32(it + 8).toInt() } ?: return emptySet()
+            val out = HashSet<Int>()
+            for (i in 0 until u16(cmap + 2)) {
+                val sub = cmap + u32(cmap + 4 + i * 8 + 4).toInt()
+                when (u16(sub)) {
+                    12 -> for (g in 0 until u32(sub + 12).toInt()) {
+                        val at = sub + 16 + g * 12
+                        for (cp in u32(at)..u32(at + 4)) out += cp.toInt()
+                    }
+                    4 -> {
+                        val segments = u16(sub + 6) / 2
+                        for (s in 0 until segments) {
+                            val end = u16(sub + 14 + s * 2)
+                            val start = u16(sub + 16 + segments * 2 + s * 2)
+                            if (start != 0xFFFF) for (cp in start..end) out += cp
+                        }
+                    }
+                }
+            }
+            return out
+        }
+        // 音节表：雾凇 8105 字表（主词库的单字）里出现的音节。
+        val dictSyllables = TreeSet<String>()
+        run {
+            var body = false
+            File(chinese, "cn_dicts/8105.dict.yaml").forEachLine { line ->
+                if (!body) { body = line.trimEnd() == "..."; return@forEachLine }
+                val fields = line.split('\t')
+                if (!line.startsWith("#") && fields.size >= 2) fields[1].split(' ').filter { it.matches(Regex("[a-z]+")) }.forEach { dictSyllables += it }
+            }
+        }
+        check("biang" in dictSyllables && dictSyllables.size > 400) { "8105.dict.yaml syllables: ${dictSyllables.size}" }
+        syllableLists.forEach { list ->
+            val listed = Regex("[a-z]+").findAll(list.readText()).map { it.value }.toHashSet()
+            gaps["音节表缺音节（${list.name}）"] = dictSyllables.filter { it !in listed }
+        }
+        // 补字字体：主词库（import_tables，不含默认关的生僻字表）里补充平面的字都要在字体的 cmap 里。
+        val mainTables = Regex("(?m)^  - ([^\\s#]+)").findAll(File(chinese, "rime_ice.dict.yaml").readText()
+            .substringAfter("import_tables:").substringBefore("\n...")).map { it.groupValues[1] }.toList()
+        check("cn_dicts/8105" in mainTables) { "rime_ice.dict.yaml import_tables: $mainTables" }
+        val supplementary = TreeSet<Int>()
+        mainTables.forEach { name ->
+            var body = false
+            File(chinese, "$name.dict.yaml").forEachLine { line ->
+                if (!body) { body = line.trimEnd() == "..."; return@forEachLine }
+                if (!line.startsWith("#")) line.substringBefore('\t').codePoints().filter { it >= 0x20000 }.forEach { supplementary += it }
+            }
+        }
+        val fontChars = if (hanExtFont.isFile) ttfCodePoints(hanExtFont.readBytes()) else emptySet()
+        gaps["补字字体缺字（${hanExtFont.name}，重跑 tools/fonts/build_han_ext_font.py）"] =
+            supplementary.filter { it !in fontChars }.map { String(Character.toChars(it)) }
         val failed = gaps.filterValues { it.isNotEmpty() }
         val report = buildString {
             appendLine("缺字门禁：通用规范汉字表 8105 字（${standardFile.name}）、Unicode 表情（${emojiTest.name}）")

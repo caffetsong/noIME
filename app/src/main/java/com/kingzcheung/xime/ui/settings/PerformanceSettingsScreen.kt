@@ -73,11 +73,11 @@ internal val tierNames = mapOf(PerformanceTier.HIGH to "高配", PerformanceTier
  */
 private fun tierHint(tier: PerformanceTier, speech: Boolean, hasSecondPass: Boolean): String = when (tier) {
     PerformanceTier.HIGH -> "按下亮起，开启回弹和炫光"
-    PerformanceTier.MEDIUM -> "按键只亮灭，关闭液态玻璃"
-    PerformanceTier.LOW -> "关闭按键亮灭、动效和气泡"
+    PerformanceTier.MEDIUM -> "按键只亮灭，关闭液态玻璃和键缝动效"
+    PerformanceTier.LOW -> "关闭按键亮灭、动效、气泡、玻璃、动态背景、滑行实时显示和手写边写边识别"
 } + if (!speech) "" else when (tier) {
     PerformanceTier.LOW -> "\n语音空闲 1 分钟后全部释放"
-    PerformanceTier.MEDIUM -> if (hasSecondPass) "\n语音空闲 5 分钟释放校正模型，30 分钟全部释放" else "\n语音空闲 30 分钟后全部释放"
+    PerformanceTier.MEDIUM -> if (hasSecondPass) "\n语音空闲 5 分钟释放校正模型，10 分钟全部释放" else "\n语音空闲 10 分钟后全部释放"
     PerformanceTier.HIGH -> if (hasSecondPass) "\n语音主模型常驻，空闲 30 分钟释放校正模型" else "\n语音主模型常驻"
 }
 
@@ -175,15 +175,17 @@ fun PerformanceSettingsContent(onBack: () -> Unit, onOpenSetupGuide: (() -> Unit
     val speech = remember { SettingsPreferences.isSttEnabled(context) }
     // 二次校正只有「两遍识别」的语音模型才有（SherpaSpeechEngine.hasRefinement）；所有语言都只用一个模型时
     // 这一项不起作用，就不显示（用户 11-01），存的值不变。读不出来时照常显示。
-    val hasSecondPass = speech && remember {
+    // remember 不放在 && 短路后面（1.16.11 手写闪退同类），先无条件算，再和 speech 相与。
+    val anyTwoPassModel = remember {
         runCatching {
             val models = com.kingzcheung.xime.speech.AsrModelManager(context)
             com.kingzcheung.xime.settings.InputLanguage.speech.any { language ->
                 models.getSelectedModelId(language) in setOf(com.kingzcheung.xime.speech.SpeechModelCatalog.TWO_PASS,
-                    com.kingzcheung.xime.speech.SpeechModelCatalog.ZIPFORMER_TWO_PASS)
+                    com.kingzcheung.xime.speech.SpeechModelCatalog.ZIPFORMER_TWO_PASS, com.kingzcheung.xime.speech.SpeechModelCatalog.XSTREAM_TWO_PASS)
             }
         }.getOrDefault(true)
     }
+    val hasSecondPass = speech && anyTwoPassModel
     val current = PerformanceProfile.matching(settings)
     val costSource = rememberPerformanceCostSource()
     val facts by produceState<CostFacts?>(null, version) {
@@ -226,16 +228,40 @@ fun PerformanceSettingsContent(onBack: () -> Unit, onOpenSetupGuide: (() -> Unit
     val fullLoad = facts?.let { f -> costSource?.let { source ->
         PerformanceCosts.load(source.device, PerformanceCosts.fullOn(source.device, f.nineKey), speech,
             f.nineKey && source.device.t9Model != null, f.dictionaryWords) } }
+    /**
+     * 语音不常驻的档：用完以后模型还在内存里留多久（12-13 他：低配、中配占用显示得一模一样，
+     * 其实一个用完 1 分钟就放，一个留 30 分钟）。总开销只算常驻的，这一行把「用后留多久」写出来。
+     */
+    fun voiceHoldLine(costDevice: PerformanceCosts.Device, s: PerformanceSettings): String {
+        val minutes = s.speechEngineIdleMinutes
+        if (!speech || minutes == 0) return ""
+        val voice = costDevice.voiceResident ?: return ""
+        val memory = voice.memoryMb?.takeIf { it >= 1 } ?: return ""
+        val about = if (voice.estimated) "约" else ""
+        return "\n语音用后内存$about +${memory.roundToInt()} MB，空闲 $minutes 分钟后释放"
+    }
     fun tierLine(tier: PerformanceTier): String {
-        val load = loadFor(PerformanceProfile.applied(settings, tier)) ?: return tierHint(tier, speech, hasSecondPass)
+        val applied = PerformanceProfile.applied(settings, tier)
+        val load = loadFor(applied) ?: return tierHint(tier, speech, hasSecondPass)
         val costDevice = costSource?.device ?: return tierHint(tier, speech, hasSecondPass)
         val label = if (speech && tier == PerformanceTier.HIGH) "总开销（含语音常驻估算）" else "总开销"
-        return tierHint(tier, speech, hasSecondPass) + "\n$label：" + (PerformanceCosts.describeLoad(load, costDevice) ?: "没有额外开销")
+        return tierHint(tier, speech, hasSecondPass) + "\n$label：" + (PerformanceCosts.describeLoad(load, costDevice) ?: "没有额外开销") +
+            voiceHoldLine(costDevice, applied)
+    }
+    /**
+     * 刻度条用：语音用后留得越久，越靠「全开」那头。按释放滑条的档位折一部分常驻内存（同 [PerformanceProfile.score]），
+     * 只用来排刻度，不写进「总开销」的数字。不然低配、中配两个刻度叠在一起。
+     */
+    fun withVoiceHold(load: PerformanceCosts.Load, s: PerformanceSettings): PerformanceCosts.Load {
+        val memory = costSource?.device?.voiceResident?.memoryMb ?: return load
+        if (!speech || s.speechEngineIdleMinutes == 0) return load
+        val share = PerformanceProfile.idleLevelIndex(s.speechEngineIdleMinutes).toDouble() / (PerformanceProfile.idleLevels.size - 1)
+        return load.copy(memoryMb = load.memoryMb + memory * share)
     }
     // 开销列表里的开关：和各自设置页写同一个值。
     fun toggle(item: PerformanceCosts.Item, on: Boolean) {
         scope.launch {
-            withContext(Dispatchers.IO) {
+            val saved = withContext(Dispatchers.IO) { runCatching {
                 when {
                     // 九键那一行管的是「九键按数字也模糊」，不动各组本身（各组在模糊音页改）。
                     item.nineKey && item.id.startsWith(PerformanceCosts.T9_PREFIX + "fuzzy_") -> {
@@ -248,8 +274,13 @@ fun PerformanceSettingsContent(onBack: () -> Unit, onOpenSetupGuide: (() -> Unit
                     }
                     else -> PerformanceCosts.set(context, item, on)
                 }
+            } }
+            // 存储写满时写不下：说一声，开关退回真实的状态。
+            saved.onFailure {
+                com.kingzcheung.xime.util.FileLogger.e("Performance", "Could not switch ${item.id}", it)
+                com.kingzcheung.xime.ui.i18n.UiToast.makeText(context, "没有保存成功，请检查存储空间", android.widget.Toast.LENGTH_LONG).show()
             }
-            if (!on) shownOff = shownOff + item.id
+            if (!on && saved.isSuccess) shownOff = shownOff + item.id
             refresh()
         }
     }
@@ -277,8 +308,11 @@ fun PerformanceSettingsContent(onBack: () -> Unit, onOpenSetupGuide: (() -> Unit
             }
             item {
                 SettingsSection(title = "档位") {
-                    PerformanceScale(settings, currentLoad, fullLoad,
-                        ladder.associateWith { loadFor(PerformanceProfile.applied(settings, it)) })
+                    PerformanceScale(settings, currentLoad?.let { withVoiceHold(it, settings) }, fullLoad,
+                        ladder.associateWith { tier ->
+                            val applied = PerformanceProfile.applied(settings, tier)
+                            loadFor(applied)?.let { withVoiceHold(it, applied) }
+                        })
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     // 还没测时「自动」保留原来套上的那档（老用户升级不会先被降一档），测完再按实测改。

@@ -87,6 +87,7 @@ internal fun CompactActionMenu(
     anchor: Rect, entries: List<CompactActionMenuEntry>, onDismiss: () -> Unit,
     modifier: Modifier = Modifier, occupiedBounds: List<Rect> = emptyList(),
     title: String? = null, message: String? = null, preferSide: Boolean = true,
+    minWidthFraction: Float = 0f,
     tag: String = "compact-action-menu", surfaceTag: String = "$tag-surface",
 ) {
     val colors = MaterialTheme.colorScheme
@@ -104,8 +105,14 @@ internal fun CompactActionMenu(
         val labelWidth = entries.maxOfOrNull { measurer.measure(it.label, style, maxLines = 1).size.width +
             if (it.icon != null) iconSpace else 0 } ?: 0
         val headerWidth = listOfNotNull(title, message).maxOfOrNull { measurer.measure(it, style, maxLines = 1).size.width } ?: 0
-        val width = max(labelWidth + insets, (headerWidth + insets).coerceAtMost(with(density) { 240.dp.roundToPx() }))
-            .coerceAtMost((constraints.maxWidth - with(density) { 8.dp.roundToPx() }).coerceAtLeast(1))
+        val maxMenuWidth = (constraints.maxWidth - with(density) { 8.dp.roundToPx() }).coerceAtLeast(1)
+        val fractionWidth = if (minWidthFraction > 0f) {
+            ((constraints.maxWidth - with(density) { 12.dp.roundToPx() }) * minWidthFraction).roundToInt()
+        } else 0
+        val width = max(
+            fractionWidth,
+            max(labelWidth + insets, (headerWidth + insets).coerceAtMost(with(density) { 240.dp.roundToPx() }))
+        ).coerceAtMost(maxMenuWidth)
         val verticalPadding = with(density) { (CompactMenuStyle.VerticalPadding * 2).roundToPx() }
         val surfacePadding = with(density) { (CompactMenuStyle.SurfacePadding * 2).roundToPx() }
         val minRow = with(density) { CompactMenuStyle.MinRowHeight.roundToPx() }

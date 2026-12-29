@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.ui.keyboard.builtinStateIcon
+import com.kingzcheung.xime.ui.keyboard.stateLabel
 import com.kingzcheung.xime.ui.settings.SettingsRoutes
 import com.kingzcheung.xime.ui.settings.menuSettingsEntry
 import com.kingzcheung.xime.ui.settings.searchSettings
@@ -42,8 +43,11 @@ class DayNightMenuButtonTest {
     }
 
     @Test fun iconShowsTheCurrentBrightness() {
+        val item = ToolbarButtonItem.Builtin(ToolbarButton.DAY_NIGHT)
         assertEquals(Icons.TwoTone.DarkMode, builtinStateIcon(ToolbarButton.DAY_NIGHT, active = true))
         assertEquals(Icons.TwoTone.LightMode, builtinStateIcon(ToolbarButton.DAY_NIGHT, active = false))
+        assertEquals("深色模式", item.stateLabel(active = true))
+        assertEquals("浅色模式", item.stateLabel(active = false))
         // 别的按钮不受影响
         assertEquals(ToolbarButton.GLASS.icon, builtinStateIcon(ToolbarButton.GLASS, active = true))
         assertEquals(FullWidthIcon, builtinStateIcon(ToolbarButton.FULL_SHAPE, active = true))

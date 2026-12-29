@@ -38,7 +38,8 @@ class ShiftHoldTypingTest {
     private lateinit var vm: KeyboardViewModel
 
     private fun show(schema: String = "", ascii: Boolean = false, width: Int = 800, height: Int = 320,
-                     prefs: KeyboardInputPreferences = KeyboardInputPreferences()) {
+                     prefs: KeyboardInputPreferences = KeyboardInputPreferences(),
+                     candidateState: androidx.compose.runtime.State<com.kingzcheung.xime.service.CandidateState>? = null) {
         val app = ApplicationProvider.getApplicationContext<Application>()
         KeysConfigHelper.loadConfig(app)
         KeysConfigHelper.setActiveKeyboardSchema(schema)
@@ -67,7 +68,8 @@ class ShiftHoldTypingTest {
                                 onGlideWord = { _, _ -> },
                             )),
                             KeyboardUiState(currentSchemaId = schema, isAsciiMode = ascii), ascii,
-                            Modifier.requiredSize(width.dp, height.dp))
+                            Modifier.requiredSize(width.dp, height.dp),
+                            candidateState = candidateState)
                     }
                 }
             }
@@ -154,6 +156,23 @@ class ShiftHoldTypingTest {
         rule.waitForIdle()
         assertEquals("woGitHub", typed.toString())
         assertEquals(ShiftMode.OFF, vm.shiftMode.value)
+    }
+
+    @Test fun doubleTapFromOneShotUppercaseLocksAcrossLetters() {
+        show(ascii = true)
+        rule.runOnIdle { vm.setShifted(true) }
+        val shift = center("shift-key")
+        rule.onRoot().performTouchInput {
+            down(shift)
+            up()
+            advanceEventTime(60)
+            down(shift)
+            up()
+        }
+        tap('a')
+        tap('b')
+        assertEquals("AB", typed.toString())
+        assertEquals(ShiftMode.CAPS, vm.shiftMode.value)
     }
 
     @Test fun english26() { show(ascii = true); typeCyLM() }
@@ -254,5 +273,42 @@ class ShiftHoldTypingTest {
         releaseShift()
         tap('x')
         assertEquals("CLx", typed.toString())
+    }
+
+    /** Shift 键分词开启且正在打拼音：短按插入 '，从 Shift 拖到字母上仍能输入大写字母，不再互相废掉。 */
+    @Test fun shiftSyllableSplitTapSplitsWhileDragStillTypesUppercase() {
+        val composing = androidx.compose.runtime.mutableStateOf(
+            com.kingzcheung.xime.service.CandidateState(inputText = "xi", isComposing = true),
+        )
+        show(
+            schema = "rime_ice",
+            prefs = KeyboardInputPreferences(shiftSyllableSplit = true),
+            candidateState = composing,
+        )
+        val shift = center("shift-key")
+        val cPos = point('c')
+        // 1. 短按插入分词符 '，且不误切大写状态
+        rule.onRoot().performTouchInput {
+            down(0, shift)
+            advanceEventTime(24)
+            up(0)
+        }
+        rule.waitForIdle()
+        assertEquals("'", typed.toString())
+        assertEquals(ShiftMode.OFF, vm.shiftMode.value)
+
+        // 2. 从 Shift 拖到 C 键松手：照常打出大写 C，不补发 '
+        rule.onRoot().performTouchInput {
+            down(0, shift)
+            advanceEventTime(20)
+            moveTo(0, (shift + cPos) / 2f)
+            advanceEventTime(20)
+            moveTo(0, cPos)
+            advanceEventTime(20)
+            up(0)
+        }
+        rule.waitForIdle()
+        assertEquals("'C", typed.toString())
+        assertEquals(ShiftMode.OFF, vm.shiftMode.value)
     }
 }

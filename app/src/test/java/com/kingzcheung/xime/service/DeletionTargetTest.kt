@@ -50,6 +50,22 @@ class DeletionTargetTest {
         for (other in listOf(DeletionTarget.WAIT, DeletionTarget.COMPOSITION, DeletionTarget.ENGLISH, DeletionTarget.DOCUMENT))
             assertEquals(other, other.skippingAssociation(enabled = true, clipboardShown = false))
     }
+    /** 删字后候选栏只留建议条：编码、联想、同音字都不留，条上的条目和验证码原样带回（#929）。 */
+    @Test fun onlyTheClipboardStripSurvivesDocumentDeletion() {
+        val strip = CandidateState(candidates = listOf("123456", "刚复制的"), candidateComments = listOf("", ""),
+            isShowingRecentClipboard = true, clipboardExtractedCount = 0, smsVerificationCode = "123456")
+        val kept = clipboardStripOnly(strip.copy(isComposing = true, inputText = "ni", associationCandidates = listOf("你")))
+        assertEquals(listOf("123456", "刚复制的"), kept.candidates)
+        assertEquals(listOf("", ""), kept.candidateComments)
+        assertEquals("123456", kept.smsVerificationCode)
+        assertTrue(kept.isShowingRecentClipboard)
+        assertEquals("", kept.inputText)
+        assertFalse(kept.isComposing)
+        assertEquals(emptyList<String>(), kept.associationCandidates)
+        // 条没显示：照旧给空状态，删字后候选栏不留东西。
+        assertEquals(CandidateState(), clipboardStripOnly(strip.copy(isShowingRecentClipboard = false,
+            associationCandidates = listOf("你好"))))
+    }
     @Test fun idleEditorAndDirectEnglishStillDeleteNormally() {
         assertEquals(DeletionTarget.DOCUMENT, deletionTarget(false, false, false, false, false, false))
         assertEquals(DeletionTarget.ENGLISH, deletionTarget(false, false, false, true, false, true))

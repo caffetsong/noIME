@@ -51,6 +51,7 @@ import com.kingzcheung.xime.model.CandidateModelCatalog
 import com.kingzcheung.xime.model.FuzzyHabit
 import com.kingzcheung.xime.model.InputPlan
 import com.kingzcheung.xime.model.KeyboardWay
+import com.kingzcheung.xime.model.MoreQuestion
 import com.kingzcheung.xime.model.SetupAnswers
 import com.kingzcheung.xime.model.SetupFacts
 import com.kingzcheung.xime.model.SetupGuide
@@ -70,7 +71,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 按设备推荐配置：首次设置完成后出现一次，之后从设置首页「配置选择」进入。
+ * 按设备推荐配置：首次设置完成后出现一次，之后从设置首页「系统」组进入。
  * 先问打字习惯（全拼／双拼哪一种／五笔、26 键／14 键／九键、分不清的读音）和用法（语音、字幕），再按设备情况给出
  * 打字方式要改的几项和要留、要下载、可以删的模型，全部用白话说明；只有点了“按推荐设置”才改设置和删文件。
  *
@@ -145,15 +146,17 @@ fun SetupGuideScreen(firstRun: Boolean, onDone: () -> Unit, onOpenPerformance: (
                 }
             },
             onBack = { showMore = false },
-            onSkip = onDone,
+            // 推荐配置页还没点「按推荐设置」就进来的（12-13）：那页选的候选栏右侧按键、键盘、模糊音等还没写进设置，
+            // 这里「跳过」「完成」直接离开就全丢了、像是选了没生效。先回推荐配置页，让人点「按推荐设置」或「以后再说」。
+            onSkip = { if (result == null) showMore = false else onDone() },
             onOpenRoute = onOpenRoute,
             // 已经都写进去了，「好了」只列出这次打开后改了哪些。
             onApply = {
                 val from = moreFacts?.current; val to = moreAnswers
-                if (from == null || to == null || from == to) onDone()
+                if (from == null || to == null || from == to) { if (result == null) showMore = false else onDone() }
                 else moreResult = SetupMore.changes(from, to)
             },
-            onDone = onDone,
+            onDone = { if (result == null) { moreResult = null; showMore = false } else onDone() },
             scroll = draft.moreScroll,
         )
         return
@@ -508,7 +511,9 @@ private fun AnswerSection(facts: SetupFacts, answers: SetupAnswers, onAnswers: (
     // 选了九键就不再问一遍。全拼、双拼不管用不用九键都要词组模型（26 键整句也用它，11-15），这题只定新下哪一档。
     if (keyboard != KeyboardWay.T9) GuideQuestion("是否使用九键输入？", listOf(
         Triple(true, "用九键", "使用整句模型改善九键长句选词"),
-        Triple(false, "不用九键", if (SetupGuidePlanner.usesPinyin(facts, answers)) "使用 26 键、14 键或手写，拼音输入仍使用整句模型"
+        // 轻量版一律留一档整句模型（12-14 他），不说「不保留」。
+        Triple(false, "不用九键", if (SetupGuidePlanner.usesPinyin(facts, answers) || facts.sentenceModelRequired)
+            "使用 26 键、14 键或手写，拼音输入仍使用整句模型"
             else "使用 26 键、14 键或手写，不保留整句模型"),
     ), answers.t9, "setup-t9") { onAnswers(answers.copy(t9 = it)) }
     // 12-02 他：整句模型让人在小模型和完整模型里选，强烈推荐小模型。手机上、安装包里已经有一档就不问。
@@ -802,9 +807,10 @@ internal fun SetupMoreContent(
 @Composable
 private fun MoreQuestions(facts: SetupMoreFacts, answers: SetupMoreChoices, onAnswers: (SetupMoreChoices) -> Unit) {
     // 用户 11-12：滑行、角标滑动还是长按、上下滑方向、候选栏取消按钮问的人最多，放最前面。
-    // 滑行先问：开了滑行，字母键的滑动都用来滑词，角标只能长按，下面那题跟着变。
-    val glideLocked = facts.glideLock != null && answers.spaceHold != com.kingzcheung.xime.ui.keyboard.SpaceHoldAction.CURSOR
-    if (glideLocked) {
+    // 滑行先问：开了滑行的键盘滑动用来滑词、角标改长按；所有键盘的上下滑都给了别的功能时下面那题不问（SetupMore.cornerKeyboards）。
+    // 问哪几题由 SetupMore.shown 定（12-13：选了不生效的题不问，门禁测试 SetupGuideEffectGateTest 按同一张表查）。
+    val shown = SetupMore.shown(facts, answers)
+    if (MoreQuestion.GLIDE !in shown) {
         GuideHeading("滑行输入")
         Text("${facts.glideLock}：拖动手势已用于移动光标。请将「长按空格」设为「移动光标」，或在“设置 → 输入 → 按键与手势”中关闭拖动光标，再开启滑行输入。",
             style = GuideText.body(), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -814,14 +820,19 @@ private fun MoreQuestions(facts: SetupMoreFacts, answers: SetupMoreChoices, onAn
             com.kingzcheung.xime.model.GlideChoice.ENGLISH -> "在英文 26 键上连续滑过字母输入单词"
             com.kingzcheung.xime.model.GlideChoice.CHINESE -> "在中文 26 键上滑动输入全拼或双拼"
             com.kingzcheung.xime.model.GlideChoice.BOTH -> "在 26 键上滑动输入英文单词、全拼或双拼"
-        } + if (choice != com.kingzcheung.xime.model.GlideChoice.OFF) "；字母键的滑动都用来滑词，角标改成长按输入" else "")
+        } + if (choice != com.kingzcheung.xime.model.GlideChoice.OFF) "；开了滑行的键盘角标改成长按输入，其他键盘不变" else "")
     }, answers.glide, "setup-more-glide") { onAnswers(answers.copy(glide = it)) }
 
     val upper = if (answers.reverseSwipe) "上滑" else "下滑"
     val lower = if (answers.reverseSwipe) "下滑" else "上滑"
-    if (SetupMore.cornerLockedByGlide(answers.glide)) {
+    if (!facts.cornerSymbolInput || !facts.keySlides.any(com.kingzcheung.xime.ui.keyboard.KeySlide.CORNER)) {
         GuideHeading("按键角标的符号和数字")
-        Text("滑行输入已开启，请长按输入角标。",
+        Text("每种键盘的「输入角标」都关着，按键上滑动和长按都不输入角标。可在“设置 → 输入 → 按键与手势 → 键上手势”中打开。",
+            style = GuideText.body(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    } else if (MoreQuestion.CORNER !in shown) {
+        GuideHeading("按键角标的符号和数字")
+        Text("开着「输入角标」的键盘上下滑都给了滑行或键上手写，角标临时只长按输入。关掉滑行或键上手写后自动回到你选的方式。",
+            Modifier.testTag("setup-more-corner-long-press"),
             style = GuideText.body(), color = MaterialTheme.colorScheme.onSurfaceVariant)
     } else GuideQuestion("角标输入方式", com.kingzcheung.xime.ui.keyboard.CornerInputChoice.entries.map { choice ->
         Triple(choice, choice.label, when (choice) {
@@ -832,15 +843,23 @@ private fun MoreQuestions(facts: SetupMoreFacts, answers: SetupMoreChoices, onAn
     }, answers.corner, "setup-more-corner") { onAnswers(answers.copy(corner = it)) }
 
     GuideQuestion("上下滑的方向", listOf(
-        Triple(false, "下滑出上角标", "上滑出下角标；删除键" + if (facts.reverseDeleteSwipe) "上滑清空、下滑撤回" else "下滑清空、上滑撤回"),
-        Triple(true, "上滑出上角标", "下滑出下角标；删除键" + if (facts.reverseDeleteSwipe) "下滑清空、上滑撤回" else "上滑清空、下滑撤回"),
+        Triple(true, "同向", "上滑出上角标，下滑出下角标"),
+        Triple(false, "反向", "下滑出上角标，上滑出下角标"),
     ), answers.reverseSwipe, "setup-more-reverse",
-        note = "对应设置中的「反转上下滑方向」。") { onAnswers(answers.copy(reverseSwipe = it)) }
+        note = "对应设置中的「角标滑动方向」，所有键盘一样；删除键的方向另在「删除键」里设。") { onAnswers(answers.copy(reverseSwipe = it)) }
 
-    GuideQuestion("是否显示候选栏左侧的取消键？", listOf(
+    // 「经典」时取消在右边那格 ×，左边不放「‹」，开关不起作用：不问，写明在哪取消（12-13 他：选了取消键没生效）。
+    if (MoreQuestion.CANCEL_BUTTON in shown) GuideQuestion("是否显示候选栏左侧的取消键？", listOf(
         Triple(true, "要", "点击候选栏最左侧的箭头可取消当前输入"),
         Triple(false, "不要", "隐藏取消键，增加候选词显示空间"),
     ), answers.cancelButton, "setup-more-cancel") { onAnswers(answers.copy(cancelButton = it)) }
+    else {
+        GuideHeading("候选栏的取消键")
+        Text("候选栏右侧按键是「${candidateRightKeyName(facts.candidateRightKey)}」：打字时点右侧的 × 取消输入，左侧不放取消键。" +
+            "可在“设置 → 候选词”中改成「默认」或「右侧收起」，再选择是否显示左侧取消键。",
+            Modifier.testTag("setup-more-cancel-classic"),
+            style = GuideText.body(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 
     GuideQuestion("长按空格键", com.kingzcheung.xime.ui.keyboard.CursorChoices.spaceHoldChoices.map { action ->
         Triple(action, action.label, when (action) {
@@ -852,7 +871,7 @@ private fun MoreQuestions(facts: SetupMoreFacts, answers: SetupMoreChoices, onAn
     }, answers.spaceHold, "setup-more-space") { onAnswers(answers.copy(spaceHold = it)) }
 
     // 智能联想关着就没有联想词，这题没意义。
-    if (facts.predictionEnabled) GuideQuestion("显示联想词时的退格操作", listOf(
+    if (MoreQuestion.DELETE_SKIPS_ASSOCIATION in shown) GuideQuestion("显示联想词时的退格操作", listOf(
         Triple(false, "先收起联想词", "再按一次删除文字"),
         Triple(true, "退格直接删字", "按一次即删除文字"),
     ), answers.deleteSkipsAssociation, "setup-more-delete") { onAnswers(answers.copy(deleteSkipsAssociation = it)) }
@@ -887,7 +906,7 @@ private fun MoreQuestions(facts: SetupMoreFacts, answers: SetupMoreChoices, onAn
     ), answers.glass, "setup-more-glass") { onAnswers(answers.copy(glass = it)) }
 
     // 语音转文本关着时不问标点。
-    if (facts.sttEnabled) GuideQuestion("语音输入时是否自动添加标点？", listOf(
+    if (MoreQuestion.AUTO_PUNCTUATION in shown) GuideQuestion("语音输入时是否自动添加标点？", listOf(
         Triple(false, "不自动加", "停顿处插入空格，口述“逗号”“句号”时仍输入对应标点"),
         Triple(true, "自动加标点", "保留识别模型加上的标点"),
     ), answers.autoPunctuation, "setup-more-punctuation") { onAnswers(answers.copy(autoPunctuation = it)) }

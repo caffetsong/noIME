@@ -67,4 +67,5 @@
     <string name="subtype_label_pinyin">Pinyin</string>
     <string name="call_caption_service_label">NoIME call captions</string>
     <string name="call_caption_service_description">During phone calls and WeChat voice or video calls, shows what the other person says as captions at the bottom of the screen; they disappear when you hang up. Needs speakerphone. Audio is recognized only on this device: nothing is recorded or uploaded, and the screen content is not read.</string>
+    <string name="shortcut_restore_keyboard">Restore keyboard</string>
 </resources>

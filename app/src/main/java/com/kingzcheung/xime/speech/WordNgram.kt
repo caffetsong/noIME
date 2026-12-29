@@ -15,6 +15,10 @@ internal interface WordLanguageModel {
     fun bigram(history: Int, word: Int): Double
     /** ln P(word | history2 history). */
     fun trigram(history2: Int, history: Int, word: Int): Double
+    /** Sentence-start token id (<s>), or -1 if unavailable. */
+    val bosId: Int get() = -1
+    /** Sentence-end token id (</s>), or -1 if unavailable. */
+    val eosId: Int get() = -1
 }
 
 /**
@@ -41,6 +45,8 @@ internal class WordNgram private constructor(private val map: ByteBuffer) : Word
     private val triNextOffset: Int
     private val triLogpOffset: Int
     val words: Int
+    override val eosId: Int
+    override val bosId: Int
 
     init {
         val magic = ByteArray(8).also { for (i in 0 until 8) it[i] = map.get(i) }.toString(Charsets.US_ASCII)
@@ -48,6 +54,8 @@ internal class WordNgram private constructor(private val map: ByteBuffer) : Word
         require(compact || magic == "CYT9NGR2") { "不是整句模型" }
         require(map.getInt(8) == if (compact) 3 else 2) { "整句模型版本不对" }
         words = map.getInt(12)
+        eosId = map.getInt(16)
+        bosId = map.getInt(20)
         capacity = map.getLong(40)
         require(capacity > 0 && capacity and (capacity - 1) == 0L) { "整句模型损坏" }
         unseenLower = map.getFloat(48).toDouble()

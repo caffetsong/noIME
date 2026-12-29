@@ -15,6 +15,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.kingzcheung.xime.settings.KeysConfigHelper
 import com.kingzcheung.xime.settings.KeyEffectPreferences
 import com.kingzcheung.xime.settings.KeyFaceLight
+import com.kingzcheung.xime.settings.PerformanceCosts
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.ui.keyboard.AppFonts
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
@@ -70,6 +71,12 @@ class KeyFeedbackRenderTest {
                 }
             }
             return Bitmap.createBitmap(image, rect.center.x.toInt() - 42, rect.center.y.toInt() - 36, 84, 72)
+        }
+        // 三行「性能开销」在后台读完才显示，会把下面的预览键往下推。先等它们出来，免得夹在按下前后两张图之间。
+        rule.waitUntil(20_000) {
+            listOf(PerformanceCosts.Item.KEY_GLOW, PerformanceCosts.Item.KEY_ANIMATION, PerformanceCosts.Item.KEY_GAP_LIGHT).all {
+                rule.onAllNodes(hasTestTag("perf-cost:${it.id}"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            }
         }
         listOf("按下亮起", "键内炫光", "按键动效").forEach { rule.onNodeWithText(it).assertDoesNotExist() }
         rule.onAllNodes(isSelectable()).assertCountEquals(3)

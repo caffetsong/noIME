@@ -93,7 +93,7 @@ void OfferFullPinyinTails(Dictionary* dict, const string& input,
     key = key * 27 + c - 'a' + 1;
   }
   key <<= 16;
-  const auto& rows = LoadTails(T9ScriptOptions::T9ResolveOnce("cyime_tail", ".cyt", "cyime_tail"));
+  const auto& rows = LoadTails(T9ScriptOptions::T9DeployedPath("cyime_tail.cyt"));
   const string stem = lead->text().substr(0, lead->text().size() - words.back().text.size());
   for (const uint64_t bucket : {key + previous, key}) {
     const TailRow* row = FindTails(rows, bucket);

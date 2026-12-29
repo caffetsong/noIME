@@ -1,3 +1,10 @@
+> **This repository ([caffetsong/noIME](https://github.com/caffetsong/noIME)) is a fork of [CyIME](https://github.com/Cyletix/CyIME)** with the following changes:
+>
+> - Speech-to-text is fully replaced by Doubao online recognition; local speech models are not used.
+> - Clipboard sync is fully replaced by WeType (WeChat Input Method) clipboard sharing.
+> - Handwriting input has been removed.
+> - The About page, maintainer/development info and source code links point to this fork repository.
+
 <h1 align="center">CyIME</h1>
 
 <p align="center">
@@ -163,6 +170,7 @@ CyIME builds on the projects, data and models below. Thanks to all their authors
 | [opus-mt-zh-en](https://huggingface.co/Helsinki-NLP/opus-mt-zh-en) | Helsinki-NLP | Reference translations of common phrases in the gloss (generated offline on a PC) | CC BY 4.0 |
 | [FrequencyWords](https://github.com/hermitdave/FrequencyWords) | Hermit Dave | Spanish word list | Code MIT; lists CC BY-SA 4.0 |
 | [ChaiPUA font](https://github.com/tansongchen/input) | Tan Songchen (tansongchen) | Shows Wubi radicals and other extension characters | Not stated in the font |
+| [Plangothic](https://github.com/Fitzgerald-Porthmouth-Koenigsegg/Plangothic-Project) | Plangothic Project | Fallback glyphs (renamed CyIME Han Ext) so extension characters the phone font lacks (𰻝 biang…) show in candidates | SIL OFL 1.1 |
 
 ### Corpora (for CyIME's own models)
 
@@ -170,8 +178,8 @@ CyIME builds on the projects, data and models below. Thanks to all their authors
 | --- | --- | --- | --- |
 | [LCCC](https://github.com/thu-coai/CDial-GPT) (Large-scale Cleaned Chinese Conversation) | Tsinghua University CoAI group | 9-key phrase model, base prediction table, 26-key word frequencies | MIT |
 | [OpenSubtitles](https://opus.nlpl.eu/OpenSubtitles/corpus/version/OpenSubtitles) (OPUS) | opensubtitles.org; OPUS | Spoken part of the 9-key phrase model | Not stated |
-| [Natural Language Corpus Data](https://github.com/norvig/pytudes) | Peter Norvig | English glide word and word-pair frequencies | MIT |
-| [Cornell Movie-Dialogs Corpus](https://www.cs.cornell.edu/~cristian/Cornell_Movie-Dialogs_Corpus.html) | Cristian Danescu-Niculescu-Mizil, Lillian Lee | Spoken word pairs for English glide | Public research data |
+| [Tatoeba](https://tatoeba.org/) | Tatoeba contributors | English glide and next-word frequencies and word pairs (counts only) | CC BY 2.0 FR |
+| [Taskmaster-1](https://github.com/google-research-datasets/Taskmaster) | Google | Spoken word pairs for English glide and next word (counts only) | CC BY 4.0 |
 | [MathWriting](https://github.com/google-research/google-research/tree/master/mathwriting) | Google | Training the formula handwriting model | CC BY-NC-SA 4.0 |
 
 ### Speech, recognition and inference
@@ -214,3 +222,5 @@ CyIME's interaction, look and key layouts drew on these products and schemes:
 ## License
 
 [GPLv3](LICENSE). Since 2026-09-21 CyIME has been developed independently on the basis of [Xime](https://github.com/ximeiorg/Xime) (GPL-3.0); the original copyright notices in the source files are kept. Third-party components, data and models are distributed under their own licenses, listed in the credits above and in `app/src/main/assets/NOTICE.txt`. Note that the base prediction model (CC BY-NC-SA 4.0) and the formula handwriting model (trained on MathWriting, CC BY-NC-SA 4.0) may not be used commercially.
+
+The author does not consent to Anthropic or Claude reading, crawling or training on this repository; see the [AI Use Notice](AI-NOTICE.md). This does not change GPLv3.

@@ -81,7 +81,7 @@ class PerformanceProfileTest {
         val medium = PerformanceProfile.presets.getValue(PerformanceTier.MEDIUM)
         val high = PerformanceProfile.presets.getValue(PerformanceTier.HIGH)
         assertEquals(0, PerformanceProfile.score(low))
-        assertEquals(30, PerformanceProfile.score(medium))
+        assertEquals(22, PerformanceProfile.score(medium))
         assertEquals(88, PerformanceProfile.score(high))
         assertEquals(100, PerformanceProfile.score(PerformanceSettings(true, true, 0, 0)))
     }
@@ -93,8 +93,8 @@ class PerformanceProfileTest {
 
     @Test fun offLevelValuesScoreLikeTheNearestSliderLevel() {
         val medium = PerformanceProfile.presets.getValue(PerformanceTier.MEDIUM)
-        assertEquals(PerformanceProfile.idleLevelIndex(30), PerformanceProfile.idleLevelIndex(25))
-        assertEquals(PerformanceProfile.score(medium), PerformanceProfile.score(medium.copy(speechEngineIdleMinutes = 25)))
+        assertEquals(PerformanceProfile.idleLevelIndex(10), PerformanceProfile.idleLevelIndex(12))
+        assertEquals(PerformanceProfile.score(medium), PerformanceProfile.score(medium.copy(speechEngineIdleMinutes = 12)))
     }
 
     @Test fun lowerTiersAlsoTurnOffHeavyEffectsButHighNeverTurnsThemOn() {
@@ -113,6 +113,30 @@ class PerformanceProfileTest {
             PerformanceProfile.applied(everything, PerformanceTier.MEDIUM))
         assertEquals(high, PerformanceProfile.applied(PerformanceSettings(false, false, 1, 1), PerformanceTier.HIGH))
         PerformanceTier.entries.forEach { assertEquals(it, PerformanceProfile.matching(PerformanceProfile.applied(everything, it))) }
+    }
+
+    @Test fun onlyLowTurnsGlassAndBackgroundMotionOff() {
+        // 12-13 他：「低配和中配两个占用完全一样，也没改」。低配另外关玻璃和动态背景（最大的一项耗电），中配、高配不动。
+        val pretty = PerformanceSettings(true, true, 0, 0, liquidGlass = true, glass = true, backgroundMotion = true)
+        val low = PerformanceProfile.applied(pretty, PerformanceTier.LOW)
+        assertFalse(low.glass || low.liquidGlass || low.backgroundMotion)
+        val medium = PerformanceProfile.applied(pretty, PerformanceTier.MEDIUM)
+        assertTrue(medium.glass && medium.backgroundMotion)
+        assertFalse(medium.liquidGlass)
+        val high = PerformanceProfile.applied(pretty, PerformanceTier.HIGH)
+        assertTrue(high.glass && high.liquidGlass && high.backgroundMotion)
+        PerformanceTier.entries.forEach { assertEquals(it, PerformanceProfile.matching(PerformanceProfile.applied(pretty, it))) }
+        // 低配上自己把动态背景或玻璃打开，就不再是低配；中配开着照样是中配。
+        val lowPreset = PerformanceProfile.presets.getValue(PerformanceTier.LOW)
+        assertNull(PerformanceProfile.matching(lowPreset.copy(backgroundMotion = true)))
+        assertNull(PerformanceProfile.matching(lowPreset.copy(glass = true)))
+        val mediumPreset = PerformanceProfile.presets.getValue(PerformanceTier.MEDIUM)
+        assertEquals(PerformanceTier.MEDIUM, PerformanceProfile.matching(mediumPreset.copy(backgroundMotion = true, glass = true)))
+        // 不替用户打开：没开的哪一档都不开。
+        PerformanceTier.entries.forEach {
+            val applied = PerformanceProfile.applied(PerformanceSettings(true, true, 0, 0), it)
+            assertFalse(applied.glass || applied.backgroundMotion)
+        }
     }
 
     @Test fun instantAndOffTiersTurnTheKeyGapLightOff() {

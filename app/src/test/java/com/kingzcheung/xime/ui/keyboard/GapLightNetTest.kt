@@ -170,4 +170,18 @@ class GapLightNetTest {
         assertEquals(GAP_LIGHT_VOICE_LEVELS, gapLightVoiceLevel(1f))
         assertEquals(GAP_LIGHT_VOICE_LEVELS, gapLightVoiceLevel(3f))
     }
+
+    @Test fun `hold outline widens symmetrically from cap edge outward`() {
+        assertEquals(0f, gapLightHoldGrow(0f, 12f), 0f)
+        assertEquals(6f, gapLightHoldGrow(.5f, 12f), 0f)
+        assertEquals(12f, gapLightHoldGrow(1f, 12f), 0f)
+        assertEquals(12f, gapLightHoldGrow(1.5f, 12f), 0f)
+        assertEquals(0f, gapLightHoldGrow(-.2f, 12f), 0f)
+        assertEquals(0f, gapLightHoldGrow(.5f, 0f), 0f)
+
+        // 带圆角的键帽外沿同步增大圆角以保持同心等宽；直角键帽保持直角。
+        assertEquals(24f, gapLightHoldOuterRadius(18f, 6f), 0f)
+        assertEquals(18f, gapLightHoldOuterRadius(18f, -3f), 0f)
+        assertEquals(0f, gapLightHoldOuterRadius(0f, 6f), 0f)
+    }
 }

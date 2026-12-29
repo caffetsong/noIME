@@ -66,6 +66,7 @@ data class QuickActionLayout(val toolbar: List<String>, val menu: List<String>, 
             val base = (ToolbarButton.DEFAULT_MENU - ToolbarButton.ARRANGE).toMutableList()
             // 悬浮、简繁两个开关也默认放进菜单，紧跟全角/半角（用户 2026-10-31）；简繁只在拼音、双拼、仓颉键盘出现。
             base.addAll(base.indexOf(ToolbarButton.FULL_SHAPE) + 1, MENU_TOGGLES_1031)
+            // 单手模式紧跟悬浮（用户 12-12：手动入口加回来，开启时回到上次调好的单手尺寸）。
             base.add(base.indexOf(ToolbarButton.FLOATING) + 1, ToolbarButton.ONE_HANDED)
             // 深色模式紧跟玻璃（用户 12-08：免得每次都进设置里找），默认就在菜单第一页。
             base.add(base.indexOf(ToolbarButton.GLASS) + 1, ToolbarButton.DAY_NIGHT)

@@ -2,7 +2,7 @@
 """新词（游戏名、网络流行语、新产品名）补进主词库：从候选表算出 app/data/cyime_new_words.tsv。
 
 用法（仓库根目录，Python 用 uv）：
-  uv run --with pypinyin python tools/dictionaries/new_words.py 候选表... [--block 不要的词.txt]
+  uv run --with pypinyin python tools/dictionaries/new_words.py --keep 候选表... [--block 不要的词.txt]
 输出 app/data/cyime_new_words.tsv（整份重写），逐条说明打印出来（或 --report 写到文件，不要放进仓库）。
 构建时（tasks-chinese.gradle.kts）和 scripts/dict/publish_word_updates.py（在线下发）都会读这份表。
 
@@ -20,6 +20,12 @@
 权重（只一个公式，不加特例）：同音（全拼相同）最常用的别的词 top；
   top < 300（同音的都是生僻词）给 3000；否则给 min(3000, top / 2)，排在常用词后面，选一次以后靠个人学习往前提。
   词库里本来权重更高的保持不变（构建只往上提，不往下压）。候选表里写了权重的照写。
+  九键、14 键上读音不同的词也在同一串键上（2026-12-25 起）：那串键上最常用的别的词 other ≥ 1000 时再压到 other / 2 以下，
+  新词排得到前几个，不抢平常的词。
+
+名人列在 names-*.txt 里：基数是 800 而不是 3000，那串键上最常用的别的词 ≥ 300 就压到它的一半以下；cyime_removed_names.txt 不挡。
+
+--keep：现有 app/data/cyime_new_words.tsv 里的行照留（词、拼音、权重），只补新的。候选表放 tools/dictionaries/new_words/。
 """
 from __future__ import annotations
 
@@ -36,6 +42,10 @@ HAN = re.compile(r"[一-鿿]{2,8}")
 CODE = re.compile(r"[a-z]{1,8}( [a-z]{1,8})*")
 BASE = 3000
 RARE = 300
+NAME = 800  # a person's name (candidate files called names-*.txt)
+RARE_KEYS = 1000  # on the keys of several letters: below it nobody types that word
+KEYS9 = str.maketrans("abcdefghijklmnopqrstuvwxyz", "22233344455566677778889999")
+KEYS14 = str.maketrans("abcdefghijklmnopqrstuvwxyz", "ABCDEDGGUJJlmBOOQEATUCQZTZ")  # pinyin_14jian
 
 
 def pinyin(word: str) -> tuple[str, bool]:
@@ -62,11 +72,21 @@ def load_dict() -> tuple[dict[str, tuple[str, int]], dict[str, list[tuple[int, s
             f = line.rstrip("\n").split("\t")
             if len(f) == 3 and f[2].isdigit():
                 add(f[0], f[1], int(f[2]))
+    # 构建时另几张只往上提的表：那里已经提到的不用再写，它们提过的词也算在「最常用的别的词」里。
+    for name in ("restored_words", "domain_terms", "user_fixes", "spoken_phrases", "chat_floor"):
+        for line in (DATA / f"cyime_{name}.tsv").read_text(encoding="utf-8").splitlines():
+            f = line.split("\t")
+            if line and not line.startswith("#") and f[2].isdigit():
+                add(f[0], f[1], int(f[2]))
     for line in gzip.open(DATA / "rime_ice_tencent_weights.tsv.gz", "rt", encoding="utf-8"):
         f = line.rstrip("\n").split("\t")
         if len(f) == 2 and f[1].isdigit() and f[0] not in removed and f[0] not in words:
             add(f[0], " ".join(lazy_pinyin(f[0], style=Style.NORMAL)).replace("ü", "v"), int(f[1]))
     return words, by_code, removed
+
+
+def is_names(path: Path) -> bool:
+    return path.name.startswith("names-")
 
 
 def read_candidates(paths: list[Path], block: set[str]) -> dict[str, tuple[str | None, int | None]]:
@@ -77,7 +97,7 @@ def read_candidates(paths: list[Path], block: set[str]) -> dict[str, tuple[str |
                 continue
             f = [x.strip() for x in line.split("\t")]
             word = f[0]
-            if not HAN.fullmatch(word) or word in block:
+            if not HAN.fullmatch(word) or (word in block and not is_names(path)):
                 continue
             code = f[1] if len(f) > 1 and f[1] else None
             if code is not None and (not CODE.fullmatch(code) or code.count(" ") + 1 != len(word)):
@@ -115,6 +135,7 @@ def main() -> None:
     ap.add_argument("candidates", nargs="*", type=Path)
     ap.add_argument("--fetch-app-store", type=Path, metavar="OUT", help="只取 App Store 游戏榜写成候选表")
     ap.add_argument("--block", type=Path, action="append", default=[], help="不要的词，每行一个")
+    ap.add_argument("--keep", action="store_true", help="现有的行照留，只补新的")
     ap.add_argument("--out", type=Path, default=OUT)
     ap.add_argument("--report", type=Path, help="逐条说明写到这个文件；不给就打印")
     args = ap.parse_args()
@@ -129,9 +150,24 @@ def main() -> None:
         block |= {l.strip().split("\t")[0] for l in names.read_text(encoding="utf-8").splitlines()
                   if l.strip() and not l.startswith("#")}
     candidates = read_candidates(args.candidates, block)
+    people = {word for path in args.candidates if is_names(path) for word in read_candidates([path], block)}
+    kept: dict[str, str] = {}
+    if args.keep:
+        kept = {l.split("\t")[0]: l for l in OUT.read_text(encoding="utf-8").splitlines() if l and not l.startswith("#")}
     words, by_code, removed = load_dict()
-    rows, report = [], []
+    # 同一串键上最常用的两个词（九键、14 键）：自己是第一时看第二。
+    top_keys: dict[str, list[tuple[int, str]]] = {}
+    for code, entries in by_code.items():
+        for table in (KEYS9, KEYS14):
+            keys = code.replace(" ", "").translate(table)
+            best = {}
+            for weight, word in top_keys.get(keys, []) + entries:
+                best[word] = max(weight, best.get(word, 0))
+            top_keys[keys] = sorted(((w, x) for x, w in best.items()), reverse=True)[:2]
+    rows, report = list(kept.values()), []
     for word, (given_code, given_weight) in sorted(candidates.items()):
+        if word in kept:
+            continue
         own_code, own = words.get(word, (None, 0))
         multi = False
         if given_code:
@@ -141,9 +177,16 @@ def main() -> None:
         else:
             code, multi = pinyin(word)
         top_weight, top_word = max(((w, x) for w, x in by_code.get(code, []) if x != word), default=(0, ""))
-        floor = given_weight or (BASE if top_weight < RARE else min(BASE, top_weight // 2))
+        base, rare = (NAME, RARE) if word in people else (BASE, RARE_KEYS)
+        floor = base if top_weight < RARE else min(base, top_weight // 2)
+        keys = code.replace(" ", "")
+        other, other_word = max(((w, x) for table in (KEYS9, KEYS14) for w, x in top_keys.get(keys.translate(table), [])
+                                 if x != word), default=(0, ""))
+        if other >= rare:
+            floor = min(floor, other // 2)
+        floor = given_weight or floor
         notes = [n for n, on in (("多音", multi), ("曾因语料里没有删掉", word in removed)) if on]
-        line = f"{word}\t{code}\t词库 {own}\t同音最高 {top_word or '-'} {top_weight}\t{'、'.join(notes)}"
+        line = f"{word}\t{code}\t词库 {own}\t同音最高 {top_word or '-'} {top_weight}\t同键最高 {other_word or '-'} {other}\t{'、'.join(notes)}"
         if own >= floor:
             report.append("不用写（权重已够）\t" + line)
             continue
@@ -151,7 +194,7 @@ def main() -> None:
         report.append(f"写 {max(floor, 1)}\t" + line)
     header = ("# 新词：游戏名、网络流行语、新产品名。由 tools/dictionaries/new_words.py 从候选表生成，请勿手改。\n"
               "# 构建时和 cyime_domain_terms.tsv 一样只往上提权重；publish_word_updates.py 在线下发。词<TAB>拼音<TAB>权重\n")
-    args.out.write_text(header + "\n".join(rows) + "\n", encoding="utf-8", newline="\n")
+    args.out.write_text(header + "\n".join(sorted(rows)) + "\n", encoding="utf-8", newline="\n")
     if args.report:
         args.report.write_text("\n".join(report) + "\n", encoding="utf-8", newline="\n")
     else:

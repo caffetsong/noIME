@@ -1,0 +1,120 @@
+# Rime schema settings
+# encoding: utf-8
+
+schema:
+  schema_id: wubi86
+  name: "五笔86"
+  version: "1.0-cyime1"
+  author:
+    - 创始人 王永民先生
+  description: |
+    五笔字形 86 版
+
+switches:
+  - name: ascii_mode
+    reset: 0
+    states: [ 中文, 英文 ]
+  - name: full_shape
+    states: [ 半角, 全角 ]
+
+engine:
+  processors:
+    - ascii_composer
+    - recognizer
+    - key_binder
+    - lua_processor@*cyime_unique_commit  # 四码唯一自动上屏只看码表字词，表情等派生候选不算（12-14）
+    - speller
+    - punctuator
+    - selector
+    - navigator
+    - express_editor
+  segmentors:
+    - ascii_segmentor
+    - matcher
+    - abc_segmentor
+    - punct_segmentor
+    - fallback_segmentor
+  translators:
+    - punct_translator
+    - table_translator
+    - lua_translator@*uuid
+  filters:
+    # 设置 › 中文输入 › 中文输出 的几项（时间日期、表情、符号名、化学式、繁体输出）五笔也要生效（12-14：设置写什么就做到什么，
+    # 同笔画、仓颉、九键）。表按简体词查，放在转繁体之前。
+    # 日文汉字、韩文汉字、粤语字（设置 › 中文输入，默认关）：五笔码表里也有（沢 伝 佢 …约 700 个），关着时不出，同仓颉、笔画，见 lua/cyime_char_lists.lua。
+    - lua_filter@*cyime_char_lists
+    - cyime_datetime
+    - simplifier@cyime_emoji_all
+    - simplifier@emoji
+    - simplifier@cyime_symbols
+    - simplifier@cyime_chemistry
+    - simplifier@traditionalize
+    - simplifier@traditionalize_user
+    - uniquifier
+
+speller:
+  alphabet: "abcdefghijklmnopqrstuvwxyz"
+  delimiter: " '"
+  max_code_length: 4
+  auto_select: true
+  auto_select_unique_candidate: true
+
+translator:
+  dictionary:  wubi86
+  prism: wubi86
+  enable_charset_filter: true
+  enable_completion: true
+  enable_sentence: false
+  enable_user_dict: true
+  enable_encoder: true
+  encode_commit_history: true
+
+punctuator:
+  import_preset: default
+  __include: cyime_punctuator:/punctuator
+
+key_binder:
+  import_preset: default
+  bindings:
+    - { when: has_menu, accept: space, send: 1 }
+    - { when: composing, accept: space, send: 1 }
+
+recognizer:
+  import_preset: default
+
+menu:
+  page_size: 5
+
+# 中文输出（设置 › 中文输入 › 中文输出）：表与 26 键、九键、笔画共用 opencc 下的表；输入法按键前按设置写选项（ImeSessionController）。
+emoji:
+  option_name: emoji
+  opencc_config: emoji.json
+  inherit_comment: false
+
+cyime_emoji_all:
+  option_name: cyime_emoji_all
+  opencc_config: cyime_emoji_all.json
+  inherit_comment: false
+
+cyime_symbols:
+  option_name: cyime_symbol_names
+  opencc_config: cyime_symbols.json
+  inherit_comment: false
+
+cyime_chemistry:
+  option_name: cyime_chemical_formulas
+  opencc_config: cyime_chemistry.json
+  inherit_comment: false
+
+traditionalize:
+  option_name: traditionalization
+  opencc_config: cyime_s2tw.json
+  tips: none
+  excluded_types: [user_table]
+
+traditionalize_user:
+  option_name: traditionalization
+  opencc_config: cyime_s2tw_user.json
+  tips: none
+  excluded_types: [simplified]
+

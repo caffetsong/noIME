@@ -9,6 +9,7 @@ import com.kingzcheung.xime.runtime.adaptation.DeviceCapabilityProbe
 import com.kingzcheung.xime.ui.keyboard.InputGestureLock
 import com.kingzcheung.xime.ui.keyboard.InputGestureLocks
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
+import com.kingzcheung.xime.ui.keyboard.toggleKeySlide
 import com.kingzcheung.xime.settings.DoublePinyinScheme
 import com.kingzcheung.xime.settings.DoublePinyinSchemes
 import com.kingzcheung.xime.settings.InputLanguage
@@ -63,7 +64,7 @@ object SetupGuide {
             else model.id to ModelManager.getModelSizeOnDisk(context, model.id).takeIf { it > 0 }.let { it ?: catalogBytes(model) }
         }.toMap()
         val inPackage = models.filter { model ->
-            model.resolvedVersion()?.let { BundledModelInstaller.packagedSource(context, model, it) } != null
+            BundledModelInstaller.packagedVersion(context, model) != null
         }.map { it.id }.toSet()
         val connectivity = runCatching { context.getSystemService(ConnectivityManager::class.java) }.getOrNull()
         val network = runCatching { connectivity?.activeNetwork?.let { connectivity.getNetworkCapabilities(it) } }.getOrNull()
@@ -117,6 +118,7 @@ object SetupGuide {
             usesCaption = com.kingzcheung.xime.BuildConfig.ELDER ||
                 runCatching { com.kingzcheung.xime.ui.caption.CaptionLauncherIcon.isEnabled(context) }.getOrDefault(false),
             installed = installed,
+            sentenceModelRequired = SentenceModelGuarantee.required(),
             inPackage = inPackage,
             sizes = models.associate { it.id to catalogBytes(it) },
             typing = typing,
@@ -214,6 +216,8 @@ object SetupGuide {
                 if (ModelManager.getModel(item.id)?.category == ModelCategory.CANDIDATE) CandidateModelAssets.setDisabled(app, item.id, true)
                 continue
             }
+            // 换档（如能省就省换小模型）：手机上这一档先留着，新的一档下好装上时自动替换、删掉它，中间不会一档都没有。
+            if (SentenceModelGuarantee.blocksDelete(app, item.id)) continue
             if (ModelManager.deleteModel(app, item.id)) freed += item.bytes
             else failed += item.title
         }
@@ -244,10 +248,7 @@ object SetupGuide {
         }
         val inputFailed = applyInput(app, plan.input, hideDoublePinyin, facts.online)
         // 候选栏右边的键：和设置页选卡片写同一处；没改就不动（不把记下的左右滑开关冲掉）。
-        val rightKeyLine = plan.answers.candidateRightKey.takeIf { it != SettingsPreferences.candidateRightKey(app) }?.let {
-            SettingsPreferences.setCandidateRightKey(app, it)
-            "候选栏右边的键改成「${com.kingzcheung.xime.ui.settings.candidateRightKeyName(it)}」。"
-        }
+        val rightKeyLine = applyCandidateRightKey(app, plan.answers.candidateRightKey)
         val inputDone = (plan.input.lines + listOfNotNull(rightKeyLine, plan.input.hideLine?.takeIf { hideDoublePinyin },
             plan.turnOff.takeIf { it.isNotEmpty() }?.let { off -> "为省内存关掉了：${off.joinToString("、") { it.title }}。" }))
             .filterNot { it.startsWith("打字方式还是") }
@@ -258,6 +259,17 @@ object SetupGuide {
             "省内存=${plan.answers.memorySaver} 语音卸载=${plan.voiceIdleMinutes} 关掉=${plan.turnOff.map { it.id }}")
         return Result(removing.count { it.source == SetupSource.ON_PHONE } - failed.size, freed, fromNetwork.sumOf { it.bytes }, waiting, failed,
             inputDone, inputFailed, fromNetwork.map { it.id }, fromPackage.map { it.id })
+    }
+
+    /**
+     * 推荐配置页「候选栏右侧按键」：和设置页选卡片写同一处（SettingsPreferences.setCandidateRightKey），没改就不动
+     * （不把记下的左右滑开关冲掉）。返回完成页那一句；没改返回 null。
+     */
+    internal fun applyCandidateRightKey(context: Context, mode: com.kingzcheung.xime.settings.CandidateRightKey): String? {
+        if (mode == SettingsPreferences.candidateRightKey(context)) return null
+        SettingsPreferences.setCandidateRightKey(context, mode)
+        return "候选栏右边的键改成「${com.kingzcheung.xime.ui.settings.candidateRightKeyName(mode)}」。" +
+            if (mode == com.kingzcheung.xime.settings.CandidateRightKey.CLOSE) "取消输入点右边的 ×，左边不放取消键。" else ""
     }
 
     /** 「更多配置」要问的现在的值；在 IO 线程调用（玻璃效果的实测代价要读文件）。 */
@@ -276,6 +288,9 @@ object SetupGuide {
             }.getOrNull(),
             reverseDeleteSwipe = keys.reverseDeleteSwipe,
             glideLock = glideLock(keys),
+            cornerSymbolInput = keys.keySlides.any(com.kingzcheung.xime.ui.keyboard.KeySlide.CORNER),
+            keySlides = keys.keySlides,
+            candidateRightKey = SettingsPreferences.candidateRightKey(context),
         )
     }
 
@@ -293,13 +308,8 @@ object SetupGuide {
             feedback = SetupMore.feedbackOf(SettingsPreferences.isSoundEnabled(context), SettingsPreferences.isVibrationEnabled(context)),
             glass = glass,
             autoPunctuation = SettingsPreferences.isSttAutoPunctuation(context),
-            // 存着的角标方式，不管滑行：开着滑行时键盘按长按处理，关了滑行就回到这里存的方式（见 SetupMore.effectiveCorner）。
-            corner = when {
-                keys.symbolInputMode == com.kingzcheung.xime.ui.keyboard.SymbolInputMode.LONG_PRESS ->
-                    com.kingzcheung.xime.ui.keyboard.CornerInputChoice.LONG_PRESS
-                keys.letterLongPressMenu -> com.kingzcheung.xime.ui.keyboard.CornerInputChoice.SWIPE_BUBBLE
-                else -> com.kingzcheung.xime.ui.keyboard.CornerInputChoice.SWIPE
-            },
+            // 存着的角标方式（12-18 每个键盘单独存，这题照中文 26 键那一份显示）。
+            corner = com.kingzcheung.xime.ui.keyboard.CornerInputChoice.of(keys),
             reverseSwipe = keys.reverseSymbolSwipe,
             glide = GlideChoice.of(keys.glideTyping, keys.chineseGlideTyping),
             cancelButton = SettingsPreferences.shouldShowCandidateCancelButton(context),
@@ -323,9 +333,12 @@ object SetupGuide {
         val to = if (wanted.glide != from.glide && wanted.glide != GlideChoice.OFF &&
             glideLock(KeyboardInputPreferences.read(app)) != null) wanted.copy(glide = from.glide) else wanted
         if (to.glide != from.glide)
-            KeyboardInputPreferences.read(app).let { it.copy(glideTyping = to.glide.english, chineseGlideTyping = to.glide.chinese,
-                keyboardHandwriting = it.keyboardHandwriting && to.glide == GlideChoice.OFF) }.save(app)
-        // 和设置页三张卡同一个写法（选长按顺带打开九键拂动）。
+            // 12-13：和设置页「英文滑行」「中文滑行」同一个写法：只改英文键盘、中文字母键盘各自的「键上滑动」，别的键盘不动。
+            KeyboardInputPreferences.read(app)
+                .toggleKeySlide(com.kingzcheung.xime.ui.keyboard.SlideKeyboard.OTHER_LETTERS, com.kingzcheung.xime.ui.keyboard.KeySlide.GLIDE, to.glide.english)
+                .toggleKeySlide(com.kingzcheung.xime.ui.keyboard.SlideKeyboard.CHINESE_LETTERS, com.kingzcheung.xime.ui.keyboard.KeySlide.GLIDE, to.glide.chinese)
+                .save(app)
+        // 和设置页三张卡同一个写法：只改角标方式，不动任何键盘的「键上滑动」。
         if (to.corner != from.corner) to.corner.applyTo(KeyboardInputPreferences.read(app)).save(app)
         if (to.reverseSwipe != from.reverseSwipe)
             KeyboardInputPreferences.read(app).copy(reverseSymbolSwipe = to.reverseSwipe).save(app)

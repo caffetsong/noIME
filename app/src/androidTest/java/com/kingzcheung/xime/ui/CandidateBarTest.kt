@@ -7,8 +7,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -331,14 +332,14 @@ class CandidateBarTest {
                 }
             }
         }
-        composeTestRule.onNodeWithTag("bar-association:0").assertIsDisplayed().assertIsNotSelected()
+        composeTestRule.onNodeWithTag("bar-association:0").assertIsDisplayed().assert(isSelected().not())
         // The original typed word occupies index 0, followed by all twenty suggestions.
         composeTestRule.runOnIdle { hardwareFocus.value = 20 }
         composeTestRule.onNodeWithTag("bar-association:20").assertIsDisplayed().assertIsSelected().performClick()
         composeTestRule.runOnIdle { assertEquals(20, selected); hardwareFocus.value = 0 }
         composeTestRule.onNodeWithTag("bar-association:0").assertIsDisplayed().assertIsSelected()
         composeTestRule.runOnIdle { hardwareFocus.value = null }
-        composeTestRule.onNodeWithTag("bar-association:0").assertIsNotSelected()
+        composeTestRule.onNodeWithTag("bar-association:0").assert(isSelected().not())
     }
 
     @Test

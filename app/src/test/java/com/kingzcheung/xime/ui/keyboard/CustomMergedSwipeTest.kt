@@ -9,6 +9,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -100,5 +101,64 @@ class CustomMergedSwipeTest {
                 assertNull(CustomMergedSwipe.take())
             }
         }
+    }
+
+    /** #1257：合并键长按气泡选出键上第一个小写字母（如 we 选 w、sd 选 s、bn 选 b）必须附带精确字母标记。 */
+    @Test fun longPressFirstLowercaseLetterAttachesExactSelection() {
+        val layout = listOf("w", "r", "i", "s", "f", "j", "b")
+            .fold(CustomKeyboardLayout.fresh()) { board, key -> board.merge(key) }
+        for (pair in listOf("we", "rt", "io", "sd", "fg", "jk", "bn")) {
+            val first = pair.first().toString()
+            val second = pair.last().toString()
+            var firstSwipe: CustomMergedSwipe? = null
+            commitLongPressChoice(first, onCommitText = null, onKeyPress = { letter ->
+                CustomMergedSwipe.dispatch(layout, pair, letter) {
+                    firstSwipe = CustomMergedSwipe.take()
+                }
+            })
+            checkNotNull(firstSwipe) { "$pair long-press '$first' must carry CustomMergedSwipe" }
+
+            var secondSwipe: CustomMergedSwipe? = null
+            commitLongPressChoice(second, onCommitText = null, onKeyPress = { letter ->
+                CustomMergedSwipe.dispatch(layout, pair, letter) {
+                    secondSwipe = CustomMergedSwipe.take()
+                }
+            })
+            assertNull("$pair long-press '$second' does not need exact mask", secondSwipe)
+        }
+    }
+
+    /** #1267：英文 26 键自定义全角角标在键帽展示与上屏时都必须保持全角，不被强制转成半角。 */
+    @Test fun englishCustomFullWidthCornerSymbolIsNotForcedHalfWidth() {
+        AppFonts.initialize(androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>())
+        val exactCommits = mutableListOf<String>()
+        rule.setContent {
+            CompositionLocalProvider(
+                LocalKeyboardPunctuation provides KeyboardPunctuation(full = false, japanese = false, chinese = false),
+                LocalKeyboardInputPreferences provides KeyboardInputPreferences(
+                    cornerSymbolInput = true, swipeUpHints = true, swipeDownHints = true),
+                LocalKeyboardInputActions provides KeyboardInputActions(onCommitExactText = { exactCommits += it }),
+            ) {
+                val commitExact = LocalKeyboardInputActions.current.onCommitExactText!!
+                SwipeableKeyButton(
+                    text = "a", letterGroup = "a",
+                    onClick = {},
+                    backgroundColor = Color.Black, textColor = Color.White,
+                    modifier = Modifier.size(48.dp, 56.dp).testTag("en-full-corner"),
+                    swipeText = "《",
+                    swipeUpKeyLabel = "《",
+                    swipeDownKeyLabel = "，",
+                    symbolInputText = "《",
+                    symbolInputDownText = "，",
+                    onSwipe = { commitExact("《") },
+                    onSwipeDown = { commitExact("，") },
+                )
+            }
+        }
+        // 键帽直接展示全角「《」和「，」，不被转成「<」和「,」。
+        rule.onNodeWithTag("en-full-corner", useUnmergedTree = true).assertExists()
+        assertEquals(1, rule.onAllNodesWithText("《", useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(1, rule.onAllNodesWithText("，", useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithText("<", useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 }

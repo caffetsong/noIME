@@ -1,6 +1,7 @@
 package com.kingzcheung.xime.ui.theme
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -14,6 +15,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 
 /**
  * CyIME 统一动效规范。新动画只从这里取时长和曲线，不再在各处写数字。
@@ -41,6 +44,8 @@ object CyMotion {
 
     /** 位移和尺寸。 */
     val Standard = FastOutSlowInEasing
+    /** Gboard / Material 3 强调减速曲线：点按首帧即响应，平滑减速到位无前段迟滞。 */
+    val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
     /** 出现、淡入：减速进入。 */
     val Enter = LinearOutSlowInEasing
     /** 消失、淡出：加速离开。 */
@@ -69,19 +74,21 @@ object CyMotion {
     fun <T> rowSlideIn(): SpringSpec<T> = spring(1f, ROW_SLIDE_STIFFNESS)
 
     fun <T> enter(duration: Int = SHORT): TweenSpec<T> = tween(duration, easing = Enter)
+    fun <T> emphasizedEnter(duration: Int = MEDIUM): TweenSpec<T> = tween(duration, easing = EmphasizedDecelerate)
     fun <T> exit(duration: Int = SHORT): TweenSpec<T> = tween(duration, easing = Exit)
     fun <T> panel(expanding: Boolean): TweenSpec<T> =
-        tween(if (expanding) LONG else LONG_EXIT, easing = Standard)
+        tween(if (expanding) LONG else LONG_EXIT, easing = if (expanding) EmphasizedDecelerate else Standard)
 
     /** 弹出层出现时的起始透明度和缩放。 */
     const val POPUP_FROM_ALPHA = 0f
     const val POPUP_FROM_SCALE = 0.92f
+    const val POPUP_FROM_SCALE_Y = 0.84f
     /** 键盘页切换淡入的起始透明度：按键始终看得见，深色主题下也不会像黑了一下。 */
     const val SWAP_FROM_ALPHA = 0.7f
 }
 
 /**
- * 弹出层（长按气泡、语言菜单等）出现时淡入并从 [origin] 轻微放大。
+ * 弹出层（菜单、长按气泡、语言菜单等）出现时按强调减速曲线淡入并从 [origin] 展开。
  * 只在首次组合时播放一次；内容从第一帧起就能接收触摸，不吞点击。
  */
 @Composable
@@ -90,37 +97,50 @@ fun Modifier.cyPopupEnter(
     scale: Boolean = true,
 ): Modifier {
     val progress = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { progress.animateTo(1f, CyMotion.enter()) }
+    LaunchedEffect(Unit) { progress.animateTo(1f, CyMotion.emphasizedEnter()) }
     return graphicsLayer {
         val p = progress.value
         alpha = CyMotion.POPUP_FROM_ALPHA + (1f - CyMotion.POPUP_FROM_ALPHA) * p
         if (scale) {
-            val s = CyMotion.POPUP_FROM_SCALE + (1f - CyMotion.POPUP_FROM_SCALE) * p
-            scaleX = s
-            scaleY = s
+            scaleX = CyMotion.POPUP_FROM_SCALE + (1f - CyMotion.POPUP_FROM_SCALE) * p
+            scaleY = CyMotion.POPUP_FROM_SCALE_Y + (1f - CyMotion.POPUP_FROM_SCALE_Y) * p
             transformOrigin = origin
         }
     }
 }
 
 /**
- * [key] 变化时（换布局、进数字页等）新内容快速淡入。新内容立即可点，不做淡出、
+ * [key] 变化时（候选栏与工具栏切换、换布局、菜单进剪贴板、进数字页等）新内容快速平滑过渡。新内容立即可点，不做淡出、
  * 不叠两层内容，因此不会像揭幕遮罩那样在动画期间吞掉连点。首次出现不播放，
  * 除非 [fadeOnFirst]（如符号页这类每次打开都新建的页面，打开本身就是一次换页）。
+ * 高频候选栏切换默认 [slideDp] = 0.dp 只做原位轻淡入、不做纵向跳动；面板切页显式传 [slideDp] 才带微滑入。
  */
 @Composable
-fun Modifier.cySwapFadeIn(key: Any?, instantKey: Any? = null, fadeOnFirst: Boolean = false): Modifier {
-    // 新 key 的第一帧就用起始透明度：若等 LaunchedEffect 再降透明度，会先整帧闪现一次。
+fun Modifier.cySwapFadeIn(
+    key: Any?,
+    instantKey: Any? = null,
+    fadeOnFirst: Boolean = false,
+    slideDp: Dp = 0.dp,
+): Modifier {
+    // 新 key 的第一帧就用起始进度：若等 LaunchedEffect 再降透明度，会先整帧闪现一次。
     // [instantKey] 同时变了（如中英切换）就直接换，不淡入：同一块键盘只是换了字。
     val first = remember { booleanArrayOf(true) }
     val lastInstant = remember { arrayOf(instantKey) }
-    val alpha = remember(key) {
+    val progress = remember(key) {
         val instant = (first[0] && !fadeOnFirst) || (!first[0] && lastInstant[0] != instantKey)
         first[0] = false
         lastInstant[0] = instantKey
-        Animatable(if (instant) 1f else CyMotion.SWAP_FROM_ALPHA)
+        Animatable(if (instant) 1f else 0f)
     }
     lastInstant[0] = instantKey
-    LaunchedEffect(alpha) { alpha.animateTo(1f, CyMotion.enter()) }
-    return graphicsLayer { this.alpha = alpha.value }
+    LaunchedEffect(progress) {
+        if (progress.value < 1f) {
+            progress.animateTo(1f, if (slideDp > 0.dp) CyMotion.emphasizedEnter(160) else CyMotion.enter())
+        }
+    }
+    return graphicsLayer {
+        val p = progress.value
+        alpha = CyMotion.SWAP_FROM_ALPHA + (1f - CyMotion.SWAP_FROM_ALPHA) * p
+        translationY = if (slideDp > 0.dp) (1f - p) * slideDp.toPx() else 0f
+    }
 }

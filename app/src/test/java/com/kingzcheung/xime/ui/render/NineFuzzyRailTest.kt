@@ -141,7 +141,7 @@ class NineFuzzyRailTest {
                 Color.DarkGray, Color.White, Color.Gray, modifier = Modifier.width(360.dp).height(240.dp).testTag("keyboard"),
                 candidateState = state)
         }
-        rule.onNodeWithText("shu/su", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithText("shu", useUnmergedTree = true).assertIsDisplayed()
         rule.onNodeWithText("su", useUnmergedTree = true).assertDoesNotExist()
         val group = rule.onNodeWithTag("t9-pinyin-option:1", true)
         repeat(2) {
@@ -166,7 +166,7 @@ class NineFuzzyRailTest {
         AppFonts.initialize(rule.activity.application)
         val options = T9InputController.railOptions(emptyList(), "7454",
             NineKeyFuzzyReadings(DoublePinyinScheme.FLYPY, setOf(SpellingPatches.Fuzzy.S)))
-        val selected = options.single { it.label == "si/shi" && it.spelling == "si" }
+        val selected = options.single { it.label == "si" && it.spelling == "si" }
         val controller = mock<T9InputController> {
             on { leftPanelState } doReturn T9InputController.LeftPanelState.INPUT
             on { firstOptions } doReturn options
@@ -182,9 +182,9 @@ class NineFuzzyRailTest {
                     modifier = Modifier.height(260.dp), candidateState = state)
             }
         }
-        rule.onNodeWithTag("t9-pinyin-options").performScrollToNode(hasText("si/shi"))
+        rule.onNodeWithTag("t9-pinyin-options").performScrollToNode(hasText("si"))
         rule.onAllNodesWithText("≈", substring = true, useUnmergedTree = true).assertCountEquals(0)
-        rule.onNodeWithText("si/shi", useUnmergedTree = true).performTouchInput { click() }
+        rule.onNodeWithText("si", useUnmergedTree = true).performTouchInput { click() }
         verify(controller).onChoiceSelected(selected)
         System.getenv("CYIME_RENDER_OUT")?.let {
             val root = rule.activity.window.decorView

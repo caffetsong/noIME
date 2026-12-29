@@ -79,6 +79,25 @@ class ModelInstallationTest {
         assertFalse(hasDownloadedModelFiles(installed, latest))
     }
 
+    /** 换整句模型的重排时，词组模型是同一个文件：直接用手机上的，不再下载。 */
+    @Test fun identicalFileOnThePhoneIsReusedInsteadOfDownloaded() {
+        val sha = { text: String -> java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray())
+            .joinToString("") { "%02x".format(it) } }
+        val missing = File(temporary.root, "never-downloaded")
+        val runtime = temporary.newFolder()
+        File(runtime, "t9_ngram.lm").writeText("word model")
+        File(runtime, "t9_rerank.onnx").writeText("rerank 5")
+        val staging = temporary.newFolder()
+        val dirs = listOf(missing, runtime)
+        val lm = ModelFile("t9_ngram.lm", "", sha("word model"), 10)
+        assertTrue(reuseModelFile(lm, dirs, File(staging, "t9_ngram.lm")))
+        assertEquals("word model", File(staging, "t9_ngram.lm").readText())
+        // 大小一样、内容不同的要下载；没写校验值的不敢认。
+        assertFalse(reuseModelFile(ModelFile("t9_rerank.onnx", "", sha("rerank 6"), 8), dirs, File(staging, "t9_rerank.onnx")))
+        assertFalse(File(staging, "t9_rerank.onnx").exists())
+        assertFalse(reuseModelFile(lm.copy(sha256 = ""), dirs, File(staging, "other")))
+    }
+
     @Test fun deletingDuringDownloadPreventsTheStagedModelFromReappearing() {
         val installed = temporary.newFolder()
         val staging = temporary.newFolder()

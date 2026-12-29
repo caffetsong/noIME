@@ -153,7 +153,7 @@ class SplitRightGRenderTest {
         assertEquals("打开「右半边也放 G 键」后变了样的键盘：$changed", emptyList<String>(), changed)
     }
 
-    /** 分体 26 键：右半 g h j k l 对齐 y u i o p，左半和上下两排、中缝都不动。 */
+    /** 分体 26 键（#1264）：左右外边距对称，h j k l 原位不动，右半补上的 G 紧贴 h 左侧对称探入中缝。 */
     @Test fun splitQwertyGetsARightGUnderY() {
         val px = 1.5f
         for (c in listOf(Case("rime_ice", split = true), Case("rime_ice", split = true, tablet = true),
@@ -161,7 +161,7 @@ class SplitRightGRenderTest {
             Case("rime_ice", split = true, tablet = true, theme = "pure_black"))) {
             show(c, false)
             val offShot = shot()
-            val off = listOf("g", "a", "y", "p", "z", "m").associateWith { bounds("qwerty-key:$it") }
+            val off = listOf("g", "a", "h", "j", "k", "l", "y", "p", "z", "m").associateWith { bounds("qwerty-key:$it") }
             val offGap = listOf("split-keyboard-gap", "split-keyboard-gap:1").associateWith { bounds(it) }
             assertEquals(0, count("qwerty-key-right:g"))
             show(c, true)
@@ -171,25 +171,28 @@ class SplitRightGRenderTest {
             assertFalse(name(c), offShot.sameAs(onShot))
             assertEquals(name(c), 1, count("qwerty-key-right:g"))
             assertEquals(1, count("qwerty-key:g"))
-            // 左半的 g、a 和上下两排的键原地不动。
+            // 左半 a..g、右半 h..l 与上下两排全部保持原位（对称不偏移）。
             off.forEach { (key, rect) ->
                 val now = bounds("qwerty-key:$key")
                 assertEquals("${name(c)} $key", rect.left, now.left, px); assertEquals(rect.right, now.right, px)
             }
+            val body = bounds("layout-body")
             val rightG = bounds("qwerty-key-right:g")
+            val leftG = bounds("qwerty-key:g")
             val y = bounds("qwerty-key:y")
             val h = bounds("qwerty-key:h")
+            val a = bounds("qwerty-key:a")
             val l = bounds("qwerty-key:l")
-            val p = bounds("qwerty-key:p")
-            assertEquals("${name(c)} 右半 G 在 Y 下面", y.left, rightG.left, px)
-            assertEquals(y.right, rightG.right, px)
-            assertEquals(y.width, h.width, px)
-            assertEquals("${name(c)} l 右边对齐 p", p.right, l.right, px)
-            assertTrue(rightG.right <= h.left + px)
-            // 中排的缝左边不变，右边与第一排一致：两半面板（各行缝的公共部分）不变。
+            assertEquals("${name(c)} 右半 G 与普通键同宽", y.width, rightG.width, px)
+            assertEquals("${name(c)} 右半 G 紧贴 H 左侧", h.left, rightG.right, px)
+            assertEquals("${name(c)} 左右两半外缘键宽度对称", a.width, l.width, px)
+            // 左右两个 G 相对键盘中线镜像对称。
+            assertEquals("${name(c)} 左右 G 对称", leftG.right - body.left, body.right - rightG.left, px)
+            // 中排缝收窄一个键宽并保持居中；第一排中缝不动。
             val gap1 = bounds("split-keyboard-gap:1")
             assertEquals(offGap.getValue("split-keyboard-gap:1").left, gap1.left, px)
-            assertEquals(offGap.getValue("split-keyboard-gap").right, gap1.right, px)
+            assertEquals(offGap.getValue("split-keyboard-gap:1").right - y.width, gap1.right, px)
+            assertEquals(gap1.left - body.left, body.right - gap1.right, px)
             assertEquals(offGap.getValue("split-keyboard-gap"), bounds("split-keyboard-gap"))
         }
     }

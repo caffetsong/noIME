@@ -7,10 +7,14 @@ class CursorGesturePolicyTest {
     @Test fun everyCombinationHasExactlyOneSpaceActionAndOneCursorSurface() {
         for (gesture in CursorGestureMode.entries) for (hold in SpaceHoldAction.entries) {
             val prefs = KeyboardInputPreferences(spaceHold = hold, cursorGesture = gesture)
-            assertEquals(gesture == CursorGestureMode.SPACE, prefs.effectiveSpaceHold == SpaceHoldAction.CURSOR)
+            val expected = when (gesture) {
+                CursorGestureMode.SPACE -> SpaceHoldAction.CURSOR
+                CursorGestureMode.KEYBOARD -> hold
+                CursorGestureMode.NONE -> if (hold == SpaceHoldAction.CURSOR) SpaceHoldAction.REPEAT else hold
+            }
+            assertEquals("$gesture + $hold", expected, prefs.effectiveSpaceHold)
             // 2026-10-12：空格所有长按行为共用“空格长按触发”时长，默认 0.2 秒。
             assertEquals(200L, prefs.spaceHoldDelayMs)
-            if (gesture != CursorGestureMode.SPACE && hold != SpaceHoldAction.CURSOR) assertEquals(hold, prefs.effectiveSpaceHold)
         }
     }
     @Test fun changingCursorSurfaceKeepsTheUsersOtherSpaceAction() {

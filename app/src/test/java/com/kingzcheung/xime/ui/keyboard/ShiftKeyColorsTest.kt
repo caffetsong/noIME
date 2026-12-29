@@ -68,4 +68,50 @@ class ShiftKeyColorsTest {
             }
         }
     }
+
+    @Test fun `activeModeKeyColors separates selected tab from adjacent function keys across all built-in themes`() {
+        fun cr(a: Color, b: Color): Float {
+            val la = a.copy(alpha = 1f).luminance()
+            val lb = b.copy(alpha = 1f).luminance()
+            return (maxOf(la, lb) + 0.05f) / (minOf(la, lb) + 0.05f)
+        }
+        val schemes = listOf(
+            com.kingzcheung.xime.ui.theme.PureBlackTheme.create(),
+            com.kingzcheung.xime.ui.theme.SoftBlueTheme.create(),
+            com.kingzcheung.xime.ui.theme.SoftLavenderTheme.create(),
+            com.kingzcheung.xime.ui.theme.TransparentGlassTheme.create(),
+        ) + com.kingzcheung.xime.ui.theme.TonalThemes.create()
+        for (scheme in schemes) for (dark in listOf(true, false)) {
+            val fnBg = if (dark) scheme.specialKeyDark else scheme.specialKeyLight
+            val fnFg = if (dark) (scheme.specialKeyTextColorDark ?: Color.White)
+                else (scheme.specialKeyTextColorLight ?: scheme.keyTextColorLight)
+            val accent = if (dark) scheme.accentDark else scheme.accentLight
+            val panel = if (dark) scheme.surfaceDark else scheme.surfaceLight
+            val solid = activeModeKeyColors(fnBg, fnFg, accent, panel, FrostedGlassConfig(enabled = false))
+            assertTrue("${scheme.id} dark=$dark active fill must stand out from function key",
+                cr(solid.background, fnBg) >= 2.2f)
+            assertTrue("${scheme.id} dark=$dark active text must meet AA contrast",
+                cr(solid.foreground, solid.background) >= 4.5f)
+            val glass = activeModeKeyColors(fnBg, fnFg, accent, panel, FrostedGlassConfig.defaults(dark, enabled = true))
+            for (backdrop in listOf(Color.Black, Color.White)) {
+                val composited = glass.background.compositeOver(backdrop)
+                assertTrue("${scheme.id} dark=$dark glass text over $backdrop must meet AA contrast",
+                    cr(glass.foreground, composited) >= 4.5f)
+            }
+        }
+    }
+
+    @Test fun `activeModeKeyColors recovers when custom theme accent equals function key`() {
+        fun cr(a: Color, b: Color): Float {
+            val la = a.copy(alpha = 1f).luminance()
+            val lb = b.copy(alpha = 1f).luminance()
+            return (maxOf(la, lb) + 0.05f) / (minOf(la, lb) + 0.05f)
+        }
+        for (fnBg in listOf(Color(0xFF29292B), Color(0xFFD4D4D8), Color(0xFF787878))) {
+            val fg = if (fnBg.luminance() < .4f) Color.White else Color.Black
+            val res = activeModeKeyColors(fnBg, fg, fnBg, Color.Black, FrostedGlassConfig(enabled = false))
+            assertTrue("degenerate accent=$fnBg must still stand out", cr(res.background, fnBg) >= 2.2f)
+            assertTrue("degenerate accent=$fnBg text must stay legible", cr(res.foreground, res.background) >= 4.5f)
+        }
+    }
 }

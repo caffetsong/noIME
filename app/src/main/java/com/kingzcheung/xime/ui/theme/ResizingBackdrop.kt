@@ -69,14 +69,24 @@ internal class FrostedBackdropPixels(
     private val inMotion: Boolean,
     private val isImage: Boolean,
     private val picture: ResizingBackdropImage?,
+    /**
+     * True for unblurred image backgrounds (e.g. CustomImageTheme under glass where blurRadiusDp == 0):
+     * a single persistent full-picture texture is placed directly at any viewport height without
+     * allocating a new viewport bitmap on drag start or release.
+     */
+    private val alwaysUsePicture: Boolean = false,
 ) {
     /** Null: draw [image] over the whole surface, as before. */
-    fun layer(viewport: IntSize): BackdropLayer? =
-        when (backdropResizeDraw(inMotion, picture != null, isImage, renderedSize, viewport)) {
+    fun layer(viewport: IntSize): BackdropLayer? {
+        if (alwaysUsePicture && picture != null && viewport.width > 0 && viewport.height > 0) {
+            return BackdropLayer(picture.image, picture.frame(viewport), picture.uncovered)
+        }
+        return when (backdropResizeDraw(inMotion, picture != null, isImage, renderedSize, viewport)) {
             BackdropResizeDraw.Cached -> null
             BackdropResizeDraw.Picture -> picture?.let { BackdropLayer(it.image, it.frame(viewport), it.uncovered) }
             BackdropResizeDraw.CoverCached -> image?.let { BackdropLayer(it, coverRect(renderedSize, viewport), null) }
         }
+    }
 }
 
 /** Draws [layer] in this surface: the picture at its frame, [BackdropLayer.uncovered] around it. */

@@ -120,6 +120,58 @@ class GlassTopFeatherRenderTest {
         }
     }
 
+    @Test fun rootCoordinateFeatherStartsAtCardTopWithoutOffsetDrift() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        KeyboardThemes.initFromConfig(context)
+        val view = android.view.View(context)
+        val featherState = mutableStateOf<Float?>(320f)
+        val source = com.kingzcheung.xime.ui.theme.GlassTopFeatherSource(
+            windowRoot = view,
+            top = featherState,
+            heightPx = 42f,
+            composeRoot = view,
+        )
+        // Even if windowLoc reports an arbitrary status-bar / window offset, root mode subtracts only rootY.
+        val fakeWindowLoc = intArrayOf(0, 999)
+        org.junit.Assert.assertEquals(120f, source.localTop(view, rootY = 200f, windowLoc = fakeWindowLoc)!!, 0.01f)
+        featherState.value = null
+        org.junit.Assert.assertNull(source.localTop(view, rootY = 200f, windowLoc = fakeWindowLoc))
+
+        // Verify full render path with topFeatherInRoot = true fades smoothly from card top.
+        val cardBounds = mutableStateOf<Rect?>(null)
+        val rootTop = mutableStateOf<Float?>(null)
+        rule.setContent {
+            val background = KeyboardThemes.getRenderingScheme("soft_blue").keyboardBackground
+            val palette = resolveKeyboardPalette("soft_blue", false)
+            val glass = FrostedGlassConfig.defaults(false, enabled = true)
+            Box(Modifier.width(HOST_W.dp).height(HOST_H.dp).background(Color(HOST_ARGB))) {
+                KeyboardBackdropHost(enabled = true, background = background, isDark = false,
+                    fallback = palette.background, glass = glass, backdropHeight = KB_H.dp,
+                    modifier = Modifier.fillMaxWidth().height(KB_H.dp).align(Alignment.BottomCenter),
+                    topFeather = rootTop, topFeatherInRoot = true) {
+                    Box(Modifier.fillMaxSize()
+                        .onGloballyPositioned {
+                            cardBounds.value = it.boundsInWindow()
+                            rootTop.value = it.localToRoot(androidx.compose.ui.geometry.Offset.Zero).y
+                        }
+                        .keyboardBackground(background, false, palette.background, glass))
+                }
+            }
+        }
+        rule.waitForIdle()
+        val root = rule.activity.window.decorView
+        val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+        rule.runOnIdle { root.draw(android.graphics.Canvas(bitmap)) }
+        val card = cardBounds.value!!
+        val feather = GLASS_TOP_FEATHER_HEIGHT.value * rule.activity.resources.displayMetrics.density
+        val host = bitmap.px(card.left + 3f, card.top - 3f)
+        val full = bitmap.px(card.left + 3f, card.top + feather + 4f)
+        val mid = diff(bitmap.px(card.left + 3f, card.top + feather / 2f), host)
+        val span = diff(full, host)
+        assertTrue("root 坐标柔化顶部第一行应接近宿主", diff(bitmap.px(card.left + 3f, card.top + 0.5f), host) <= span / 6 + 3)
+        assertTrue("root 坐标柔化中段应在半路（$mid / $span）", mid in span / 4..span * 3 / 4 + 2)
+    }
+
     /** 宿主一块灰，右边几行字；底部固定键盘，和服务里一样由 KeyboardBackdropHost 供玻璃底色。 */
     @Composable
     private fun Sample(case: Case) {

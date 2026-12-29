@@ -107,4 +107,54 @@ class ToolbarIconRenderTest {
             File(out, "toolbar-icons-$theme.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
     }
+
+    @Test fun voiceReadyIconSwapsHollowAndSolidWithoutTintShift() {
+        val neighbors = listOf(
+            ToolbarButton.SCHEMA,
+            ToolbarButton.EMOJI,
+            ToolbarButton.EDIT,
+            ToolbarButton.CLIPBOARD,
+            ToolbarButton.HANDWRITING_LOOKUP,
+        )
+        rule.setContent {
+            val palettes = listOf(
+                Triple(Color(0xFFECEFF3), Color(0xFF222226), Color(0xFF1A73E8)), // Light default
+                Triple(Color(0xFF1F1F23), Color(0xFFECECEE), Color(0xFF8AB4F8)), // Dark default
+                Triple(Color(0xFFE7F2EA), Color(0xFF1B5E20), Color(0xFF2E7D32)), // Green theme
+                Triple(Color(0xFF121212), Color(0xFFFFFFFF), Color(0xFFFFFFFF)), // Pure black/white
+            )
+            Column(Modifier.background(Color(0xFF888888)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((bg, tint, accent) in palettes) {
+                    Column(Modifier.clip(RoundedCornerShape(10.dp)).background(bg).padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (iconDp in listOf(22, 36)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                for (btn in neighbors) {
+                                    ToolbarButtonIcon(ToolbarButtonItem.Builtin(btn), tint = tint,
+                                        modifier = Modifier.size(iconDp.dp))
+                                }
+                                // Cold (unloaded): hollow mic
+                                ToolbarButtonIcon(ToolbarButtonItem.Builtin(ToolbarButton.VOICE), tint = tint,
+                                    modifier = Modifier.size(iconDp.dp), active = false, voiceReady = false)
+                                // Warm (loaded in memory): solid mic, same theme tint
+                                ToolbarButtonIcon(ToolbarButtonItem.Builtin(ToolbarButton.VOICE), tint = tint,
+                                    modifier = Modifier.size(iconDp.dp), active = false, voiceReady = true)
+                                // Listening (active): solid mic + accent tint
+                                ToolbarButtonIcon(ToolbarButtonItem.Builtin(ToolbarButton.VOICE), tint = accent,
+                                    modifier = Modifier.size(iconDp.dp), active = true, voiceReady = true)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        val out = System.getenv("CYIME_RENDER_OUT")
+        if (out.isNullOrEmpty()) return
+        File(out).mkdirs()
+        val root = rule.activity.window.decorView
+        val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+        rule.runOnIdle { root.draw(android.graphics.Canvas(bitmap)) }
+        File(out, "voice-ready-hollow-solid.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
 }

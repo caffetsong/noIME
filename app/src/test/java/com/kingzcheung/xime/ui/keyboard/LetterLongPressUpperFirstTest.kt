@@ -88,4 +88,19 @@ class LetterLongPressUpperFirstTest {
         assertEquals(true, lower.consume("k", now = 1_600))
         assertEquals(false, lower.isPending("k", now = 1_700))
     }
+
+    @Test fun `autoCaps visual shift puts lowercase first in long press menu`() {
+        val active = com.kingzcheung.xime.viewmodel.visualShiftMode(
+            com.kingzcheung.xime.viewmodel.ShiftMode.OFF,
+            autoCaps = true,
+        )
+        assertEquals(listOf("o", "O"), letterMenuCenterItems("o", o, isShifted = active.isShifted, accentLetters = ""))
+        assertEquals(listOf("k", "K"), letterMenuCenterItems("k", listOf("k", "K"), isShifted = active.isShifted, accentLetters = ""))
+
+        val cancelled = com.kingzcheung.xime.viewmodel.visualShiftMode(
+            com.kingzcheung.xime.viewmodel.ShiftMode.OFF,
+            autoCaps = false,
+        )
+        assertEquals(listOf("O", "o"), letterMenuCenterItems("o", o, isShifted = cancelled.isShifted, accentLetters = ""))
+    }
 }

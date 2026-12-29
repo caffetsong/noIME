@@ -22,11 +22,13 @@ RELEASE = "release-49"
 SOURCE = f"https://raw.githubusercontent.com/unicode-org/cldr/{RELEASE}/common/"
 # 新表情（17.0 起）带 draft="contributed"，也要收。
 ANNOTATION = re.compile(r'<annotation cp="([^"]+)"( type="tts")?(?: draft="[^"]*")?>([^<]*)</annotation>')
-# 常用叫法（CLDR 没有的）。只收确定的。
-COLLOQUIAL = {
-    "🌚": ["黑脸", "滑稽", "黑月亮"],
-    "🌝": ["月亮脸"],
-}
+# 常用叫法（CLDR 没有的），和候选里的表情共用一份：app/data/emoji_colloquial_zh.tsv（「词<TAB>表情」）。
+COLLOQUIAL_FILE = ROOT / "app/data/emoji_colloquial_zh.tsv"
+
+
+def colloquial() -> list:
+    return [tuple(line.split("\t")) for line in COLLOQUIAL_FILE.read_text(encoding="utf-8").splitlines()
+            if line and not line.startswith("#")]
 
 
 def fetch(path: str) -> str:
@@ -68,9 +70,8 @@ def main() -> None:
                 continue
             for word in unescape(text).split("|"):
                 add(word, emoji)
-    for emoji, extra in COLLOQUIAL.items():
-        for word in extra:
-            add(word, emoji)
+    for word, emoji in colloquial():
+        add(word, emoji)
     rows = [f"{word}\t{word} {' '.join(emoji)}" for word, emoji in words.items()]
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text("\n".join(rows) + "\n", encoding="utf-8")

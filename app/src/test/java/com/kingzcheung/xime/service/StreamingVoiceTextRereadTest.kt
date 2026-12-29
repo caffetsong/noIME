@@ -31,4 +31,15 @@ class StreamingVoiceTextRereadTest {
         text.update(ic, "今天天气不错，我们出去走走吧。")
         assertEquals("今天天气不错 我们出去走走吧！", editor.toString())
     }
+
+    @Test fun `words said after the user's edit still arrive when the re-read also revises the earlier words`() {
+        // 12-20：二遍把冻结的前半句也改了时，整条结果以前被丢掉，后面说的话不上屏。
+        val text = StreamingVoiceText()
+        text.update(ic, "清华与伯克利的布姆开了个好头")
+        editor.append("！")
+        text.update(ic, "清华与伯克利的BOOM开了个好头。两者结合")
+        assertEquals("清华与伯克利的布姆开了个好头！两者结合", editor.toString())
+        text.update(ic, "清华与伯克利的BOOM开了个好头。两者结合等于翻倍")
+        assertEquals("清华与伯克利的布姆开了个好头！两者结合等于翻倍", editor.toString())
+    }
 }

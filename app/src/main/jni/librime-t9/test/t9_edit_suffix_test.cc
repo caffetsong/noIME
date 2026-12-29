@@ -104,6 +104,20 @@ TEST(T9EditSuffixTest, TailConsumeRetainsOriginalCommittedDigitsWithoutOldSuffix
     EXPECT_EQ(1u, model.commit_captures().size());
 }
 
+// 我 | 左栏 ni + 选「你好」：退格一次只撤「你好」。以前计成 2，App 把「我」也删了，它的数字却不回来。
+TEST(T9EditSuffixTest, UndoingAWordChosenAfterARailSyllableCountsOnce) {
+    auto model = Selected("9664426", {{"wo", 2}, {"ni", 2}});
+    model.RightCommit(0);
+    model.PushCommitCapture("我", {1});
+    model.RightCommit(1);
+    model.ConsumeTail(3, true);
+    model.PushCommitCapture("你好", {2, 3});
+    ASSERT_TRUE(model.Backspace());
+    EXPECT_EQ(1, model.ConsumeUndoneCommitCount());
+    EXPECT_EQ(T9Segment::kCommitted, model.segments()[0].phase);
+    EXPECT_EQ(T9Segment::kSelected, model.segments()[1].phase);
+}
+
 TEST(T9EditSuffixTest, LinkedRightCommitDoesNotPreemptNewSuffixDeletion) {
     auto model = Selected("542664", {{"j", 1}});
     model.RightCommit(0);
@@ -113,7 +127,7 @@ TEST(T9EditSuffixTest, LinkedRightCommitDoesNotPreemptNewSuffixDeletion) {
     DeleteWo(model);
     EXPECT_EQ(T9Segment::kCommitted, model.segments()[0].phase);
     ASSERT_TRUE(model.Backspace());
-    EXPECT_EQ(2, model.ConsumeUndoneCommitCount());  // existing RC+TC linked accounting
+    EXPECT_EQ(1, model.ConsumeUndoneCommitCount());  // one choice, although it is stored as RC + TC
     EXPECT_EQ("542", model.ToBuffer().digit_sequence);
     EXPECT_EQ(T9Segment::kSelected, model.segments()[0].phase);
     EXPECT_EQ(1u, model.commit_captures().size());

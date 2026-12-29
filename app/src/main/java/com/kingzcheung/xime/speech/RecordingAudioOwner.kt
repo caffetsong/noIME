@@ -29,6 +29,21 @@ internal class RecordingAudioOwner(initial: AudioRecord? = null) {
         true
     }
 
+    /**
+     * 关掉现在这支麦克风，换一支接着录（见 [SilentMicWatch]）。只在录音线程上调用，没有读操作在进行。
+     * 已经要求停止、或者新的开不起来时返回 null。
+     */
+    fun replace(factory: () -> AudioRecord?): AudioRecord? {
+        synchronized(lock) {
+            if (closed) return null
+            val old = record
+            record = null
+            if (old != null) dispose(old)
+        }
+        val next = acquire(factory) ?: return null
+        return next.takeIf { start() }
+    }
+
     fun close() = synchronized(lock) {
         closed = true
         val current = record

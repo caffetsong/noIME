@@ -1,0 +1,80 @@
+# 第五阶段：受控变异测试清单（验证自动化验证体系本身具备检错能力）
+# verification/run_verification.py --mode mutate 会逐个注入变异体、运行指定测试套件、
+# 断言测试必须失败（即变异体被杀死 KILLED），并在 finally 中按原始字节与 SHA-256 严格还原源码。
+
+mutants:
+  - id: MUT-RIME-001
+    invariant_id: RIME-001
+    description: 解除 SchemaManager.isProtectedImportName 对 default.yaml 的导入保护
+    file: app/src/main/java/com/kingzcheung/xime/settings/SchemaManager.kt
+    target: '        return base == "default.yaml" ||'
+    replacement: '        return false && base == "default.yaml" ||'
+    tests:
+      - com.kingzcheung.xime.verification.RimePackageIsolationPropertyTest#rime001_randomPackagesNeverSilentlyModifyProtectedOrUserConfigs
+
+  - id: MUT-RIME-002
+    invariant_id: RIME-002
+    description: PackageDefaults.bySchema 忘记排除 builtin 清单中的内置方案，允许第三方标点污染内置方案
+    file: app/src/main/java/com/kingzcheung/xime/settings/PackageDefaults.kt
+    target: "                if ('/' in name || !name.endsWith(\".schema.yaml\") || name in builtinSchemas) continue"
+    replacement: "                if ('/' in name || !name.endsWith(\".schema.yaml\")) continue"
+    tests:
+      - com.kingzcheung.xime.verification.RimePackageIsolationPropertyTest#rime002_thirdPartyPunctuationNeverPollutesBuiltinSchemasOrDefaults
+
+  - id: MUT-RIME-003
+    invariant_id: RIME-002
+    description: PackageDefaults.inspect 忘记拦截带 __include / import_preset 外部引用的不安全标点表
+    file: app/src/main/java/com/kingzcheung/xime/settings/PackageDefaults.kt
+    target: '        if (REFERENCE.containsMatchIn(section)) return null to "标点表引用了别的配置"'
+    replacement: '        if (false && REFERENCE.containsMatchIn(section)) return null to "标点表引用了别的配置"'
+    tests:
+      - com.kingzcheung.xime.verification.RimePackageIsolationPropertyTest#rime002_extractPunctuatorIsIdempotentAndRejectsUnsafeTables
+
+  - id: MUT-RIME-004
+    invariant_id: RIME-001
+    description: PackageDefaults.write 忘记让用户手写的 custom.yaml 标点键优先于包标点补丁
+    file: app/src/main/java/com/kingzcheung/xime/settings/PackageDefaults.kt
+    target: '        val wanted = parts.filterNot { part -> userKeys.any { part.key == it || part.key.startsWith("$it/") } }.flatMap { it.lines }'
+    replacement: '        val wanted = parts.flatMap { it.lines }'
+    tests:
+      - com.kingzcheung.xime.verification.RimePackageIsolationPropertyTest#rime001_userCustomPunctuationAlwaysWinsOverPackageDefaults
+
+  - id: MUT-RIME-005
+    invariant_id: RIME-006
+    description: SchemaManager.uninstallPackage 卸载后忘记调用 PackageDefaults.sync，留下悬空标点补丁引用
+    file: app/src/main/java/com/kingzcheung/xime/settings/SchemaManager.kt
+    target: |2
+              // 包的标点表随包删了：去掉指向它的补丁；同一方案还在别的包里的，改指那个包的。
+              runCatching { PackageDefaults.sync(context) }
+    replacement: |2
+              // 包的标点表随包删了：去掉指向它的补丁；同一方案还在别的包里的，改指那个包的。
+              runCatching { false }
+    tests:
+      - com.kingzcheung.xime.verification.RimePackageLifecycleStatefulTest#statefulPackageLifecyclePreservesIsolationAndConsistency
+
+  - id: MUT-RIME-006
+    invariant_id: RIME-005
+    description: SchemaManifestManager.installStagedFiles 异常回滚失效，留下半安装脏文件
+    file: app/src/main/java/com/kingzcheung/xime/settings/SchemaManifestManager.kt
+    target: '                for ((name, hash) in priorFiles) undo(name) {'
+    replacement: '                if (false) for ((name, hash) in priorFiles) undo(name) {'
+    tests:
+      - com.kingzcheung.xime.verification.RimePackageIsolationPropertyTest#rime005_faultInjectedImportsAndUninstallsPreserveExistingSchemasAtomically
+
+  - id: MUT-RIME-007
+    invariant_id: RIME-004
+    description: InputTextPolicy.keyboardLiteralWidth 破坏中文屏幕键盘字面原样上屏，导致角标被改写
+    file: app/src/main/java/com/kingzcheung/xime/service/InputTextPolicy.kt
+    target: '    if (!japanese && chineseKeyboard) return text'
+    replacement: '    if (false && !japanese && chineseKeyboard) return text'
+    tests:
+      - com.kingzcheung.xime.verification.RimeSchemaSwitchAndCornerContractTest#rime004_cornerLiteralCommitBypassesRimePunctuationForAllBuiltinAndNonCodeExternalSymbols
+
+  - id: MUT-GESTURE-001
+    invariant_id: GESTURE-002
+    description: KeySlides.effectiveCornerMode 在手写/滑行占用上下滑时忘记临时切换为 LONG_ONLY
+    file: app/src/main/java/com/kingzcheung/xime/ui/keyboard/KeySlides.kt
+    target: '    return if (occupied) CornerMode.LONG_ONLY else cornerModes[keyboard]'
+    replacement: '    return cornerModes[keyboard]'
+    tests:
+      - com.kingzcheung.xime.verification.GestureMutualExclusionStatefulTest#gesture001_003_boundedExhaustiveModelCheckAllReachableStates

@@ -30,7 +30,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.Keyboard
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -178,7 +177,7 @@ private fun VoicePillMic(listening: Boolean, amplitude: () -> Float, color: Colo
             .testTag("voice-pill-mic"),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(Icons.Default.Mic, null, tint = if (listening) accentColor else color, modifier = Modifier.size(22.dp))
+        Icon(voiceMicIcon(listening || voiceModelReady()), null, tint = if (listening) accentColor else color, modifier = Modifier.size(22.dp))
     }
 }
 

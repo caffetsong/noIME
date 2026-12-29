@@ -7,6 +7,7 @@ import com.kingzcheung.xime.stats.TypingStatsData.Combo
 import com.kingzcheung.xime.stats.TypingStatsData.Day
 import java.io.File
 import java.util.TimeZone
+import java.util.UUID
 import java.util.concurrent.Executors
 
 /**
@@ -173,6 +174,50 @@ object TypingStats {
         }
     }
 
+    /**
+     * 给备份包（[com.kingzcheung.xime.settings.BackupManager]）：现在的统计写成文本，没有统计时为 null。只有数字，没有打过的文字。
+     * 还没有来历标记（[TypingStatsData.lineage]）的先给一个并写盘，以后从这份备份恢复时才认得出是同一份。在后台线程调用。
+     */
+    fun backupText(context: Context): String? {
+        val copy = snapshot(context)
+        if (copy.isEmpty() && copy.combos.isEmpty()) return null
+        if (copy.lineage.isEmpty()) {
+            synchronized(lock) {
+                ensureLineageLocked()
+                copy.lineage = data.lineage
+            }
+            io.execute { save() }
+        }
+        return copy.encode()
+    }
+
+    /**
+     * 从备份恢复打字统计：合进现在的，不覆盖（重装后新打的字不丢），同一份备份恢复几次也不会重复加，见 [TypingStatsData.mergeBackup]。
+     * 打字统计开关关着也恢复（是用户自己点的恢复）。在后台线程调用。
+     */
+    fun restoreBackup(context: Context, text: String): TypingStatsData.BackupMerge {
+        val backup = TypingStatsData.decode(text)
+        init(context)
+        ensureLoaded()
+        val result = synchronized(lock) {
+            ensureLineageLocked()
+            val (merged, how) = data.mergeBackup(backup)
+            if (how == TypingStatsData.BackupMerge.ADDED || how == TypingStatsData.BackupMerge.SAME) {
+                data = merged
+                dirty = true
+            }
+            how
+        }
+        if (result != TypingStatsData.BackupMerge.EMPTY) io.execute { save() }
+        return result
+    }
+
+    private fun ensureLineageLocked() {
+        if (data.lineage.isNotEmpty()) return
+        data.lineage = UUID.randomUUID().toString()
+        dirty = true
+    }
+
     fun isEnabled(context: Context): Boolean = prefs(context).getBoolean(PREF_ENABLED, true)
 
     fun setEnabled(context: Context, value: Boolean) {
@@ -235,6 +280,8 @@ object TypingStats {
         ensureLoaded()
         val text = synchronized(lock) {
             if (!dirty) return
+            dirty = false
+            ensureLineageLocked()
             dirty = false
             data.prune(today())
             data.encode()

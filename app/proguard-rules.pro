@@ -80,3 +80,11 @@
 -keepclassmembers,allowobfuscation,allowshrinking class com.kingzcheung.xime.ui.settings.QwertySymbolEditorKt {
     *** LetterSymbolBoardPreview*(...);
 }
+
+# 键盘输入偏好 read（12-14 gi4 包）：R8 把 readFlags、withStoredKeySlides 和里面的小函数全内联进 read，
+# read 到了 257 个寄存器（gi3 是 248），带参数的方法到 257 就可能像上面那样校验失败、键盘弹不出来。
+# 钉住这两段不让内联回去。KeyboardInputPreferences 的构造参数已经很多（copy$default 255），以后再加字段要分组。
+-keepclassmembers,allowobfuscation,allowshrinking class com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences$Companion {
+    *** readFlags(...);
+    *** withStoredKeySlides(...);
+}

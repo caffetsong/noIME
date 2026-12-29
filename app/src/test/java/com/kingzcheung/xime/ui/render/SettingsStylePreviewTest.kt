@@ -192,7 +192,7 @@ class SettingsStylePreviewTest {
         AppFonts.initialize(app)
         rule.setContent {
             XimeTheme(darkTheme = false, themeId = "soft_blue") {
-                LayoutDisplaySettingsContent(onBack = {}, initialPage = "gestures")
+                LayoutDisplaySettingsContent(onBack = {}, initialPage = "candidates")
             }
         }
         rule.onNodeWithText("显示键盘").assertIsDisplayed()
@@ -202,12 +202,35 @@ class SettingsStylePreviewTest {
         // 列表一直铺到按钮下面，按钮两侧不是单独一栏。
         assertTrue("列表底边 ${listBounds.bottom}，按钮底边 ${button.bottom}", listBounds.bottom > button.bottom)
         assertTrue(button.width < listBounds.width * 0.6f)
-        save("gestures-floating-button")
+        save("candidates-floating-button")
         repeat(30) { list.performTouchInput { swipeUp() } }
         rule.waitForIdle()
-        val last = rule.onNodeWithTag("settings-search-anchor:按键技巧入口").fetchSemanticsNode().boundsInRoot
-        assertTrue("最后一项底边 ${last.bottom}，按钮上沿 ${button.top}", last.bottom <= button.top)
-        save("gestures-end")
+        val last = list.fetchSemanticsNode().children.maxOf { it.boundsInRoot.bottom }
+        assertTrue("最后一项底边 $last，按钮上沿 ${button.top}", last <= button.top)
+        save("candidates-end")
+    }
+
+    /** 他 12-18：「按键与手势」的悬浮按钮挡内容，换成标题栏右边的「试键盘」，点了照样打开试打框。 */
+    @Test fun gesturesPageTriesTheKeyboardFromTheTitleBar() {
+        val app = rule.activity.application
+        Settings.Secure.putString(app.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD,
+            app.packageName + "/com.kingzcheung.xime.service.XimeInputMethodService")
+        KeysConfigHelper.loadConfig(app)
+        KeyboardThemes.initFromConfig(app)
+        AppFonts.initialize(app)
+        rule.setContent {
+            XimeTheme(darkTheme = true, themeId = "soft_blue") {
+                LayoutDisplaySettingsContent(onBack = {}, initialPage = "gestures")
+            }
+        }
+        rule.onNodeWithTag("show-keyboard-button").assertDoesNotExist()
+        rule.onNodeWithText("试键盘").assertIsDisplayed()
+        val button = rule.onNodeWithTag("try-keyboard-button").fetchSemanticsNode().boundsInRoot
+        val list = rule.onNode(hasScrollToIndexAction()).fetchSemanticsNode().boundsInRoot
+        assertTrue("按钮底边 ${button.bottom}，列表顶边 ${list.top}", button.bottom <= list.top)
+        save("gestures-title-bar")
+        rule.onNodeWithTag("try-keyboard-button").performClick()
+        rule.onNodeWithTag("typing-trial").assertExists()
     }
 
     @Test fun sizePageShowsAndHidesTheReadOnlyKeyboard() {

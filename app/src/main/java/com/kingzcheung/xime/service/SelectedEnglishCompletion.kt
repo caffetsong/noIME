@@ -18,10 +18,13 @@ internal class SelectedEnglishCompletion {
 
     fun accepts(prefix: String, word: String, spellingSuggestions: Boolean): Boolean {
         if (prefix.isEmpty() || word == prefix || EnglishNextWords.key(word) == null) return false
-        if (word.startsWith(prefix, ignoreCase = true)) return true
+        // Letters only: im → I'm (contraction) and thankyou → thank you (split) are completions of what was typed too
+        // (12-14 tablet: picking I'm or thank you and pressing Space gave no next word).
+        if (letters(word).startsWith(letters(prefix))) return true
         // Other Latin-word candidates here come from spelling suggestions or user shortcuts.
         // Shortcuts are checked against the selected code before offering a following word.
-        return spellingSuggestions && prefix.length >= 3 && prefix.all { it in 'a'..'z' || it in 'A'..'Z' }
+        // Corrections start at two letters (ot → of), the same as TypoCorrection.MIN_LENGTH.
+        return spellingSuggestions && prefix.length >= 2 && prefix.all { it in 'a'..'z' || it in 'A'..'Z' }
     }
 
     fun arm(prefix: String, word: String, session: Long, caret: Int?, phrasesEnabled: Boolean,
@@ -61,6 +64,8 @@ internal class SelectedEnglishCompletion {
     }
 
     companion object {
+        private fun letters(text: String): String = text.lowercase().filter { it in 'a'..'z' }
+
         fun allowed(english: Boolean, secret: Boolean, internal: Boolean, scoped: Boolean, privatePick: Boolean = false): Boolean =
             english && !secret && !internal && !scoped && !privatePick
 

@@ -188,4 +188,21 @@ class T9CandidateNavigationTest {
         assertEquals("pen", pen.copy(candidateFocus = CandidateFocus.at(1, pen)).shownPreedit(full))
         assertNull(pen.copy(candidateFocus = CandidateFocus.at(1, pen)).highlightedT9Syllable(full))
     }
+
+    @Test fun apostropheSeparatorKeepsApostrophesWhenT9HighlightChanges() {
+        assertEquals("mi'gao", t9PreeditWithReading("ni hao", "mi gao", defaultSeparator = '\''))
+        assertEquals("mi'gao'ma'", t9PreeditWithReading("ni'hao'ma'", "mi gao", defaultSeparator = '\''))
+        assertEquals("mi'hao", t9PreeditWithReading("nihao", "mi", defaultSeparator = '\''))
+        val state = CandidateState(
+            candidates = listOf("你好", "米糕"),
+            candidateComments = listOf("ni hao", "mi gao"),
+            inputText = "ni'hao",
+            preeditText = "ni'hao",
+            isComposing = true,
+            engineRevision = 7L,
+        )
+        val moved = state.advanceT9Candidate(profile)
+        assertEquals("mi'gao", moved.shownPreedit(profile, apostropheSeparator = true))
+        assertEquals("migao", rawCompositionCommitText("64426", moved.shownPreedit(profile, apostropheSeparator = true), true))
+    }
 }

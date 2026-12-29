@@ -72,4 +72,5 @@
     <string name="subtype_label_pinyin">拼音</string>
     <string name="call_caption_service_label">NoIME 通话字幕</string>
     <string name="call_caption_service_description">打电话、微信语音或视频时，在屏幕底部自动显示对方说的话（字幕），挂断后自动消失。需要开免提或外放。声音只在本机识别，不录音、不上传，也不读取屏幕内容。</string>
+    <string name="shortcut_restore_keyboard">找回键盘</string>
 </resources>

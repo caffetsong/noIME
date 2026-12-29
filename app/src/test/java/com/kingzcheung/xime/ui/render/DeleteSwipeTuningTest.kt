@@ -42,7 +42,7 @@ class DeleteSwipeTuningTest {
             CompositionLocalProvider(LocalKeyboardInputPreferences provides prefs) {
                 Box(Modifier.fillMaxSize().background(Color.White), contentAlignment = Alignment.Center) {
                     Box(Modifier.size(76.dp, 56.dp)) {
-                        // 和真键盘的删除键一样：跟「反转上下滑方向」走，默认下滑清空、上滑撤回。
+                        // 和真键盘的删除键一样：只看「删除键单独反向」（12-18 起不跟角标方向走），默认下滑清空、上滑撤回。
                         SwipeableIconKeyButton(rememberVectorPainter(Icons.AutoMirrored.Filled.Backspace), {},
                             Color.DarkGray, Color.White, Modifier.testTag("delete"),
                             onSwipeUp = { clear++ }, onSwipeDown = { undo++ },
@@ -71,14 +71,14 @@ class DeleteSwipeTuningTest {
         swipe(-90); assertEquals("默认上滑撤回", 1 to 1, counts())
     }
 
-    @Test fun deleteKeyReversesOnItsOwnOnTopOfTheSymbolDirection() {
+    @Test fun deleteKeyDirectionIgnoresTheCornerDirection() {
         open()
         rule.runOnIdle { prefs = KeyboardInputPreferences(reverseDeleteSwipe = true) }
         swipe(-90); assertEquals("单独反向：上滑清空", 1 to 0, counts())
         rule.runOnIdle { prefs = KeyboardInputPreferences(reverseSymbolSwipe = true, reverseDeleteSwipe = true) }
-        swipe(90); assertEquals("两个都开又回到下滑清空", 2 to 0, counts())
+        swipe(-90); assertEquals("角标同向不影响删除键：还是上滑清空", 2 to 0, counts())
         rule.runOnIdle { prefs = KeyboardInputPreferences(reverseSymbolSwipe = true) }
-        swipe(-90); assertEquals("只开反转上下滑方向：删除键跟着反过来", 3 to 0, counts())
+        swipe(90); assertEquals("只改角标方向：删除键照旧下滑清空", 3 to 0, counts())
     }
 
     @Test fun shorterClearDistanceTriggersEarlierAndLongerLater() {

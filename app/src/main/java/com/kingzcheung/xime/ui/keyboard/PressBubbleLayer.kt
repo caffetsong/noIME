@@ -17,6 +17,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import com.kingzcheung.xime.settings.FrostedGlassConfig
+import com.kingzcheung.xime.ui.theme.LocalKeyboardPalette
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -33,8 +36,15 @@ import kotlin.math.floor
 
 /** The decor overlay draws above the clipped keyboard card and has no touch or focus target. */
 @Composable
-internal fun PressBubbleLayer(controller: SwipeBubbleController, background: Color, text: Color,
-    accent: Color, keyboardWidth: Float) {
+internal fun PressBubbleLayer(
+    controller: SwipeBubbleController,
+    background: Color,
+    text: Color,
+    accent: Color,
+    keyboardWidth: Float,
+    glass: FrostedGlassConfig = FrostedGlassConfig(),
+    liquid: Boolean = false,
+) {
     val composeView = LocalView.current
     val root = composeView.rootView
     val layer = remember(root, composeView) { PressBubbleDrawable(root, composeView) }
@@ -42,18 +52,25 @@ internal fun PressBubbleLayer(controller: SwipeBubbleController, background: Col
     val density = LocalDensity.current
     val referenceHeight = bubbleReferenceHeightDp()
     val typeface = AppFonts.keyLabelTypeface
+    val palette = LocalKeyboardPalette.current
+    val isDark = text.luminance() > 0.5f
+    val bubbleSurface = if (glass.enabled) {
+        val rawSurface = if (background.alpha < 0.85f && palette != null) palette.function else background
+        resolveFloatingGlassCapsuleSurface(rawSurface, palette?.background ?: palette?.surface, text, isDark, glass, blurBehind = false)
+    } else background
     DisposableEffect(root, layer) {
         root.overlay.add(layer)
         onDispose { root.overlay.remove(layer) }
     }
     // 带着系统动画时长缩放的协程环境：松手淡出跟着系统「移除动画」走。
     val scope = rememberCoroutineScope()
-    DisposableEffect(controller, layer, rotation, density, referenceHeight, keyboardWidth, background, text, accent, typeface) {
+    DisposableEffect(controller, layer, rotation, density, referenceHeight, keyboardWidth, bubbleSurface, text, accent, typeface, glass.enabled, liquid, isDark) {
         var fadeJob: Job? = null
         var generation = 0
         val draw: (SwipeState, Rect) -> Unit = { state, bounds ->
-            val data = if (state.isPlainPress()) measureSwipeBubble(state, bounds, background, text,
-                accent, bounds.width, keyboardWidth, density, referenceHeight, keyLabelTypeface = typeface) else null
+            val data = if (state.isPlainPress()) measureSwipeBubble(state, bounds, bubbleSurface, text,
+                accent, bounds.width, keyboardWidth, density, referenceHeight, keyLabelTypeface = typeface,
+                glassEnabled = glass.enabled, liquidGlass = liquid, isDark = isDark) else null
             fadeJob?.cancel()
             fadeJob = null
             val current = ++generation

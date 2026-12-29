@@ -24,6 +24,8 @@ import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.mockito.kotlin.any
+import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 
@@ -63,14 +65,16 @@ class EnglishAssociationStartupTest {
     private fun withEnglishOptions(app: Context, typo: Boolean, capitalI: Boolean = false) {
         val prefs = mock<SharedPreferences>()
         whenever(prefs.getBoolean(KeyboardInputPreferences.ENGLISH_CAPITAL_I_KEY, false)).thenReturn(capitalI)
-        whenever(prefs.getBoolean(KeyboardInputPreferences.ENGLISH_TYPO_CORRECTION_KEY, false)).thenReturn(typo)
+        whenever(prefs.getBoolean(eq(KeyboardInputPreferences.ENGLISH_TYPO_CORRECTION_KEY), any())).thenReturn(typo)
+        // 用户自己拨过这个开关（没拨过时跟着旧「智能联想」总开关，见 KeyboardInputPreferences.englishTypoCorrectionOn）。
+        whenever(prefs.contains(KeyboardInputPreferences.ENGLISH_TYPO_CORRECTION_KEY)).thenReturn(true)
         whenever(app.getSharedPreferences("kime_settings", Context.MODE_PRIVATE)).thenReturn(prefs)
     }
 
     @Test fun misspelledWordsOfferTheCommonWordWhenSwitchedOn() = runBlocking {
         val app = context { bundledTrie().inputStream() }
         suspend fun words(prefix: String) = AssociationService.getAssociations(app, prefix, true, 6)
-        // 默认关：和以前一样，不纠正。
+        // 关了：不纠正。
         withEnglishOptions(app, typo = false)
         assertFalse("the" in words("teh"))
         withEnglishOptions(app, typo = true)
@@ -85,6 +89,19 @@ class EnglishAssociationStartupTest {
         // 还没打完的词照旧先出补全，不夹 he、her。
         assertEquals("help", words("hel").first())
         assertFalse("he" in words("hel"))
+    }
+
+    /** 12-14 起默认开：没存过这个开关的人打错就能看到改对的词（fime → fine），连写的词给拆开（thankyou → thank you）。 */
+    @Test fun misspelledWordsAreCorrectedByDefault() = runBlocking {
+        val app = context { bundledTrie().inputStream() }
+        val prefs = mock<SharedPreferences>()
+        whenever(prefs.getBoolean(any(), any())).thenAnswer { it.arguments[1] as Boolean }
+        whenever(app.getSharedPreferences("kime_settings", Context.MODE_PRIVATE)).thenReturn(prefs)
+        suspend fun words(prefix: String) = AssociationService.getAssociations(app, prefix, true, 6)
+        assertTrue("fine" in words("fime"))
+        assertEquals("the", words("teh").first())
+        assertTrue("thank you" in words("thankyou"))
+        assertEquals("Thank you", words("Thankyou").first())
     }
 
     @Test fun loneIOffersCapitalIWhenSwitchedOn() = runBlocking {

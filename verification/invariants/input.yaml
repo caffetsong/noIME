@@ -1,0 +1,116 @@
+domain: input
+description: 核心输入正确性：双拼编码与光标映射、14 键编码条、纠错对齐、短语换行、中英状态机与基础回退键盘（P0）
+
+invariants:
+  - id: INPUT-001
+    title: 内置双拼方案音节编码单射且光标吸附幂等单调
+    description: >-
+      所有非合并内置双拼方案对全部合法拼音音节均有 1..2 键编码且除已登记例外（lo/luo、dia/den）外不撞码；
+      双拼光标吸附始终落在音节分界且幂等、方向单调；显示偏移与原始键偏移单调可逆。
+    normative_status: confirmed_requirement
+    source: "PureLogicPropertyTest (DP-1, DP-2, DP-3)"
+    priority: P0
+    scope:
+      - com.kingzcheung.xime.settings.DoublePinyinScheme
+      - com.kingzcheung.xime.rime.DoublePinyinCaretMap
+    preconditions:
+      - 合法内置双拼方案与任意拼音音节序列
+    property: >-
+      音节编码无缺失且不撞码；snapDoublePinyinCaret 幂等且满足方向约束；DoublePinyinCaretMap.rawOffset / displayOffset 单调并在分界处互逆。
+    tests:
+      - com.kingzcheung.xime.props.PureLogicPropertyTest
+    verification_methods:
+      - property_based
+    verification_level: test_verified
+    status: verified
+    ci_tier: fast
+
+  - id: INPUT-002
+    title: 14 键合并编码条保持逐键同组对应
+    description: >-
+      14 键全拼与双拼显示全拼时，编码条显示的字母数严格等于已按键数，且每个字母均属于对应按键的合并字母组。
+    normative_status: confirmed_requirement
+    source: "PureLogicPropertyTest (M14-1, M14-2)"
+    priority: P0
+    scope:
+      - com.kingzcheung.xime.rime.MergedLetterInput
+    preconditions:
+      - 14 键合并字母分组与任意合法完整/部分拼音序列
+    property: >-
+      去掉分隔符后的展示长度等于按键数，逐位 groupRepresentative 一致。
+    tests:
+      - com.kingzcheung.xime.props.PureLogicPropertyTest
+    verification_methods:
+      - property_based
+    verification_level: test_verified
+    status: verified
+    ci_tier: fast
+
+  - id: INPUT-003
+    title: 纠错标记对齐双侧精确重构且编辑代价最小
+    description: >-
+      CorrectionMarks.align 输出的标记序列在输入侧可精确还原用户敲击串，在目标侧可精确还原正确读音串，
+      且非 Keep 操作数等于最优字符串对齐距离（OSA）。
+    normative_status: confirmed_requirement
+    source: "PureLogicPropertyTest (CM-1)"
+    priority: P1
+    scope:
+      - com.kingzcheung.xime.rime.CorrectionMarks
+    preconditions:
+      - 任意合法拼音串及 0..2 次删/插/替/相邻交换扰动
+    property: >-
+      typedSide(marks) == typed && correctSide(marks) == correct && nonKeepCount == osa(typed, correct)。
+    tests:
+      - com.kingzcheung.xime.props.PureLogicPropertyTest
+    verification_methods:
+      - property_based
+    verification_level: test_verified
+    status: verified
+    ci_tier: fast
+
+  - id: INPUT-004
+    title: 自定义短语换行编码存储无损往返
+    description: >-
+      短语存盘格式不含裸换行或制表符，上屏还原保留规范化换行，单行预览不含换行。
+    normative_status: confirmed_requirement
+    source: "PureLogicPropertyTest (PL-1)"
+    priority: P1
+    scope:
+      - com.kingzcheung.xime.settings.PhraseLineBreaks
+    preconditions:
+      - 任意含中文、ASCII、CR/LF/TAB 字符的短语文本
+    property: >-
+      stored 不含 \n/\r/\t；typed(stored) == 规范化原文；shown(stored) 不含 \n。
+    tests:
+      - com.kingzcheung.xime.props.PureLogicPropertyTest
+    verification_methods:
+      - property_based
+    verification_level: test_verified
+    status: verified
+    ci_tier: fast
+
+  - id: INPUT-005
+    title: 引擎准备失败不得陷入无限重试或不可输入死锁
+    description: >-
+      Rime 引擎启动或部署异常时，输入法必须能够给出可读状态并提供基础回退键盘可输入能力，不陷入无限重试死循环。
+    normative_status: confirmed_requirement
+    source: "scripts/p0_tests.txt"
+    priority: P0
+    scope:
+      - com.kingzcheung.xime.service.InputReadiness
+      - com.kingzcheung.xime.ui.keyboard.BasicFallbackLayout
+    preconditions:
+      - 引擎初始化或部署失败
+    property: >-
+      状态收敛至可恢复错误态或回退键盘态，用户仍可触发基础输入与手动重试。
+    tests:
+      - com.kingzcheung.xime.service.EngineStartupRecoveryTest
+      - com.kingzcheung.xime.ui.keyboard.BasicFallbackLayoutTest
+      - com.kingzcheung.xime.service.InputReadinessTest
+      - com.kingzcheung.xime.viewmodel.KeyboardAsciiStateMachineTest
+    verification_methods:
+      - unit
+      - fault_injection
+    verification_level: test_verified
+    status: verified
+    ci_tier: full

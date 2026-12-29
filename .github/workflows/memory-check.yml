@@ -1,0 +1,41 @@
+# 引擎的内存、线程检查：带 ASan / TSan 的主机版引擎上随机打字，查会让键盘退出的毛病。做法见 tools/ime_lab/host_replay/memory_check.sh。
+# 开发分支的引擎一改就跑，约 25 分钟；旁支 claude/autodev-memcheck 也跑，要单独查什么时用它。
+name: Memory Check
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/autodev, claude/autodev-memcheck]
+    paths:
+      - 'patches/cyime-librime.patch'
+      - 'app/src/main/jni/librime_jni/**'
+      - 'app/src/main/jni/librime-t9/**'
+      - 'app/src/main/jni/cyime_rime/**'
+      - 'app/src/main/jni/cmake/OctagramT9.patch'
+      - 'tools/ime_lab/host_replay/**'
+      - '.github/workflows/memory-check.yml'
+
+concurrency:
+  group: memory-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [address, thread]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - run: bash tools/ime_lab/host_replay/cloud_setup.sh "$GITHUB_WORKSPACE" "$RUNNER_TEMP/work"
+      - run: bash tools/ime_lab/host_replay/memory_check.sh ${{ matrix.kind }} "$RUNNER_TEMP/work"
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with: { name: 'memory-${{ matrix.kind }}', path: '${{ runner.temp }}/work/memory-*.log', retention-days: 7 }

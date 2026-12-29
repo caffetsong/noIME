@@ -8,7 +8,7 @@ a word it only accepts capitalized (Madrid, Haus) is stored capitalized.
     npm pack dictionary-de@3.0.0 && tar xzf dictionary-de-3.0.0.tgz     # es: dictionary-es@4.0.0, it: dictionary-it@2.0.0
     python tools/wordlists/build_words.py de package/index tools/wordlists/cyime-words-de-v1.txt
 
-Vietnamese and Malay need no spelling dictionary (pass - for it):
+Vietnamese, Malay and Korean need no spelling dictionary (pass - for it):
 - vi: a word is kept when it is one valid Vietnamese syllable (same initials, vowel groups and finals as
   VietnameseTelex.kt), and an unaccented word also must not be more frequent in the English subtitles than here
   (va, dan, can as English); the tone moves to the place the keyboard types it (hoà → hòa) and the two spellings merge.
@@ -17,9 +17,13 @@ Vietnamese and Malay need no spelling dictionary (pass - for it):
   (karena, uang); the keyboard fills short lists with English completions anyway. Film names (katniss, sauron)
   are dropped when a word seen fewer than 300 times here is also in 3 or more of the en, es, fr, de, it, pt, nl lists. The particles Malaysians type
   in chat (lah, mah, meh, lor, leh, kot) are always kept.
+- ko: only words written all in Hangul syllables (가–힣); English, digits and mixed spellings are dropped. Every single
+  syllable is kept (난, 왜, 좀 are words). The keyboard matches them key by key (WordLexicon folds a syllable into the
+  두벌식 keys that type it), so 안녕핫 already completes 안녕하세요.
 Both keep only words seen at least 5 times (below that the subtitles are mostly typos and names).
 
     python tools/wordlists/build_words.py vi - tools/wordlists/cyime-words-vi-v1.txt
+    python tools/wordlists/build_words.py ko - tools/wordlists/cyime-words-ko-v1.txt
 
 Output: one word per line, most frequent first. The lists ship as market downloads, not in the APK:
 upload the file unchanged to the GitHub Release `models` and ModelScope Cyletix/cyime-model, then put its
@@ -32,15 +36,18 @@ import urllib.request
 
 SOURCE = ("https://raw.githubusercontent.com/hermitdave/FrequencyWords/"
           "525f9b560de45753a5ea01069454e72e9aa541c6/content/2018/{0}/{0}_50k.txt")
+SOURCE_LANG = {"pt": "pt_br"}
 LIMIT = 40000
 LETTERS = {
     "es": "a-záéíóúüñ",
     "de": "a-zäöüß",
     "fr": "a-zàâæçéèêëîïôœùûüÿ",
     "it": "a-zàèéìíîòóùú",
+    "pt": "a-záàâãéêíóôõúüç",
     "ru": "а-яё",
     "vi": "a-zàáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ",
     "ms": "a-z",
+    "ko": "가-힣",
 }
 # Single letters that are words; the rest are subtitle noise.
 SINGLE = {
@@ -48,10 +55,13 @@ SINGLE = {
     "de": set(),
     "fr": {"a", "à", "y"},
     "it": {"a", "e", "è", "i", "o"},
+    "pt": {"a", "à", "e", "é", "o", "ó"},
     "ru": {"и", "в", "с", "к", "у", "о", "а", "я"},
     "vi": {"à", "á", "ạ", "ả", "ở", "ừ", "ư", "ơ", "ô", "ồ", "ê", "ề", "ạ", "ý", "ấy"},
     "ms": set(),
 }
+# Korean: one syllable is a whole word (난, 왜, 좀), never a stray letter, so every single syllable is kept.
+SINGLE_ANY = {"ko"}
 # Words always kept (Malaysian chat particles; some are rare in subtitles or also English).
 KEEP = {"ms": {"lah", "mah", "meh", "lor", "leh", "kot"}}
 MIN_COUNT = 5
@@ -143,7 +153,8 @@ def build_without_dictionary(language, output):
     merged = {}
     for word, count in own.items():
         keep = word in KEEP.get(language, ())
-        if not pattern.match(word) or (len(word) == 1 and word not in SINGLE[language]) or count < MIN_COUNT and not keep:
+        if not pattern.match(word) or (len(word) == 1 and language not in SINGLE_ANY and word not in SINGLE[language]) or \
+                count < MIN_COUNT and not keep:
             continue
         if word.isascii() and english.get(word, 0) >= own_rate[word] * ENGLISH_SHARE[language] and not keep:
             continue
@@ -166,14 +177,14 @@ def build_without_dictionary(language, output):
 
 
 def main(language: str, dictionary_base: str, output: str) -> None:
-    if language in ("vi", "ms"):
+    if language in ("vi", "ms", "ko"):
         build_without_dictionary(language, output)
         return
     from spylls.hunspell import Dictionary
 
     pattern = re.compile(f"^[{LETTERS[language]}]+$")
     speller = Dictionary.from_files(dictionary_base)
-    lines = urllib.request.urlopen(SOURCE.format(language)).read().decode("utf-8").splitlines()
+    lines = urllib.request.urlopen(SOURCE.format(SOURCE_LANG.get(language, language))).read().decode("utf-8").splitlines()
     seen, words = set(), []
     for line in lines:
         word, _count = line.split()

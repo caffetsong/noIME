@@ -88,8 +88,8 @@ fun SettingsScreen(
         val current = navController.currentBackStackEntry
         if (target.target == SEARCH_TARGET_CUSTOM_LAYOUT) {
             context.startActivity(android.content.Intent(context, com.kingzcheung.xime.CustomLayoutActivity::class.java))
-        } else if (target.target == SEARCH_TARGET_KEY_EDITOR) {
-            openKeyEditor(context)
+        } else if (isKeyEditorTarget(target.target)) {
+            openKeyEditorTarget(context, target.target)
         } else if (!settingsPageMatches(current?.destination?.route, { current?.arguments?.getString(it) }, target.target)) {
             runCatching { navController.navigate(target.target) }
         }
@@ -136,11 +136,19 @@ fun SettingsScreen(
                 onImportSchema = { navController.navigate(SettingsRoutes.SchemaImport) },
                 onOpenDoublePinyin = { navController.navigate(SettingsRoutes.DoublePinyin) },
                 onOpenAuxCode = { navController.navigate(SettingsRoutes.AuxCode) },
+                onOpenRimeFiles = { navController.navigate(SettingsRoutes.RimeFileBrowser) },
                 onOpenChineseInput = { navController.navigate(SettingsRoutes.ChineseInput) },
-                onOpenEnglishInput = { navController.navigate(SettingsRoutes.EnglishInput) })
+                onOpenEnglishInput = { navController.navigate(SettingsRoutes.EnglishInput) },
+                onOpenJapaneseInput = { navController.navigate(SettingsRoutes.JapaneseInput) })
         }
         composable(SettingsRoutes.ChineseInput) { ChineseInputSettingsContent { navController.popBackStack() } }
         composable(SettingsRoutes.EnglishInput) { EnglishInputSettingsContent { navController.popBackStack() } }
+        composable(SettingsRoutes.JapaneseInput) {
+            JapaneseInputSettingsContent(
+                onBack = { navController.popBackStack() },
+                onOpenLookup = { navController.navigate(SettingsRoutes.Dictionary) },
+            )
+        }
         composable(SettingsRoutes.DoublePinyin) { DoublePinyinSettingsContent { navController.popBackStack() } }
         composable(SettingsRoutes.AuxCode) { AuxCodeSettingsContent { navController.popBackStack() } }
         composable(SettingsRoutes.Schema) {
@@ -158,12 +166,20 @@ fun SettingsScreen(
             SchemaSettingsContent(
                 onBack = leaveSchema,
                 onNavigateToRimeFileBrowser = { navController.navigate(SettingsRoutes.RimeFileBrowser) },
+                onOpenSchemaFiles = { schemaId, schemaName ->
+                    val encoded = android.net.Uri.encode(schemaName)
+                    navController.navigate("${SettingsRoutes.RimeFileBrowser}?schemaId=$schemaId&schemaName=$encoded")
+                },
             )
         }
         composable(SettingsRoutes.SchemaImport) {
             SchemaSettingsContent(
                 onBack = { navController.popBackStack() },
                 onNavigateToRimeFileBrowser = { navController.navigate(SettingsRoutes.RimeFileBrowser) },
+                onOpenSchemaFiles = { schemaId, schemaName ->
+                    val encoded = android.net.Uri.encode(schemaName)
+                    navController.navigate("${SettingsRoutes.RimeFileBrowser}?schemaId=$schemaId&schemaName=$encoded")
+                },
                 startImport = true,
             )
         }
@@ -318,9 +334,17 @@ fun SettingsScreen(
         composable(SettingsRoutes.CellDictionaries) {
             CellDictionarySettingsContent(onBack = { navController.popBackStack() })
         }
-        composable(SettingsRoutes.RimeFileBrowser) {
+        composable(
+            route = "${SettingsRoutes.RimeFileBrowser}?schemaId={schemaId}&schemaName={schemaName}",
+            arguments = listOf(
+                navArgument("schemaId") { type = NavType.StringType; nullable = true; defaultValue = null },
+                navArgument("schemaName") { type = NavType.StringType; nullable = true; defaultValue = null },
+            ),
+        ) { entry ->
             RimeFileBrowserContent(
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                initialSchemaId = entry.arguments?.getString("schemaId"),
+                initialSchemaName = entry.arguments?.getString("schemaName"),
             )
         }
         composable(SettingsRoutes.ClipboardSync) {

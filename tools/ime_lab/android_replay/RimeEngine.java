@@ -37,6 +37,8 @@ public final class RimeEngine {
     public native boolean nativeStartMaintenance(boolean full);
     public native boolean nativeIsMaintaining();
     public native boolean nativeCreateSession();
+    public native String[][] nativeLookupCandidates(String schema, String code, int limit);
+    public native int nativeLearnContext(String rows);
     public native boolean nativeSwitchSchema(String schema);
     public native boolean nativeSetAuxCode(byte[] spec);
     public native byte[] nativeGetAuxCode();
@@ -46,16 +48,23 @@ public final class RimeEngine {
     public native String nativeGetSchemaString(String schema, String key);
     public native void nativeSetOption(String option, boolean value);
     public native void nativeSetNeighborMap(String encoded);
+    public native void nativeSetTouchCosts(String encoded);
     public native void nativeSetT9LeftContext(String text);
+    public native void nativeSetTextAfter(String text);
+    public native void nativeSetTextRemoved(String text);
+    public native void nativeNoteTypedText(String text);
+    public native void nativeNoteOtherField(boolean forget);
     public native boolean nativeProcessKey(int keycode, int mask);
     public native void nativeT9FlushRimeInput();
     public native void nativeT9ClearComposition(int mode);
     public native boolean nativeT9SelectPinyinDirect(String pinyin, int digitLength);
     public native boolean nativeT9SelectCandidate(String pinyin, String text, int textLength);
+    public native boolean nativeT9LeavesDigits(String text);
     public native boolean nativeT9FixLetter(String letter);
     public native int nativeT9RefinementState();
     public native boolean nativeRefineT9Sentences();
     public native boolean nativeRefineOmission();
+    public native boolean nativeRefineWords();
     public native String nativeT9ScoringStatus();
     public native String nativeGetInput();
     public native boolean nativeSetInput(String input);
@@ -71,14 +80,38 @@ public final class RimeEngine {
     public native boolean nativeUndoPinyinSyllable(String expectedInput, String expectedSchema);
     public native boolean nativeSelectCandidateByGlobalIndex(int index);
     public native String nativeCommit();
+    public native int nativeForgetCandidate(int index, boolean global);
+    public native boolean nativeSetCandidatePinned(String text, boolean pinned);
+    public native void nativeSetIncognito(boolean on);
     public native String nativeOpenccConvert(String configPath, String text);
     public native String nativeT9GetRemainingDigits();
     public native int nativeT9GetAndConsumeUndoneRightCommitCount();
     public native String[][] nativeInspectCandidates(int limit);
     public native void nativeDestroy();
     public native boolean nativeT9Memorize(String text, String pinyin);
+    public native int nativeUnlearn(String rows);
+    public native boolean nativeExportUserDictForUndo(String file);
     // Host replay only (tools/ime_lab/host_replay/host_replay_jni.cc); absent from the Android library.
     public native String[] nativeHostWorkCounterNames();
     public native long[] nativeHostTakeWorkCounters();
     public native long[] nativeHostRestoreUserDict(String snapshot, String dictName);
+    public native void nativeKeyWaiting(boolean commit);
+    public native void nativeListWaiting();
+    public native boolean nativeRefinementGaveWay();
+    public native void nativeRestSecondModel();
+    public native void nativeSetRefinementAwaited(boolean awaited);
+
+    public native boolean nativeHideCandidateText(String text);
+    public native boolean nativeRestoreHiddenCandidate(String text);
+    public native int nativeLearn(String rows);
+    public native int nativeRestoreUserDict(String file);
+
+    // Read by the app without the engine lock (OffLockProbe).
+    public native String[] nativeGetAvailableSchemas();
+    public native String[] nativeGetSchemaList(String schema, String key);
+    public native String nativeGetUserConfigString(String key);
+    public native boolean nativeGetUserConfigBool(String key);
+    public native boolean nativeSetUserConfigString(String key, String value);
+    public native boolean nativeSetUserConfigBool(String key, boolean value);
+    public native void nativeReleaseT9ModelPages();
 }

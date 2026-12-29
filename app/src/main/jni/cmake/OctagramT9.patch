@@ -1,8 +1,26 @@
+diff --git a/src/gram_db.cc b/src/gram_db.cc
+index d88a8a5..ade32c0 100644
+--- a/src/gram_db.cc
++++ b/src/gram_db.cc
+@@ -42,6 +42,13 @@ bool GramDb::Load() {
+   }
+   size_t array_size = metadata_->double_array_size;
+   LOG(INFO) << "found double array image of size " << array_size << ".";
++  // A download cut short keeps a good header; reading past the end of the mapped file would crash.
++  if (array < address() || array > address() + file_size() ||
++      array_size > (address() + file_size() - array) / trie_->unit_size()) {
++    LOG(ERROR) << "gram db is incomplete: " << file_path();
++    Close();
++    return false;
++  }
+   trie_->set_array(array, array_size);
+ 
+   return true;
 diff --git a/src/octagram.cc b/src/octagram.cc
-index 98ace59..f9a5c96 100644
+index 98ace59..31e9af3 100644
 --- a/src/octagram.cc
 +++ b/src/octagram.cc
-@@ -1,6 +1,7 @@
+@@ -1,15 +1,18 @@
  #include "gram_db.h"
  #include "gram_encoding.h"
  #include "octagram.h"
@@ -10,7 +28,10 @@ index 98ace59..f9a5c96 100644
  #include <algorithm>
  #include <rime/config.h>
  #include <rime/resource.h>
-@@ -10,6 +11,7 @@
+ #include <rime/service.h>
++#include <sys/stat.h>
+ #include <utf8.h>
+ 
  namespace rime {
  
  struct GrammarConfig {
@@ -18,7 +39,7 @@ index 98ace59..f9a5c96 100644
    int collocation_max_length = 4;
    int collocation_min_length = 3;
    double collocation_penalty = -12;
-@@ -30,6 +32,7 @@ Octagram::Octagram(Config* config, OctagramComponent* component)
+@@ -30,6 +33,7 @@ Octagram::Octagram(Config* config, OctagramComponent* component)
      } else {
        return;
      }
@@ -26,7 +47,7 @@ index 98ace59..f9a5c96 100644
      config->GetInt("grammar/collocation_max_length",
                    &config_->collocation_max_length);
      config->GetInt("grammar/collocation_min_length",
-@@ -106,7 +109,7 @@ inline static bool matches_whole_query(const char* context_ptr,
+@@ -106,7 +110,7 @@ inline static bool matches_whole_query(const char* context_ptr,
  
  double Octagram::Query(const string& context,
                         const string& word,
@@ -35,7 +56,7 @@ index 98ace59..f9a5c96 100644
    if (!db_ || context.empty()) {
      return config_->non_collocation_penalty;
    }
-@@ -125,11 +128,12 @@ double Octagram::Query(const string& context,
+@@ -125,11 +129,12 @@ double Octagram::Query(const string& context,
    for (const char* context_ptr = str_begin(context_query);
         context_len > 0;
         --context_len, context_ptr = grammar::next_unicode(context_ptr)) {
@@ -49,7 +70,7 @@ index 98ace59..f9a5c96 100644
        const int match_len = grammar::unicode_length(word_query, match.length);
        DLOG(INFO) << "match[" << match.length << "] = "
                   << scale_value(match.value);
-@@ -150,7 +154,7 @@ double Octagram::Query(const string& context,
+@@ -150,7 +155,7 @@ double Octagram::Query(const string& context,
      int word_len = utf8::unchecked::distance(word.c_str(),
                                               word.c_str() + word.length());
      if (word_query_len == word_len &&
@@ -58,3 +79,82 @@ index 98ace59..f9a5c96 100644
          update_result(result,
                        scale_value(matches[0].value) + config_->rear_penalty)) {
        DLOG(INFO) << "update: " << word << "$ / " << result;
+@@ -169,20 +174,37 @@ Octagram* OctagramComponent::Create(Config* config) {
+   return new Octagram(config, this);
+ }
+ 
+-GramDb* OctagramComponent::GetDb(const string& language) {
+-  auto& loaded = db_by_language_[language];
+-  if (!loaded) {
+-    the<ResourceResolver> resolver(
+-        Service::instance().CreateResourceResolver(kGramDbType));
+-    the<GramDb> db =
+-        std::make_unique<GramDb>(resolver->ResolvePath(language));
+-    if (!db->Load()) {
++// Size, time and file number of the model file as it is now; empty when there is none, or nothing in it to map.
++static string GramFileStamp(const path& file) {
++  struct stat info;
++  if (stat(file.string().c_str(), &info) != 0 ||
++      info.st_size < static_cast<off_t>(sizeof(grammar::Metadata))) return string();
++  return std::to_string(info.st_size) + ':' + std::to_string(info.st_mtime) + ':' + std::to_string(info.st_ino);
++}
++
++an<GramDb> OctagramComponent::GetDb(const string& language) {
++  the<ResourceResolver> resolver(
++      Service::instance().CreateResourceResolver(kGramDbType));
++  const auto file = resolver->ResolvePath(language);
++  const auto stamp = GramFileStamp(file);
++  auto& opened = db_by_language_[language];
++  // The user can import a newer model, or uninstall the package that brought it, while the engine is running. A Grammar
++  // made earlier keeps the old one until it goes; then its hundreds of megabytes are given back.
++  if (opened.stamp != stamp) opened.db.reset();
++  if (!opened.db) {
++    auto db = New<GramDb>(file);
++    bool loaded = false;
++    // Mapping throws when there is no room for it (32-bit processes).
++    try { loaded = !stamp.empty() && db->Load(); }
++    catch (const std::exception& e) { LOG(ERROR) << e.what(); }
++    if (!loaded) {
+       LOG(ERROR) << "failed to load grammar database: " << language;
+       return nullptr;
+     }
+-    loaded = std::move(db);
++    opened.db = std::move(db);
++    opened.stamp = stamp;
+   }
+-  return loaded.get();
++  return opened.db;
+ }
+ 
+ }  // namespace rime
+diff --git a/src/octagram.h b/src/octagram.h
+index 3fa5f73..60ce52b 100644
+--- a/src/octagram.h
++++ b/src/octagram.h
+@@ -26,7 +26,7 @@ class Octagram : public Grammar {
+ 
+  private:
+   the<GrammarConfig> config_;
+-  GramDb* db_ = nullptr;
++  an<GramDb> db_;
+ };
+ 
+ class OctagramComponent : public Grammar::Component {
+@@ -36,10 +36,15 @@ class OctagramComponent : public Grammar::Component {
+ 
+   Octagram* Create(Config* config) override;
+ 
+-  GramDb* GetDb(const string& language);
++  an<GramDb> GetDb(const string& language);
+ 
+  private:
+-  map<string, the<GramDb>> db_by_language_;
++  // A model together with what its file looked like when it was opened.
++  struct Opened {
++    an<GramDb> db;
++    string stamp;
++  };
++  map<string, Opened> db_by_language_;
+ };
+ 
+ }  // namespace rime

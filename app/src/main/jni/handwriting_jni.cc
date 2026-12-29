@@ -169,6 +169,18 @@ Java_com_kingzcheung_xime_handwriting_HandwritingNativeEngine_nativeInitialize(
     }
 
     OnnxDisableSpinning(session_options);
+    // 限制单 session 线程数（与 CyInkZhRecognizer 及 onnx_env.cc 对齐）：
+    // 关闭 spinning 后若沿用默认全核（8 核），小算子每步都会频繁 futex 唤醒全部核，拖慢 2~4 倍。
+    status = api->SetIntraOpNumThreads(session_options, 2);
+    if (status) {
+        LOGE("Failed to set intra-op threads: %s", api->GetErrorMessage(status));
+        api->ReleaseStatus(status);
+    }
+    status = api->SetInterOpNumThreads(session_options, 1);
+    if (status) {
+        LOGE("Failed to set inter-op threads: %s", api->GetErrorMessage(status));
+        api->ReleaseStatus(status);
+    }
     OnnxTryEnableNnapi(session_options);
 
     status = api->CreateSession(ort_env, modelPathStr, session_options, &g_hw_session);

@@ -7,7 +7,8 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 STORE = ROOT / "store/plugins"
 PUBLIC = "https://raw.githubusercontent.com/Cyletix/CyIME/main/store/plugins/packages"
-PLUGINS = ("ai-reply", "ai-rewrite", "translate", "caption", "japanese")
+# 语言不是插件（12-14）：日语在「语言与方案」开关，词库在模型目录，见 settings/LanguagePacks.kt。
+PLUGINS = ("ai-reply", "ai-rewrite", "translate", "caption", "transcribe")
 
 
 def package(name):

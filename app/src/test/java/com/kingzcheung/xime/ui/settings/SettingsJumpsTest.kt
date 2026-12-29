@@ -50,7 +50,10 @@ class SettingsJumpsTest {
             KeyboardInputPreferences(t9SpaceSwipeUpZero = true),
             KeyboardInputPreferences(spaceHold = com.kingzcheung.xime.ui.keyboard.SpaceHoldAction.VOICE_TOGGLE, voiceSwipeCancel = true),
         ).flatMap { InputGestureLocks.of(it) }.map { it.message }.distinct()
-        assertTrue(all.size >= 7)
+        // 12-13 起滑行、拂动、笔画、手写、键盘移光标、角标之间没有锁了（每个键盘各选一种），剩 Shift 两把、空格上滑两把。
+        assertTrue(all.size >= 4)
+        // 说明里指到「键上滑动」这一组。
+        assertNotNull(settingsJumpEntry("按键与手势 › 键上滑动"))
         for (message in all) {
             val names = bracketed.findAll(message).map { it.groupValues[1] }.toList()
             assertEquals(message, 1, names.size)
@@ -70,7 +73,7 @@ class SettingsJumpsTest {
         // 最后一段不是设置名时退到上一段：「扩展 › 方案」打开扩展页（第一页就是方案）。
         assertEquals(SettingsRoutes.Market, settingsJumpEntry("扩展 › 方案")!!.target)
         // 「：」后面是选项值。
-        assertEquals("按键角标的符号和数字", settingsJumpEntry("按键角标的符号和数字：长按输入")!!.title)
+        assertEquals("角标输入方式", settingsJumpEntry("角标输入方式：仅长按")!!.title)
         // 整页没有锚点，只打开页面。
         assertNull(settingsJumpEntry("性能与省电")!!.anchor)
         assertNull(settingsJumpEntry("全部"))

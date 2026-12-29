@@ -15,12 +15,15 @@ import argparse
 import gzip
 import json
 import pathlib
+import re
 import sys
 
 DATA = pathlib.Path("D:/CyIME-Data")
 DEFAULT_CLOUD = DATA / "dict_contrib/cloud/feedback"
 DEFAULT_OUT = DATA / "feedback"
 MODES = {"manual": "手动录", "always": "一直记着", "crash": "出错时自动存"}
+# 客户端 FeedbackReport.newCode() 发 6 位大写字母数字；收到别的样子一律不拆（编号会拼进文件夹名，不能带路径）。
+ID_PATTERN = re.compile(r"[0-9A-Z]{6}")
 
 
 def load(cloud: pathlib.Path):
@@ -30,12 +33,22 @@ def load(cloud: pathlib.Path):
         except (OSError, ValueError) as e:
             print(f"跳过坏文件 {path}: {e}", file=sys.stderr)
             continue
-        if o.get("format") == "cyime-feedback" and isinstance(o.get("id"), str):
-            yield path, o
+        if o.get("format") != "cyime-feedback" or not isinstance(o.get("id"), str):
+            continue
+        if not ID_PATTERN.fullmatch(o["id"]):
+            print(f"跳过编号不对的反馈 {path}: {o['id'][:20]!r}", file=sys.stderr)
+            continue
+        yield path, o
 
 
 def folder_name(o) -> str:
-    return f"{str(o.get('sent', ''))[:10].replace('-', '')}-{o['id']}"
+    day = str(o.get("sent", ""))[:10].replace("-", "")
+    return f"{day if day.isdigit() and day.isascii() else '00000000'}-{o['id']}"
+
+
+def inside(out: pathlib.Path, target: pathlib.Path) -> bool:
+    """目标文件夹必须就是 out 下面的一层，不是链接。"""
+    return target.resolve().parent == out.resolve() and not target.is_symlink()
 
 
 def write_one(o, target: pathlib.Path):
@@ -95,6 +108,9 @@ def main(argv=None) -> int:
     for _, o in load(args.cloud):
         reports.append(o)
         target = args.out / folder_name(o)
+        if not inside(args.out, target):
+            print(f"跳过：{target} 不在 {args.out} 里", file=sys.stderr)
+            continue
         if not target.exists():
             write_one(o, target)
             new.append(o["id"])

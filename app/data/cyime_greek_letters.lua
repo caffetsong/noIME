@@ -47,6 +47,30 @@ for _, row in ipairs(LETTERS) do
   for name in row[3]:gmatch("%l+") do NAMES[name] = row end
 end
 
+-- 四个字母以上的希腊字母英文名在九键（数字编码）和 14 键（大写合并键编码）上也能直接认出（beta=2382 出 β Β，
+-- gamma=42662 出 γ Γ）；2–3 字母短名（pi/mu/nu/xi/tau）与中文谐音（xita=9482 与「其他」重码）仍只按首选读音比对。
+local T9_DIGITS = "22233344455566677778889999"
+local K14_KEYS = "ABCDEDGGUJJlmBOOQEATUCQZTZ"
+local MERGED_ENGLISH_NAMES = {
+  "alpha", "alfa", "beta", "gamma", "delta", "epsilon", "zeta", "theta",
+  "iota", "kappa", "lambda", "lamda", "omicron", "sigma", "upsilon", "omega",
+}
+local T9_CODES = {}
+local K14_CODES = {}
+for _, name in ipairs(MERGED_ENGLISH_NAMES) do
+  local row = NAMES[name]
+  if row then
+    local t9, k14 = {}, {}
+    for i = 1, #name do
+      local idx = name:byte(i) - 96
+      t9[i] = T9_DIGITS:sub(idx, idx)
+      k14[i] = K14_KEYS:sub(idx, idx)
+    end
+    T9_CODES[table.concat(t9)] = row
+    K14_CODES[table.concat(k14)] = row
+  end
+end
+
 -- 去掉音节分隔（空格、'），全是小写字母时返回，否则 nil。
 local function key_of(text)
   if not text or text == "" then return nil end
@@ -57,6 +81,13 @@ end
 local function lookup(text)
   local key = key_of(text)
   return key and NAMES[key]
+end
+
+local function lookup_merged(typed)
+  if not typed or #typed < 4 then return nil end
+  if typed:match("^[2-9]+$") then return T9_CODES[typed] end
+  if typed:match("^[A-Zlm]+$") and typed:find("[A-Z]") then return K14_CODES[typed] end
+  return nil
 end
 
 local function init(env)
@@ -88,7 +119,7 @@ local function filter(input, env)
     return
   end
   local typed = context.input:sub(seg.start + 1, seg._end)
-  local row = typed:match("^[%l']+$") and lookup(typed)
+  local row = (typed:match("^[%l']+$") and lookup(typed)) or lookup_merged(typed)
   local index = 0
   local function emit()
     yield(Candidate("greek", seg.start, seg._end, row[1], ""))

@@ -5,6 +5,7 @@
 // collocation is ln P(word | previous words) from one set of corpus counts (t9_ngram_format.h).
 // Reads the original (version 2) and the compact (version 3) file layout.
 // Pure C++ with no Rime types, so it also links into the algorithm tests.
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -12,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "person_names.h"
 #include "t9_ngram_format.h"
 
 class T9NgramModel {
@@ -39,6 +41,7 @@ class T9NgramModel {
   int32_t Eos() const { return eos_; }
   uint32_t Words() const { return words_count_; }
   uint32_t Version() const { return version_; }
+  bool IsBuiltin() const { return is_builtin_; }
   // First word of a composition: corpus frequency, or P(word | <s>) if sentence_start.
   double Start(int32_t word, bool sentence_start) const;
   // ln P(word | history). An unseen history backs off to the lower order.
@@ -49,6 +52,31 @@ class T9NgramModel {
   // phrase) is estimated from its parts: split into model words by frequency (characters
   // outside the model stay kUnseen), then scored as a chain after the two histories.
   void Decompose(const std::string& text, std::vector<int32_t>* parts) const;
+  // A word the user picked that is no word of the model and none of whose parts is one either (徐梓菡: three single
+  // characters), or picked three times or more: a name, which any model finds unlikely wherever it stands. A phrase
+  // put together of known words (去 + 名叫) picked once or twice may be a mistake and is weighed like the others.
+  // `in_dictionary`: the dictionary itself has the word (cyime::DictionaryKnows). Such a word is no name where the
+  // model, reading its parts, finds it likelier than a word it has never seen: it is ordinary vocabulary the model
+  // happens to split, and the model can tell where it fits. A common character said twice is a dictionary word and no
+  // model word, its parts two single characters: learned, it stood for a noun of the same nine keys at the end of a
+  // sentence and for a verb at the start of another, and the sentence model, which had both sentences right, was not
+  // asked. A word the dictionary lacks stays a name whatever its characters (阿楠: two common ones).
+  bool LearnedName(const std::string& text, int commits, bool in_dictionary) const {
+    if (commits <= 0 || Id(text) != kUnseen) return false;
+    // 杨志刚: 志刚 is a word of the model, so by its parts alone the name would be a phrase until picked three times.
+    if (const auto* names = Names(); names && names->PersonsSurname(text) >= 0) return true;
+    std::vector<int32_t> parts;
+    Decompose(text, &parts);
+    size_t characters = 0;
+    for (const char c : text) characters += (static_cast<unsigned char>(c) & 0xC0) != 0x80;
+    if (characters <= 1 || (parts.size() != characters && commits < 3)) return false;
+    return !in_dictionary ||
+           !(Chain(kUnseen, kUnseen, false, false, parts, nullptr, nullptr) > LogProb(kUnseen, kUnseen));
+  }
+  // t9/person_names (person_names.h): surnames and given names, read once per model from `path`; a second call is a
+  // load of a pointer. Without the file, or before the call, there are none.
+  void UseNames(const std::string& path) const;
+  const cyime::PersonNames* Names() const { return names_.load(std::memory_order_acquire); }
   // Word pairs that are mostly a corpus misspelling (觉 的 for 觉得); a short list, scanned linearly.
   using Pairs = std::vector<std::pair<int32_t, int32_t>>;
   static bool HasPair(const Pairs& pairs, int32_t first, int32_t second) {
@@ -92,7 +120,11 @@ class T9NgramModel {
   int64_t FindBigram(uint64_t first, uint64_t last, uint32_t word) const;
   int64_t FindTrigram(uint64_t first, uint64_t last, uint32_t word) const;
 
+  mutable std::atomic<const cyime::PersonNames*> names_{nullptr};
+  mutable std::shared_ptr<const cyime::PersonNames> names_kept_;
+  mutable std::atomic<bool> names_read_{false};
   bool compact_ = false;
+  bool is_builtin_ = false;
   uint32_t version_ = 0;
   uint32_t words_count_ = 0;
   int32_t eos_ = kUnseen;

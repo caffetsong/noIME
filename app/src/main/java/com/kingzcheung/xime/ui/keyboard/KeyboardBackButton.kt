@@ -83,10 +83,12 @@ internal fun KeyboardBackButton(
     cornerRadius: androidx.compose.ui.unit.Dp? = null,
     continuousPill: Boolean = false,
 ) {
+    val iconStyle = com.kingzcheung.xime.ui.theme.currentThemeLook()?.iconStyle
     KeyboardToolbarButton(onBack, background, modifier, slotWidth = slotWidth, restingFill = restingFill,
         cornerRadius = cornerRadius, continuousPill = continuousPill) {
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = label,
-            tint = foreground, modifier = Modifier.size(24.dp))
+        Icon(com.kingzcheung.xime.ui.theme.ThemeIcons.back(iconStyle) ?: Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+            contentDescription = label,
+            tint = foreground, modifier = Modifier.size(if (iconStyle != null) 22.dp else 24.dp))
     }
 }
 

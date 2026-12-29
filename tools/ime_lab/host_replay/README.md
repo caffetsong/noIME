@@ -1,5 +1,10 @@
 # Local Rime/T9 engine
 
+Without an Android SDK, a phone or Gradle's Android tasks (a plain cloud container): `cloud_setup.sh REPO WORK` builds the
+engine, prepares dictionaries and models and deploys a user directory in WORK (about 12 minutes the first time), then
+`python3 tools/ime_lab/seed_check.py WORK` runs the public half of the learning gate (preset user dictionary, about a
+minute). It does not write the gate's receipt; the half with the author's own learned words runs on his computer only.
+
 The normal entry point is `python tools/ime_lab/t9_replay.py run`. Windows uses
 WSL; Linux runs directly. No Android device, emulator, APK build or installation
 is involved. See [the fixed workflow](../../../docs/development/t9-algorithm-regression.md).
@@ -89,6 +94,24 @@ the letters must stay (remaining digits `96636`, 我们 takes all of it); a tap 
 `CustomPhraseReloadProbe.java` (same arguments, on a copy whose `default.custom.yaml` lists
 `rime_ice`) adds a phrase to `custom_phrase.txt` while a session is open and reports which step makes
 it appear. 2026-10-23: nothing until the schema is selected again; maintenance is not needed.
+
+`ClosedUserDataProbe.java LIB USER SCHEMA...` (Windows build) closes the engine and checks that no user
+dictionary directory is still open, because restoring a backup replaces those files at that point. Two
+rounds in one process; fails as well if nothing was open while a schema was selected. 2026-12-15:
+`t9_digit.userdb`, unused since 48610e391, was still open after closing; it is no longer opened at all.
+
+`DeployedSetProbe.java LIB USER SHARED SCHEMA...` (Windows build, `OUT=file`) writes the first candidates after
+every key of fixed inputs, to compare two engines with diff. With `DECOY=1` and an empty USER it first fills USER
+with nonsense copies of every script, table and source in SHARED; the output must not change, because while typing
+the engine reads only the set in use. 2026-12-15, nine schemas, 6940 lines: identical; the engine before that
+change gives 9235 differing lines. Delete `*.userdb` from USER between runs.
+
+`RandomTypingProbe.java LIB USER SEED STEPS SCHEMA...` types at random on every kind of layout (nine-key, pinyin, double
+pinyin, wubi, cangjie, quick, zhuyin, stroke) with choosing, deleting, pinning, forgetting, incognito and the output options, and
+watches the text: a chosen word is committed or stays in front of the code, no code vanishes silently, nine-key keeps
+exactly the digits a choice did not use, no candidate appears twice. USER is a disposable copy of a deployed directory.
+2026-12-21: 6000 steps on eleven layouts take under two minutes; the engine before 7c2f7c0 gives 1969 repeated candidates on four of them.
+Also caught there: picking an emoji that stands for the first part of a nine-key code dropped the digits behind it.
 
 `com.cyime.audit.WeightExperiment LIB USER CASES OUTPUT SETTINGS [SCHEMA]` accepts an already
 deployed, isolated nine-key scheme. The default is `t9_pinyin`. Use an empty JSON object for
@@ -190,3 +213,24 @@ Historical runs made without this cadence must be identified separately when com
 The mixed-word probe records rank within the first 200 candidates and can select segments from
 the first 500. Run `learn2` and then `reopen2` in separate processes with the same disposable
 user directory to check whether learned names still appear on their own and inside longer input.
+
+`CommonWordRankProbe.java LIB USER CASES OUTPUT` (driven by `tools/ime_lab/common_word_rank.py run`, on a copy of a
+finished replay's `native-run/user`) types each digit code of [the common two-character words](../fixtures/common_two_char_words_20261221.tsv)
+from an empty composition and records where the word ranks. `common_word_rank.py check` requires the top 3, except the
+known cases in the baseline, which may only improve. 2026-12-21 report: 5324 showed no 可爱 at all. A fresh engine ranks it
+first; the word was in an old version's long-press suppression list, and with that list the check fails.
+
+`LearnScriptProbe.java` runs a script of commits and readings against one user dictionary (commit this text for
+these keys, commit it n times, accept the first candidate, read the place of a text), through the same JNI calls
+as the app on every layout. `../learning_effect.py run` writes the scripts for "does a word learned too far come
+back", "does one wrong pick move the first choice", "does a habit survive two other picks" and, given a sentence
+set, "does a correction carry over to other sentences", runs each in a copy of a prepared user directory and
+writes `effect.json`, which `scripts/learning_gate.py score --effect` records in the learning receipt. Compile the
+probe together with `../android_replay/RimeEngine.java`.
+
+`PauseOmissionProbe LIB USER NEIGHBORS` (USER: a disposable copy of a deployed `rime_ice` user directory with
+`t9_ngram.lm`; NEIGHBORS: the 26-key map, e.g. `lexicon_regression.qwerty_neighbors()`) checks the readings the pause
+refresh adds on 26 keys. 2026-12-21 report: 这也敢草车 for 这也敢超车 (chao typed without the h); caoche never offered 超车
+because the pause prism's first reading was the first candidate itself, and zheyegancaoche gained 这也感到错愕 third.
+The typed reading stays first, the word with one letter left out comes within the first three, an unlikely reading
+with two or more syllables changed is not in the first five, and a correctly typed common word gains no correction.

@@ -24,6 +24,15 @@ inline bool Read(const std::string& root, const std::string& local, const std::s
         if (key.size() + value.size() + 2 > limit - text->size()) return false;
         text->append(key).append("\t").append(value).append("\n");
     }
+    // What was typed after which characters (learned_context.h), as librime's own snapshots write metadata; readers
+    // that do not know it skip the line. The picks above matter more: what does not fit is left out.
+    if (auto places = db.QueryMetadata()) {
+        while (places->GetNextRecord(&key, &value)) {
+            if (key.compare(0, 3, "/x/") != 0) continue;
+            if (key.size() + value.size() + 4 > limit - text->size()) break;
+            text->append("#@").append(key).append("\t").append(value).append("\n");
+        }
+    }
     return true;
 }
 
@@ -48,6 +57,9 @@ inline bool Merge(const std::string& root, const std::string& local, const std::
         if (line.empty()) continue;
         if (line.front() == '#') {
             if (line.compare(0, 8, "#@/tick\t") == 0) merger.MetaPut("/tick", line.substr(8));
+            const auto split = line.find('\t');
+            if (line.compare(0, 5, "#@/x/") == 0 && split != std::string::npos)
+                merger.MetaPut(line.substr(2, split - 2), line.substr(split + 1));
             continue;
         }
         const auto tab = line.find('\t');

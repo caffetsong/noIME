@@ -63,6 +63,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -181,6 +183,7 @@ fun T9KeyboardLayout(
  * 分体九键时旁边那半数字键盘的删除键也走这里，打着拼音时删的是拼音（[T9SplitKeyboard]）。
  */
 internal fun t9Delete(controller: T9InputController, callbacks: KeyboardCallbacks, onKeyPress: (String) -> Unit) {
+    if (callbacks.onConsumeStrokeDelete?.invoke() == true) return
     if (callbacks.onPreeditKeyInput?.invoke("delete") == true) return
     // onDeleted 在后台队列中处理（flush 不阻塞 UI），结果通过回调返回（Main 线程）。
     controller.onDeleted { result ->
@@ -238,6 +241,27 @@ private fun T9KeyboardSwipeOverlay(
     val glide = input.t9GlideActive
     val glideKeys = remember(glide, controller, uiState.inputProfile) { if (glide) mutableMapOf<Char, Rect>() else null }
     val trail = remember(glideKeys, controller) { GlideTrail() }
+    // 九键也按键的实际位置交邻键表（12-14：所有布局纠错都按实际距离）。只在九键拼音、「九键打字时纠错」开着时交，
+    // 关着交空的，引擎照旧不纠；量不齐八个键时引擎用方案里的 3×3 表。
+    val t9NeighborCorrection = input.t9TypingCorrection &&
+        uiState.inputProfile.language == com.kingzcheung.xime.settings.InputLanguage.CHINESE &&
+        uiState.inputProfile.scheme == com.kingzcheung.xime.settings.InputScheme.PINYIN
+    // 按键落点（12-22）：跟「邻键纠错」走，按在两个键缝边上的那一下也按旁边的键读，不用打开「九键打字时纠错」。
+    val t9Touch = input.neighborCorrection &&
+        uiState.inputProfile.language == com.kingzcheung.xime.settings.InputLanguage.CHINESE &&
+        uiState.inputProfile.scheme == com.kingzcheung.xime.settings.InputScheme.PINYIN
+    val t9KeyNeighbors = remember(t9NeighborCorrection, t9Touch, controller, uiState.currentSchemaId) {
+        com.kingzcheung.xime.keyboard.LiveMergedKeys.nine.clear()
+        com.kingzcheung.xime.keyboard.LiveTouch.clearDigits()
+        if (!t9NeighborCorrection && !t9Touch) null else com.kingzcheung.xime.keyboard.NineKeyNeighbors(
+            com.kingzcheung.xime.keyboard.LiveMergedKeys.nine.takeIf { t9Touch }) { encoded ->
+            if (t9NeighborCorrection) callbacks.onLetterNeighbors?.invoke(uiState.currentSchemaId, encoded)
+        }
+    }
+    androidx.compose.runtime.DisposableEffect(t9KeyNeighbors) {
+        callbacks.onLetterNeighbors?.invoke(uiState.currentSchemaId, "")
+        onDispose { }
+    }
     val glideScope = rememberCoroutineScope()
     val glideContext = LocalContext.current.applicationContext
     // 全拼、双拼九键按词表比对整条线（别的用户 11-03：路过的键都算进去，正确率低）；其他九键方案只取起点、拐弯和终点。
@@ -307,30 +331,37 @@ private fun T9KeyboardSwipeOverlay(
                     com.kingzcheung.xime.keyboard.LetterKeyRect(rect.left, rect.top, rect.width, rect.height)
                 } ?: break
                 if (keys.isEmpty()) break
-                val (xs, ys, _) = glidePreview.points?.invoke() ?: break
-                val word = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                    runCatching {
-                        com.kingzcheung.xime.glide.GlideLexicon.t9PreviewWord(
-                            glideContext, keys, xs, ys, dictionary, doublePinyin, before = before, left = left
-                        )
-                    }.getOrNull()
+                val (xs, ys, ts) = glidePreview.points?.invoke() ?: break
+                if (glidePreview.needsDecode(xs, ys, ts)) {
+                    val word = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        runCatching {
+                            com.kingzcheung.xime.glide.GlideLexicon.t9PreviewWord(
+                                glideContext, keys, xs, ys, dictionary, doublePinyin, before = before, left = left, ts = ts
+                            )
+                        }.getOrNull()
+                    }
+                    if (trail.gesture != gesture || trail.points.isEmpty()) break
+                    callbacks.onGlidePreviewText?.invoke(word.orEmpty(), uiState.inputSessionId)
                 }
-                if (trail.gesture != gesture || trail.points.isEmpty()) break
-                callbacks.onGlidePreviewText?.invoke(word.orEmpty(), uiState.inputSessionId)
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { kotlinx.coroutines.delay(GLIDE_PREVIEW_INTERVAL_MS) }
             } while (glidePreview.moved)
         }
     }
 
-    CompositionLocalProvider(LocalKeyCornerRadius provides keyCornerRadius, LocalLongPressMenuKeyboard provides longPressMenuKeyboard,
+    val resolvedCornerRadius = com.kingzcheung.xime.ui.theme.currentThemeLook()
+        ?.resolveCornerRadius(keyCornerRadius, LocalKeyboardKeyVisualMetrics.current.capShortEdge)
+        ?: com.kingzcheung.xime.ui.theme.KeyShapes.current.radius(keyCornerRadius)
+    CompositionLocalProvider(LocalKeyCornerRadius provides resolvedCornerRadius, LocalLongPressMenuKeyboard provides longPressMenuKeyboard,
         LocalT9GlideKeys provides glideKeys,
+        LocalT9KeyNeighbors provides t9KeyNeighbors,
         LocalKeyGapLight provides gapLight) {
     Box(
         modifier = modifier
             // 键位与轨迹原点同用键盘卡片坐标：旋转的悬浮键盘滑行落在手指下的键（未旋转时与 boundsInRoot 相同）。
             .t9GlideTyping(
                 glideKeys, trail, { dragArea.topLeft }, callbacks.inputAdmissionTicket,
-                onStroke = { xs, ys ->
+                onStroke = { _, _ -> },
+                onTimedStroke = { (xs, ys, ts) ->
                     glidePreview.stop()
                     callbacks.onGlidePreviewEnd?.invoke()
                     val keys = glideKeys?.mapValues { (_, rect) ->
@@ -350,7 +381,7 @@ private fun T9KeyboardSwipeOverlay(
                         val glide = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                             runCatching {
                                 com.kingzcheung.xime.glide.GlideLexicon.t9Glide(glideContext, keys, xs, ys, dictionary, doublePinyin,
-                                    before = before, left = left)
+                                    before = before, left = left, ts = ts)
                             }.getOrNull()
                         }
                         val digits = glide?.digits.orEmpty()
@@ -463,8 +494,17 @@ private fun T9KeyboardSwipeOverlay(
         }
         CandidateDragLine(CandidateDropTargets.shared, { dragArea.topLeft },
             KeyboardThemes.getAccentColor(uiState.themeId, uiState.isDarkTheme), Modifier.matchParentSize())
+        val ctrlAccent = KeyboardThemes.getAccentColor(uiState.themeId, uiState.isDarkTheme)
         ShiftSlideLine(ctrlTargets, { dragArea.topLeft },
-            KeyboardThemes.getAccentColor(uiState.themeId, uiState.isDarkTheme), Modifier.matchParentSize())
+            ctrlAccent, Modifier.matchParentSize())
+        CtrlShortcutBubbleOverlay(
+            targets = ctrlTargets,
+            rootOrigin = { dragArea.topLeft },
+            keyBackground = bubbleBackgroundColor,
+            keyText = keyTextColor,
+            accent = ctrlAccent,
+            keyboardWidth = dragArea.width.takeIf { it > 0f } ?: keyboardBounds.width,
+        )
         if (glide) GlideTrailOverlay(trail, accentColor, Modifier.matchParentSize())
     }
     }
@@ -499,8 +539,7 @@ private fun T9KeyboardContent(
 ) {
     val t9DigitFontSize = if (compactMode) 13.sp else 16.sp
     val ctrlFontSize = if (compactMode) 11.sp else androidx.compose.ui.unit.TextUnit.Unspecified
-    val specialKeyTextColor = if (uiState.isDarkTheme) Color.White
-        else KeyboardThemes.getSpecialKeyTextColor(uiState.themeId, false)
+    val specialKeyTextColor = KeyboardThemes.getSpecialKeyTextColor(uiState.themeId, uiState.isDarkTheme)
 
     // 数字键滑动手势（keyboard.t9.keys，热重载经 configVersion 感知）：
     // 上滑默认直接上屏数字（T9 模式 onKeyPress(数字) 会进拼音数字码组合，须走 onCommitText），
@@ -546,9 +585,15 @@ private fun T9KeyboardContent(
         )
     }
 
-    // 设置 › 九键手势 里给数字键设的动作（#297），盖过 xime.yaml 里下方角标那一滑；键盘滑动选了别的功能时让位。
+    // 设置 › 九键手势 里给数字键设的动作（#297），盖过 xime.yaml 里下方角标那一滑；仅九键滑行/拂动或当前正在组词划笔画时让位。
     val t9Prefs = LocalKeyboardInputPreferences.current
-    val t9SwipeBindings = if (t9Prefs.nonCornerKeySlideActive) emptyMap() else t9Prefs.t9Swipes
+    // 角标 + 笔画一起开时不让：打拼音时那一笔由外层笔画手势先接走，不读 LocalStrokeAssistSlideActive
+    // （它跟着「在不在组词」变，读了每个词首、每次上屏整张九键重组）。
+    // 九键的键上滑动没开角标（12-13 按键盘选，见 KeySlides）时，自定义的上下滑动作也让出。
+    val t9SwipeBindings = if (LocalT9GlideKeys.current != null || t9Prefs.t9FlickLettersActive ||
+        t9Prefs.cornersOnLongPress) {
+        emptyMap()
+    } else t9Prefs.t9Swipes
     val t9SwipeAction = LocalKeyboardInputActions.current.onLetterSwipeAction
     fun swipesFor(id: String): T9KeySwipes = configSwipesFor(id)
         .withLowerAction(t9SwipeBindings["$id.lower"], swipeHints.down && hintsActive, t9SwipeAction)
@@ -610,8 +655,9 @@ private fun T9KeyboardContent(
                 // 空闲态符号列表来自 xime.yaml keyboard.t9.side_symbols（可自定义，>4 滚动）
                 val configVersion by KeysConfigHelper.configVersion.collectAsState()
                 val customSymbols = LocalKeyboardInputPreferences.current.symbolsFor(SideSymbolTarget.T9)
+                val fullWidth = LocalKeyboardPunctuation.current?.full ?: true
                 val t9SideSymbols = customSymbols
-                    ?: remember(configVersion) { KeysConfigHelper.getT9SideSymbols() }
+                    ?: remember(configVersion, fullWidth) { SideSymbolTarget.T9.defaults(fullWidth) }
                 val displayItems: List<String> = if (showCandidates) {
                     // 相近读音不再加 ≈，改下划线和浅色（T9CandidateItem.approximate，用户 11-13）。
                     currentFirstOptions.map { it.label }
@@ -705,7 +751,7 @@ private fun T9KeyboardContent(
                 NineKeyButton(
                     swipes = swipesFor("1"),
 
-                    digit = "1", letters = "分词", flickDigitLongPress = true,
+                    digit = "1", letters = "分词", flickDigitLongPress = true, isTypingKey = true,
                     ctrlShortcutLetter = com.kingzcheung.xime.keyboard.CtrlShortcuts.t9Letter('1'),
                     onSwipeStateChange = onSwipeStateChange,
                     onClick = {
@@ -842,7 +888,8 @@ private fun T9KeyboardContent(
                     }
                 }
                 T9SpaceKey(
-                    schemaName = "拼音", isSttEnabled = uiState.isSttEnabled,
+                    // 12-17 起九键空格也写布局名（和 26 键、14 键、笔画同一个）：原来写死「拼音」，换布局闪示和关了淡出都看不出是哪个布局。
+                    schemaName = uiState.schemaName, isSttEnabled = uiState.isSttEnabled,
                     voiceSticky = uiState.voiceSticky,
                     onSwipeUp = if (spaceUpZero && !typing) ({ commitDirect("0") }) else null,
                     // 开着就一直写 0 角标（打字时上滑不接，角标照旧在，和别的键角标一样不随状态闪）。
@@ -979,10 +1026,13 @@ private fun T9ActionColumn(
         // 「空格上滑输入 0」开着时 0 在空格上滑，这个键一直是「→」（用户 11-22）：没有候选时点它光标右移、左右滑移光标。
         val arrowOnly = LocalKeyboardInputPreferences.current.t9SpaceSwipeUpZero && !nextCandidate
         val onCursorMove = LocalKeyboardInputActions.current.onCursorMove
+        val iconStyle = com.kingzcheung.xime.ui.theme.currentThemeLook()?.iconStyle
+        val rightArrowVec = com.kingzcheung.xime.ui.theme.ThemeIcons.arrowRight(iconStyle)
+            ?: Icons.AutoMirrored.Filled.KeyboardArrowRight
         if (!mergeZero) NineKeyButton(
             isTypingKey = !nextCandidate && !arrowOnly,
             digit = "", letters = if (nextCandidate) "下一项" else if (arrowOnly) "光标右移" else "0",
-            icon = if (nextCandidate || arrowOnly) rememberVectorPainter(Icons.AutoMirrored.Filled.KeyboardArrowRight) else null,
+            icon = if (nextCandidate || arrowOnly) rememberVectorPainter(rightArrowVec) else null,
             // 箭头只占图标框中间一小块，按退格等功能图标的视觉高度放大（用户 10-24：太小看不清）。
             iconSizeDp = T9NextCandidateIconDp,
             onClick = {
@@ -1179,7 +1229,13 @@ internal fun T9DigitKey(
     // 九键拂动：左上右下依次为各字母，点按仍是九键输入，数字（原上滑动作）改为长按。
     val flick = inputPreferences.t9FlickLettersActive && currentOnLongPressSelect != null
     val glideKeys = LocalT9GlideKeys.current
+    val keyNeighbors = LocalT9KeyNeighbors.current
     val dragSpace = LocalKeyDragSpace.current
+    val touchOrigin = remember { floatArrayOf(Float.NaN, Float.NaN) }
+    // 换方案、拨开关会换一个新的登记处，而键没挪就不再报位置：把上次量到的补给它。
+    val placed = remember { arrayOfNulls<com.kingzcheung.xime.keyboard.LetterKeyRect>(1) }
+    val code = digit.singleOrNull()
+    if (keyNeighbors != null && code != null) androidx.compose.runtime.SideEffect { placed[0]?.let { keyNeighbors.place(code, it) } }
 
     SwipeableKeyButton(
         text = t9LetterLabel(letters, uppercaseLetters),
@@ -1188,13 +1244,26 @@ internal fun T9DigitKey(
         backgroundColor = backgroundColor,
         textColor = textColor,
         fontSize = fontSize,
-        modifier = if (glideKeys == null) modifier else modifier.onGloballyPositioned {
-            glideKeys[digit.single()] = dragSpace.bounds(it)
-        },
+        modifier = if (glideKeys == null && keyNeighbors == null) modifier else modifier.onGloballyPositioned {
+            val bounds = dragSpace.bounds(it)
+            if (code != null) glideKeys?.set(code, bounds)
+            val rect = com.kingzcheung.xime.keyboard.LetterKeyRect(bounds.left, bounds.top, bounds.width, bounds.height)
+            placed[0] = rect
+            if (code != null) keyNeighbors?.place(code, rect)
+            // 旋转的悬浮键盘不记落点（同 26 键），坐标对不上。
+            touchOrigin[0] = if (dragSpace.card == null) bounds.left else Float.NaN
+            touchOrigin[1] = bounds.top
+        }.then(if (keyNeighbors == null || code == null) Modifier else Modifier.pointerInput(digit) {
+            awaitPointerEventScope { while (true) for (change in awaitPointerEvent(PointerEventPass.Initial).changes)
+                if (change.changedToDownIgnoreConsumed())
+                    com.kingzcheung.xime.keyboard.LiveTouch.record(code, touchOrigin[0] + change.position.x,
+                        touchOrigin[1] + change.position.y)
+            }
+        }),
         onPress = { currentOnPress?.invoke() },
-        // 九键长按跟设置里三张卡走（11-24 长按方案）：「滑动＋字母气泡」才弹「大写 数字 小写」这一排，
-        // 「长按输入」长按出数字（withSymbolInput），「滑动输入」长按没反应。拂动模式长按出数字，不受影响。
-        longPressItems = if (flick) shownItems else if (inputPreferences.letterLongPressMenu) menuItems else emptyList(),
+        // 九键开启滑行或选了「滑动＋字母气泡」时弹「大写 数字 小写」一排（中间数字默认选中，松手触发）；
+        // 仅未开滑行且选「长按输入」时按满出数字（withSymbolInput），「滑动输入」长按无动作；拂动模式长按出数字。
+        longPressItems = if (flick) shownItems else if (glideKeys != null || inputPreferences.letterLongPressMenu) menuItems else emptyList(),
         longPressCenterItems = if (flick) emptyList() else listOf(digit),
         // 照参照图数字居中、大写在左、小写在右，不按左右半边翻转。
         longPressFixedOrder = !flick,
@@ -1271,6 +1340,7 @@ internal fun T9CandidateItem(
                 backgroundColor, textColor, LocalKeyboardInputPreferences.current.frostedGlass,
                 legacyStateColor = backgroundColor.copy(alpha = 0.7f), pressed = true,
             ) else Color.Transparent)
+            .screenReaderKey(if (approximate) "相近读音 $text" else text) { currentOnPress?.invoke(); currentOnClick(); currentOnRelease?.invoke() }
             .pointerInput(Unit) {
                 detectTapGestures(onPress = {
                     keyDown = true
@@ -1285,7 +1355,6 @@ internal fun T9CandidateItem(
         val shown = if (preserveWidth) text else punctuationKeyLabel(text)
         // 选中、没选中按同一个宽度缩（选中的高亮框左右各占 3dp），点一下读音不再变小一号。
         val available = maxWidth - 12.dp
-        val railHeight = maxHeight
         val modifierWithMeaning = if (approximate) Modifier.semantics { contentDescription = "相近读音 $text" } else Modifier
         if (isSelected) {
             Box(
@@ -1295,11 +1364,11 @@ internal fun T9CandidateItem(
                     .padding(horizontal = 3.dp, vertical = 1.dp)
             ) {
                 FittedRailText(shown, accentColor, fontSize, FontWeight.Medium, approximate,
-                    if (fitWidth) available else null, fitTo = fitTo, slotHeight = railHeight)
+                    if (fitWidth) available else null, fitTo = fitTo)
             }
         } else {
             FittedRailText(shown, if (approximate) approximateRailColor(textColor) else textColor, fontSize,
-                FontWeight.Normal, approximate, if (fitWidth) available else null, modifierWithMeaning, fitTo = fitTo, slotHeight = railHeight)
+                FontWeight.Normal, approximate, if (fitWidth) available else null, modifierWithMeaning, fitTo = fitTo)
         }
     }
 }
@@ -1307,14 +1376,7 @@ internal fun T9CandidateItem(
 /** 相近读音的字色：同一字色淡一些，配下划线；选中时仍用强调色。 */
 internal fun approximateRailColor(textColor: Color): Color = textColor.copy(alpha = textColor.alpha * 0.62f)
 
-// shu/su 一行就够。较长的组合在同一触摸格里按分隔符折一次，避免整列都缩成小字。
-private fun railLines(label: String): String {
-    if (label.length <= 6 || '/' !in label) return label
-    val split = label.indices.filter { label[it] == '/' }.minBy { kotlin.math.abs(2 * (it + 1) - label.length) }
-    return label.substring(0, split + 1) + "\n" + label.substring(split + 1)
-}
-
-/** 读音按实际字体和格子宽高缩放，选中后仍使用同一字号。 */
+/** 读音按实际字体和宽度单行缩放，选中后仍使用同一字号。 */
 @Composable
 internal fun FittedRailText(
     text: String,
@@ -1329,37 +1391,28 @@ internal fun FittedRailText(
      * 原来每个各自缩，zhuang 比 a 小，点中一个又因为高亮框窄了一点再缩一次）。
      */
     fitTo: List<String> = emptyList(),
-    slotHeight: Dp = Dp.Infinity,
 ) {
-    val shown = if (maxWidth != null && fitTo.isNotEmpty()) railLines(text) else text
     val style = TextStyle(fontSize = fontSize, fontFamily = AppFonts.candidateFontFamily, fontWeight = fontWeight)
     val fitted = if (maxWidth == null) fontSize else {
         val measurer = rememberTextMeasurer()
         // 按加粗（选中时的字重）量，选中、没选中同一个字号。
         val measureStyle = style.copy(fontWeight = FontWeight.Medium)
-        val (width, lines) = remember(text, fitTo, measureStyle) {
-            var lines = 1
-            val width = fitTo.ifEmpty { listOf(text) }.maxOf {
-                val item = if (fitTo.isEmpty()) it else railLines(it)
-                if ('\n' in item) lines = 2
-                measurer.measure(item, style = measureStyle, maxLines = 2, softWrap = false).size.width
+        val width = remember(text, fitTo, measureStyle) {
+            fitTo.ifEmpty { listOf(text) }.maxOf {
+                measurer.measure(it, style = measureStyle, maxLines = 1, softWrap = false).size.width
             }
-            width to lines
         }
-        with(LocalDensity.current) {
-            val fitHeight = if (lines == 2) (slotHeight - 4.dp).toPx().coerceAtLeast(1f) / (2.4f * fontSize.toPx()) else 1f
-            fontSize * minOf(1f, maxWidth.toPx().coerceAtLeast(1f) / width.coerceAtLeast(1), fitHeight)
-        }
+        val usable = with(LocalDensity.current) { maxWidth.toPx() }.coerceAtLeast(1f)
+        fontSize * minOf(1f, usable / width.coerceAtLeast(1))
     }
     Text(
-        text = shown,
+        text = text,
         modifier = modifier,
         color = color,
         fontSize = fitted,
-        lineHeight = fitted * 1.2f,
         fontWeight = fontWeight,
         textAlign = TextAlign.Center,
-        maxLines = if ('\n' in shown) 2 else 1,
+        maxLines = 1,
         softWrap = false,
         fontFamily = AppFonts.candidateFontFamily,
         textDecoration = if (approximate) androidx.compose.ui.text.style.TextDecoration.Underline else null,
@@ -1395,9 +1448,12 @@ internal fun NineKeyButton(
     ctrlShortcutLetter: Char? = null,
     isTypingKey: Boolean = false,
 ) {
+    val prefs = LocalKeyboardInputPreferences.current
     val digitLongPress = swipes.onSwipeUp.takeIf {
-        flickDigitLongPress && digit.isNotEmpty() && LocalKeyboardInputPreferences.current.t9FlickLettersActive
+        flickDigitLongPress && digit.isNotEmpty() &&
+            (prefs.t9FlickLettersActive || LocalT9GlideKeys.current != null || prefs.letterLongPressMenu)
     }
+    val navIconStyle = com.kingzcheung.xime.ui.theme.currentThemeLook()?.iconStyle
     SwipeableKeyButton(
         text = letters,
         isTypingKey = isTypingKey,
@@ -1410,12 +1466,12 @@ internal fun NineKeyButton(
         swipeLeftText = if (onSwipeLeft != null) "上一项" else null,
         // 有箭头图标时左滑预览也是箭头（左箭头 = 上一项），不出汉字（用户 10-25）。
         swipeLeftIcon = if (onSwipeLeft != null && icon != null)
-            rememberVectorPainter(Icons.AutoMirrored.Filled.KeyboardArrowLeft) else null,
+            rememberVectorPainter(com.kingzcheung.xime.ui.theme.ThemeIcons.arrowLeft(navIconStyle) ?: Icons.AutoMirrored.Filled.KeyboardArrowLeft) else null,
         // 左滑上一项、右滑下一项成对（用户 10-25）。
         onSwipeRight = onSwipeRight,
         swipeRightText = if (onSwipeRight != null) "下一项" else null,
         swipeRightIcon = if (onSwipeRight != null && icon != null)
-            rememberVectorPainter(Icons.AutoMirrored.Filled.KeyboardArrowRight) else null,
+            rememberVectorPainter(com.kingzcheung.xime.ui.theme.ThemeIcons.arrowRight(navIconStyle) ?: Icons.AutoMirrored.Filled.KeyboardArrowRight) else null,
         onClick = onClick,
         backgroundColor = backgroundColor,
         textColor = textColor,
@@ -1489,6 +1545,7 @@ internal fun ResetKey(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
+            .screenReaderKey("重输") { currentOnPress?.invoke(); currentOnClick(); currentOnRelease?.invoke() }
             .pointerInput(Unit) {
                 detectTapGestures(onPress = {
                     keyDown = true
@@ -1512,11 +1569,14 @@ internal fun ResetKey(
         val hintSize = 10f * adaptiveHintScale(contentScale)
         val backspaceIconSize = keyIconSizeDp(maxWidth.value, maxHeight.value)
         val hintOffset = KeyboardKeyMetrics.hintOffsetDp(maxHeight.value, hintSize, density.fontScale, contentScale)
+        val iconStyle = com.kingzcheung.xime.ui.theme.currentThemeLook()?.iconStyle
+        val themedRefresh = com.kingzcheung.xime.ui.theme.ThemeIcons.refresh(iconStyle)
+        val refreshScale = if (themedRefresh != null) 1f else ResetIconGlyphScale
         Icon(
-            imageVector = Icons.Default.Refresh,
+            imageVector = themedRefresh ?: Icons.Default.Refresh,
             contentDescription = "重输",
             tint = textColor,
-            modifier = Modifier.size((backspaceIconSize * ResetIconGlyphScale).dp)
+            modifier = Modifier.size((backspaceIconSize * refreshScale).dp)
         )
 
         // 键太矮放不下时只留图标，文字不能压在图标上。字形与退格同高，按退格的图标框判断，两键同时藏或同时显示。

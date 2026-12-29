@@ -108,13 +108,19 @@ class CallCaptionService : AccessibilityService(), LifecycleOwner, SavedStateReg
             stopCaptions()
             floatController?.let { f ->
                 addFloatOverlay(f)
-                if (floatResumeAfterCall) { f.resumeOnForeground = false; f.start() }
+                if (floatResumeAfterCall) CaptionFloat.startUnlessScreenOff(this, f)
                 floatResumeAfterCall = false
             }
         }
     }
 
     override fun canFloat(): Boolean = true
+
+    /** A call is on: the floating captions wait for hang-up (see [CaptionFloat] screen handling). */
+    internal val busyWithCall: Boolean get() = inCall
+
+    /** The screen came on during a call while the floating captions were stopped for screen-off: go on after hang-up. */
+    internal fun resumeFloatAfterCall() { main.post { floatResumeAfterCall = true } }
 
     /** The caption page left with 「后台浮窗」 on (or listening to the phone's sound): its captions go on in a bar here. */
     override fun showFloat(c: CaptionController) {
@@ -147,17 +153,26 @@ class CallCaptionService : AccessibilityService(), LifecycleOwner, SavedStateReg
 
     private fun removeFloatOverlay() {
         val view = floatOverlay ?: return
+        floatParams?.let { CaptionBarWindow.saveY(this, floating = true, it.y, view.height) }
         runCatching { (getSystemService(Context.WINDOW_SERVICE) as WindowManager).removeView(view) }
         floatOverlay = null
         floatParams = null
     }
 
-    /** Turned to landscape over a video: the floating bar narrows and centres (see [CaptionBarWindow]). */
+    /** Turned to landscape/portrait: fits width and restores that orientation's remembered vertical position. */
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
-        val view = floatOverlay ?: return
-        val params = floatParams ?: return
-        if (CaptionBarWindow.fit(this, params)) runCatching { (getSystemService(Context.WINDOW_SERVICE) as WindowManager).updateViewLayout(view, params) }
+        val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val fView = floatOverlay
+        val fParams = floatParams
+        if (fView != null && fParams != null && CaptionBarWindow.fit(this, fParams, floating = true, viewHeightPx = fView.height)) {
+            runCatching { wm.updateViewLayout(fView, fParams) }
+        }
+        val cView = overlay
+        val cParams = params
+        if (cView != null && cParams != null && CaptionBarWindow.fit(this, cParams, floating = false, viewHeightPx = cView.height)) {
+            runCatching { wm.updateViewLayout(cView, cParams) }
+        }
     }
 
     /**
@@ -230,11 +245,12 @@ class CallCaptionService : AccessibilityService(), LifecycleOwner, SavedStateReg
             setViewTreeSavedStateRegistryOwner(this@CallCaptionService)
             setContent {
                 CallCaptionBar(c, if (floating) CallRoute.Speaker else route,
-                    // Drag up or down to move it off the call buttons.
+                    // Drag up or down to move it; remembered per orientation.
                     onDrag = { dy ->
-                        layout.y = (layout.y - dy).toInt().coerceAtLeast(0)
+                        CaptionBarWindow.dragBy(this@CallCaptionService, layout, dy, view.height)
                         runCatching { wm.updateViewLayout(view, layout) }
                     },
+                    onDragEnd = { CaptionBarWindow.saveY(this@CallCaptionService, floating, layout.y, view.height) },
                     onClose = onClose,
                     floating = floating,
                     onOpen = if (floating) ({ CaptionActivity.open(this@CallCaptionService) }) else null,
@@ -250,6 +266,7 @@ class CallCaptionService : AccessibilityService(), LifecycleOwner, SavedStateReg
 
     private fun removeOverlay() {
         val view = overlay ?: return
+        params?.let { CaptionBarWindow.saveY(this, floating = false, it.y, view.height) }
         runCatching { (getSystemService(Context.WINDOW_SERVICE) as WindowManager).removeView(view) }
         overlay = null
         params = null

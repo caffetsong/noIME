@@ -45,4 +45,14 @@ object KeyEffectPreferences {
     fun setAnimationEnabled(prefs: SharedPreferences, enabled: Boolean) {
         prefs.edit().putBoolean(ANIMATION, enabled).apply()
     }
+
+    /**
+     * 候选出现动效（默认关，他 12-13「打字出来候选之后的晃动…默认关掉」）：工具栏和候选互换、实体键盘候选条换一批时，
+     * 新内容从下方 8dp 滑上来并淡入（1.16.10 起 cySwapFadeIn 加了位移），连续打字看着像在晃。关着时直接换，不动。
+     */
+    const val CANDIDATE_MOTION = "candidate_motion_enabled"
+    fun candidateMotionEnabled(prefs: SharedPreferences): Boolean = prefs.getBoolean(CANDIDATE_MOTION, false)
+    fun setCandidateMotionEnabled(prefs: SharedPreferences, enabled: Boolean) {
+        prefs.edit().putBoolean(CANDIDATE_MOTION, enabled).apply()
+    }
 }

@@ -137,7 +137,7 @@ class SettingsToggleLegendRenderTest {
         CandidateExtraLegend("japanese-kanji-legend", "ze", listOf("泽", "则", "责"), "沢", on, skipped = true)
         CandidateExtraLegend("korean-hanja-legend", "jia", listOf("家", "加", "假"), "乫", on, skipped = true)
         CandidateExtraLegend("cantonese-characters-legend", "qu", listOf("去", "区", "取"), "佢", on, skipped = true)
-        CandidateExtraLegend("datetime-candidates-legend", "shijian", listOf("时间"), "15:35", on)
+        CandidateExtraLegend("datetime-candidates-legend", "shijian", listOf("时间", "事件"), "15:35", on)
         CandidateExtraLegend("candidate-emoji-legend", "kaixin", listOf("开心", "凯欣"), "😄", on)
         CandidateExtraLegend("symbol-names-legend", "jiahao", listOf("加号"), "+", on)
         CandidateExtraLegend("greek-letters-legend", "pi", listOf("批", "皮"), "π", on)

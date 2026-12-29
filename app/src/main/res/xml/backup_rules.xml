@@ -11,6 +11,8 @@
     <exclude domain="file" path="caption" />
     <exclude domain="file" path="caption_tuning" />
     <exclude domain="file" path="clipboard_images" />
+    <!-- The clipboard is the only database; copies set aside after damage carry a time in their name. -->
+    <exclude domain="database" path="." />
     <exclude domain="database" path="clipboard.db" />
     <exclude domain="database" path="clipboard.db-wal" />
     <exclude domain="database" path="clipboard.db-shm" />

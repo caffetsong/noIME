@@ -58,6 +58,7 @@ object FileLogger {
     
     fun init(context: Context) {
         if (isInitialized) return
+        if (!com.kingzcheung.xime.platform.DirectBoot.isUserUnlocked(context) && !context.isDeviceProtectedStorage) return
         try {
             logsDir = File(context.filesDir, "logs")
             if (!logsDir!!.exists()) {

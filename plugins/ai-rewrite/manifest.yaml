@@ -15,7 +15,8 @@ activation: multi
 
 entry: main.lua
 
-minHostVersion: 1.15.101
+# 共用的 AI 接口模块 require("cyime_ai") 从这一版宿主起才有
+minHostVersion: 1.16.12
 
 toolbarButtons:
   - id: com.kingzcheung.xime.plugin.ai_rewrite:open

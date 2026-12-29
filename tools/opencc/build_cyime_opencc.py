@@ -123,12 +123,61 @@ def mixed_forms_text() -> str:
     return "".join(f"{k}\t{v}\n" for k, v in mixed_forms().items())
 
 
+TW_FORMS = "CyimeTWForms.txt"
+TW_REV = "CyimeTWRev.txt"
+TW_ONLY = "CyimeTWOnly.txt"
+# Characters only Taiwan writes, which no simplified character of the dictionary turns into: without a line here they cannot
+# be typed at all with 繁体输出 on (#1287, 妳). The first form is what a sentence gets, the others follow it in the candidates.
+# (叡 is left out: names of the dictionary have it, 林柏叡.) Every other character of cyime_tw.dict.yaml that has another way to be written there and is not in a table of OpenCC's.
+CHARACTER_FORMS = {"你": "你 妳", "炮": "炮 砲", "侄": "姪 侄", "寸": "寸 吋", "尺": "尺 呎", "眯": "瞇 眯", "捶": "捶 搥", "丘": "丘 坵"}
+WORD_FORMS = {"你们": "你們 妳們"}
+# 砲 where a gun is meant (鞭炮, 炮製 keep theirs); 姪 for a brother's children.
+WORD_FORMS |= {word: word.translate(str.maketrans("炮弹开轰击侄儿", "砲彈開轟擊姪兒")) for word in (
+    "大炮", "炮弹", "炮火", "炮兵", "火炮", "开炮", "炮台", "高射炮", "迫击炮", "炮击", "炮轰", "嘴炮", "炮口",
+    "侄子", "侄女", "侄儿", "侄孙")}
+WORD_FORMS["侄孙"] = "姪孫"
+# 讚 for a like on a page and for praise in chat; 贊 stays in 贊成, 贊同, 贊助, also after the same words.
+_LIKES = {"按": "按", "点": "點", "好": "好", "超": "超", "很": "很", "太": "太", "真": "真", "给": "給", "求": "求", "个": "個"}
+WORD_FORMS |= {a + "赞": b + "讚" for a, b in _LIKES.items()}
+WORD_FORMS |= {a + "赞" + c: b + "贊" + d for a, b in _LIKES.items() for c, d in {"同": "同", "成": "成", "助": "助", "许": "許", "比亚": "比亞"}.items()}
+WORD_FORMS |= {a + "赞" + c: b + "讚" + d for a, b in _LIKES.items() for c, d in {"美": "美", "扬": "揚", "叹": "歎", "赏": "賞"}.items()}
+WORD_FORMS |= {"赞" + c: "讚" + d for c, d in {"喔": "喔", "哦": "哦", "啦": "啦", "耶": "耶", "赞": "讚", "数": "數", "爆": "爆"}.items()}
+# 乾 for hair, clothes, a floor; 喂 as a greeting.
+WORD_FORMS |= {"头发干了": "頭髮乾了", "头发还没干": "頭髮還沒乾", "衣服干了": "衣服乾了", "衣服还没干": "衣服還沒乾", "地板干了": "地板乾了",
+               "干透": "乾透", "喂你好": "喂你好"}
+WORD_FORMS |= {a + "干了什么": b + "幹了什麼" for a, b in {"头发": "頭髮", "衣服": "衣服", "地板": "地板"}.items()}
+WORD_FORMS |= {"点" + c + "赞": "點" + d + "讚" for c, d in {"个": "個", "了": "了", "过": "過", "了个": "了個", "一个": "一個"}.items()}
+# Only for text read back (learning, the text before the cursor), not for what 仓颉 and 注音 show: there 妳 is what was typed.
+ONLY_TAIWAN = {"妳": "你", "砲": "炮", "姪": "侄", "吋": "寸", "呎": "尺", "瞇": "眯", "搥": "捶", "坵": "丘"}
+
+
+def table_text(table: dict[str, str]) -> str:
+    return "".join(f"{key}\t{value}\n" for key, value in sorted(table.items(), key=lambda item: item[0].encode()))
+
+
+def write_simplified_configs() -> None:
+    """cyime_t2s.json: OpenCC's t2s (without TSCharactersExt) and the Taiwan forms of CyimeTWRev.txt (build_cyime_tw2s.py), for
+    仓颉 and 注音 showing simplified text. cyime_tw2s.json: the same and CyimeTWOnly.txt, to read traditional text back."""
+    for name, tables in (("cyime_t2s.json", (TW_REV,)), ("cyime_tw2s.json", (TW_REV, TW_ONLY))):
+        phrases = {"type": "group", "match_policy": "union",
+                   "dicts": [{"type": "text", "file": table} for table in tables] + [{"type": "ocd2", "file": "TSPhrases.ocd2"}]}
+        config = {
+            "name": "Traditional Chinese to Simplified Chinese (OpenCC t2s, CyIME: no TSCharactersExt, Taiwan forms)",
+            "normalization": [{"dict": {"type": "ocd2", "file": "CJK_Compatibility_Ideographs.ocd2"}}],
+            "segmentation": {"type": "mmseg", "dict": phrases},
+            "conversion_chain": [{"dict": {"type": "group", "match_policy": "short_circuit",
+                                           "dicts": [phrases, {"type": "ocd2", "file": "TSCharacters.ocd2"}]}}],
+        }
+        (OUT / name).write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
 def write_cyime_configs(config: dict) -> None:
     """cyime_s2tw.json plus the surname table (余先生, 姓范, 余秋雨: tools/opencc/build_cyime_surnames.py), and
     cyime_s2tw_user.json for the user's own phrases: same, but 余 with no phrase around it stays as written."""
     for group in (config["segmentation"]["dict"]["dicts"], config["conversion_chain"][0]["dict"]["dicts"][0]["dicts"]):
         group.append({"type": "text", "file": SURNAMES})
         group.append({"type": "text", "file": MIXED_FORMS})
+        group.append({"type": "text", "file": TW_FORMS})
     (OUT / "cyime_s2tw.json").write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     user = json.loads(json.dumps(config))
     user["name"] = "Simplified Chinese to Traditional Chinese (Taiwan everyday forms, CyIME, user phrases)"
@@ -136,15 +185,30 @@ def write_cyime_configs(config: dict) -> None:
     (OUT / "cyime_s2tw_user.json").write_text(json.dumps(user, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+def write_ours() -> None:
+    config = json.loads((SOURCE / "s2tw.json").read_text(encoding="utf-8"))
+    config["name"] = "Simplified Chinese to Traditional Chinese (Taiwan everyday forms, CyIME)"
+    config["conversion_chain"].append({"dict": {"type": "ocd2", "file": "CyimeTWPhrases.ocd2"}})
+    (OUT / MIXED_FORMS).write_text(mixed_forms_text(), encoding="utf-8")
+    (OUT / TW_FORMS).write_text(table_text(CHARACTER_FORMS | WORD_FORMS), encoding="utf-8")
+    (OUT / TW_ONLY).write_text(table_text(ONLY_TAIWAN), encoding="utf-8")
+    write_cyime_configs(config)
+    write_simplified_configs()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--build", type=Path, help="OpenCC CMake build dir with Dictionaries built")
     parser.add_argument("--occ", type=Path, help="McBopomofo Source/Data/phrase.occ")
+    parser.add_argument("--forms", action="store_true", help="only rewrite the text tables and configs of ours (no OpenCC build needed)")
     parser.add_argument("--check-mixed-forms", action="store_true", help="verify mixed-form coverage against the bundled sources")
     args = parser.parse_args()
     if args.check_mixed_forms:
         if (OUT / MIXED_FORMS).read_text(encoding="utf-8") != mixed_forms_text():
             raise SystemExit(f"{MIXED_FORMS} is out of date")
+        return
+    if args.forms:
+        write_ours()
         return
     if not args.build or not args.occ:
         parser.error("--build and --occ are required to rebuild all tables")
@@ -159,11 +223,7 @@ def main() -> None:
         shutil.copy(args.build / "data" / name, OUT / name)
     subprocess.run([args.build / "src/tools/opencc_dict", "-i", PHRASES, "-o", OUT / "CyimeTWPhrases.ocd2",
                     "-f", "text", "-t", "ocd2"], check=True)
-    config = json.loads((SOURCE / "s2tw.json").read_text(encoding="utf-8"))
-    config["name"] = "Simplified Chinese to Traditional Chinese (Taiwan everyday forms, CyIME)"
-    config["conversion_chain"].append({"dict": {"type": "ocd2", "file": "CyimeTWPhrases.ocd2"}})
-    (OUT / MIXED_FORMS).write_text(mixed_forms_text(), encoding="utf-8")
-    write_cyime_configs(config)
+    write_ours()
     print(f"{len(table)} Taiwan forms, {len(needed) + 1} tables in {OUT}")
 
 

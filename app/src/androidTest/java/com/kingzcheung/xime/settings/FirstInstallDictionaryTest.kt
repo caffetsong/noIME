@@ -29,11 +29,16 @@ class FirstInstallDictionaryTest {
         assertTrue(RimeConfigHelper.ensureDeployment(context))
         assertTrue(engine.ensureSession())
         assertTrue(SettingsPreferences.shouldShowCandidateCancelButton(context))
-        assertFalse(SettingsPreferences.isSmartPredictionEnabled(context))
+        // 联想现在默认开（SettingsPreferences 默认 true）；这条测的是不靠联想也能打出内置词，所以显式关掉、跑完恢复，
+        // 不再断言默认值（以前断言默认关，默认改了以后这条一直挂，后面的词一条都没测到）。
+        val prediction = SettingsPreferences.isSmartPredictionEnabled(context)
+        SettingsPreferences.setSmartPredictionEnabled(context, false)
+        try {
         val samples = mapOf(
             "rime_ice" to listOf("zenme" to "怎么", "zenm" to "怎么", "dazi" to "打字"),
             "t9_pinyin" to listOf("93663" to "怎么", "3294" to "打字"),
-            "pinyin_14jian" to listOf("zebme" to "怎么"),
+            // 14 keys send merged keys as capitals (Z = zx, E = er, B = bn); lower case is an exact letter (zebme reads ze b me).
+            "pinyin_14jian" to listOf("ZEBmE" to "怎么"),
             "double_pinyin_flypy" to listOf("zfme" to "怎么"),
             "double_pinyin_flypy_14jian" to listOf("zdme" to "怎么", "bugc" to "你好", "ceuu" to "测试", "zfme" to "怎么"))
         for ((schema, cases) in samples) {
@@ -52,5 +57,8 @@ class FirstInstallDictionaryTest {
         assertTrue(table.renameTo(backup))
         try { assertFalse("schema YAML alone must not mark deployment complete", RimeConfigHelper.isDeploymentComplete(context)) }
         finally { assertTrue(backup.renameTo(table)) }
+        } finally {
+            SettingsPreferences.setSmartPredictionEnabled(context, prediction)
+        }
     }
 }

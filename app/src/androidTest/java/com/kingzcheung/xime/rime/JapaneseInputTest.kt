@@ -75,8 +75,10 @@ class JapaneseInputTest {
             assertFalse("must not invent っ: $words", "よっ" in words)
             assertTrue("予約 must be reachable from yoy: $words", "予約" in words)
             assertTrue("余裕 must be reachable from yoy: $words", "余裕" in words)
+            // Whole words before conversions that still end in the typed y (ヨy 良y). よい (yoi) is not a reading of
+            // yoy: it was the old engine's guess, before azooKey.
             assertTrue("common completions must be near the front: $words",
-                listOf("予約", "余裕", "よい").all { it in words.take(8) })
+                listOf("予約", "余裕").all { it in words.take(3) })
             val index = words.indexOf("予約")
             assertTrue(engine.selectCandidateByGlobalIndex(index))
             assertEquals("予約", engine.commit())

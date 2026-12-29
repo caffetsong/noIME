@@ -1,5 +1,6 @@
 package com.kingzcheung.xime.ui.settings
 
+import androidx.compose.material.icons.twotone.Gesture
 import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -8,7 +9,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.twotone.Upload
-import androidx.compose.material.icons.twotone.Gesture
 import androidx.compose.material3.*
 import com.kingzcheung.xime.ui.i18n.Text
 import androidx.compose.runtime.*
@@ -28,7 +28,9 @@ import com.kingzcheung.xime.training.HandwritingContribution
 import com.kingzcheung.xime.ui.common.CompactDropdownMenu
 import com.kingzcheung.xime.ui.common.CompactMenuRow
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
+import com.kingzcheung.xime.ui.keyboard.editGestures
 import com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences
+import com.kingzcheung.xime.ui.keyboard.viewedAs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -49,10 +51,21 @@ import java.io.IOException
 import java.util.zip.GZIPOutputStream
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import com.kingzcheung.xime.ui.keyboard.toggleKeySlide
 
-private val practiceClient by lazy { OkHttpClient() }
+private val practiceClient by lazy { OkHttpClient.Builder().addInterceptor(com.kingzcheung.xime.util.networkPermissionGuard).build() }
 
+/**
+ * 整句题（带 text）是第 2 版格式，和单词题分开发，各带各的格式头（2026-11-28）。
+ * 接收端还没升级时第 2 版会被拒，单词题照样能传。
+ */
 private suspend fun uploadPractice(context: Context, samples: List<String>) {
+    val (sentences, words) = samples.partition(GlideSampleRecorder::isSentence)
+    if (words.isNotEmpty()) uploadPractice(context, words, "cyime-glide-practice/1")
+    if (sentences.isNotEmpty()) uploadPractice(context, sentences, "cyime-glide-practice/2")
+}
+
+private suspend fun uploadPractice(context: Context, samples: List<String>, format: String) {
     val bytes = ByteArrayOutputStream()
     GZIPOutputStream(bytes).bufferedWriter(Charsets.UTF_8).use { out ->
         samples.forEach { out.appendLine(HandwritingContribution.licensedSample(it)) }
@@ -60,7 +73,7 @@ private suspend fun uploadPractice(context: Context, samples: List<String>) {
     val request = Request.Builder().url(HandwritingContribution.UPLOAD_URL)
         .header("User-Agent", "CyIME/${com.kingzcheung.xime.BuildConfig.VERSION_NAME}")
         .header("X-CyIME-Writer", HandwritingContribution.writerId(context))
-        .header("X-CyIME-Format", "cyime-glide-practice/1")
+        .header("X-CyIME-Format", format)
         .post(bytes.toByteArray().toRequestBody("application/gzip".toMediaType())).build()
     suspendCancellableCoroutine<Unit> { result ->
         val call = practiceClient.newCall(request)
@@ -88,32 +101,39 @@ internal enum class GlideContributeMode(val title: String, val layout: String, v
     English("英文 26 键", "qwerty", "英文滑行",
         listOf("hello", "world", "good", "after", "thanks", "people", "because", "think")),
     Chinese("中文 26 键", "qwerty", "中文滑行",
-        listOf("nihao", "shuru", "women", "xihuan", "jintian", "pengyou", "shijian", "zhongguo")),
+        listOf("xiabanshunluquna", "jinwanbiedengwochifan", "mingzaobadianlouxiajian", "waimaifangmenkoujiuxing",
+            "zhoumohuitanglaojia", "lushangyoudianduche", "diantiyoutingyunle", "bangwodaibeikafei")),
     Nine("九键", "t9", "九键滑行",
         listOf("nihao", "shuru", "women", "xihuan", "jintian", "pengyou", "shijian", "zhongguo"));
 
     fun on(prefs: KeyboardInputPreferences): Boolean = when (this) {
-        English -> prefs.glideTyping
+        // 英文键盘单独设置过的看、改它自己那份（12-18），不然这里开了键盘上还是滑不了。
+        English -> prefs.viewedAs(com.kingzcheung.xime.ui.keyboard.SlideKeyboard.OTHER_LETTERS, com.kingzcheung.xime.ui.keyboard.englishGestureLayoutKey()).glideTyping
         Chinese -> prefs.chineseGlideTyping
         Nine -> prefs.t9GlideTyping
     }
 
     fun with(prefs: KeyboardInputPreferences, on: Boolean): KeyboardInputPreferences = when (this) {
-        English -> prefs.copy(glideTyping = on)
-        Chinese -> prefs.copy(chineseGlideTyping = on)
-        Nine -> prefs.copy(t9GlideTyping = on)
+        // 12-13：就是这个键盘「键上滑动」选不选滑行，只改这一个键盘。
+        English -> prefs.editGestures(com.kingzcheung.xime.ui.keyboard.SlideKeyboard.OTHER_LETTERS, com.kingzcheung.xime.ui.keyboard.englishGestureLayoutKey()) {
+            toggleKeySlide(com.kingzcheung.xime.ui.keyboard.SlideKeyboard.OTHER_LETTERS, com.kingzcheung.xime.ui.keyboard.KeySlide.GLIDE, on) }
+        Chinese -> prefs.toggleKeySlide(com.kingzcheung.xime.ui.keyboard.SlideKeyboard.CHINESE_LETTERS, com.kingzcheung.xime.ui.keyboard.KeySlide.GLIDE, on)
+        Nine -> prefs.toggleKeySlide(com.kingzcheung.xime.ui.keyboard.SlideKeyboard.T9, com.kingzcheung.xime.ui.keyboard.KeySlide.GLIDE, on)
     }
 
     /**
      * 这种键盘的题，每人随机（用户 11-12：原来每人都是同样 8 个词，几十个人交上来全一样）。
-     * 英文从 english.txt 常用词出，中文、九键从贡献题库的两字词出、滑全拼；按贡献编号打乱，中文和九键顺序也不同。
+     * 英文从 english.txt 常用词出，九键从贡献题库的两字词出、滑全拼；中文 26 键出整句（2026-11-28：他平时一笔滑整句，
+     * 只有两字词的轨迹测不了整句滑行），一笔滑完全拼。按贡献编号打乱，各键盘顺序也不同。
      */
     fun deck(context: Context): List<ContributePromptDeck.GlidePrompt> = runCatching {
         val seed = ContributePromptDeck.seedOf(HandwritingContribution.writerId(context), "glide-$name")
         when (this) {
             English -> context.assets.open("english.txt").bufferedReader(Charsets.UTF_8)
                 .useLines { ContributePromptDeck.englishGlide(it, seed) }
-            Chinese, Nine -> context.assets.open(ContributePromptDeck.POOL_ASSET).bufferedReader(Charsets.UTF_8)
+            Chinese -> context.assets.open(ContributePromptDeck.SENTENCE_ASSET).bufferedReader(Charsets.UTF_8)
+                .useLines { ContributePromptDeck.sentenceGlide(it, seed) }
+            Nine -> context.assets.open(ContributePromptDeck.POOL_ASSET).bufferedReader(Charsets.UTF_8)
                 .useLines { ContributePromptDeck.pinyinGlide(it, seed) }
         }
     }.getOrNull()?.takeIf { it.isNotEmpty() } ?: prompts.map { ContributePromptDeck.GlidePrompt(it) }
@@ -148,7 +168,7 @@ internal enum class GlideContributeMode(val title: String, val layout: String, v
 
     val keyboardHint: String get() = when (this) {
         English -> "把键盘换成英文 26 键，从题目第一个字母滑到最后一个字母。"
-        Chinese -> "把键盘换成中文全拼 26 键，按全拼滑，从第一个字母滑到最后一个字母。"
+        Chinese -> "把键盘换成中文全拼 26 键，整句按全拼一笔滑完，从第一个字母滑到最后一个字母。"
         Nine -> "把键盘换成九键，从题目第一个字母的键滑到最后一个字母的键。"
     }
 }
@@ -239,7 +259,9 @@ internal fun GlideContributeScreen(
 
     val onStroke by rememberUpdatedState<(GlideSampleRecorder.Stroke) -> Unit> { stroke ->
         if (focusedRound != round || prompt.isEmpty()) return@rememberUpdatedState
-        val sample = if (stroke.layout == mode.layout) GlideSampleRecorder.sample(stroke, prompt) else null
+        // 中文 26 键的随机题是整句：带上汉字，按第 2 版格式传。自己输入的词照旧是第 1 版。
+        val text = current?.label?.takeIf { mode == GlideContributeMode.Chinese && !own && it.isNotEmpty() }
+        val sample = if (stroke.layout == mode.layout) GlideSampleRecorder.sample(stroke, prompt, text = text) else null
         when {
             stroke.layout != mode.layout -> { hint = "现在是${if (stroke.layout == "t9") "九键" else "26 键"}，这一页要${mode.title}。" }
             sample == null -> { hint = "没算上：请从 ${prompt.first()} 滑到 ${prompt.last()}。" }

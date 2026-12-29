@@ -10,6 +10,8 @@ import androidx.compose.material.icons.twotone.Inventory
 import androidx.compose.material.icons.twotone.Translate
 import androidx.compose.material.icons.twotone.Abc
 import androidx.compose.material.icons.twotone.Download
+import androidx.compose.material.icons.twotone.Keyboard
+import androidx.compose.material.icons.twotone.Settings
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ExpandMore
@@ -40,13 +42,14 @@ import kotlinx.coroutines.withContext
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LanguageSettingsContent(onOpenSchemaResources: () -> Unit = {}, onOpenDoublePinyin: () -> Unit = {},
-    onOpenAuxCode: () -> Unit = {},
-    onOpenChineseInput: () -> Unit = {}, onOpenEnglishInput: () -> Unit = {}, onImportSchema: () -> Unit = {},
+    onOpenAuxCode: () -> Unit = {}, onOpenRimeFiles: () -> Unit = {},
+    onOpenChineseInput: () -> Unit = {}, onOpenEnglishInput: () -> Unit = {}, onOpenJapaneseInput: () -> Unit = {}, onImportSchema: () -> Unit = {},
     onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var languages by remember { mutableStateOf(LanguagePreferences.enabled(context)) }
     var orderedLanguages by remember { mutableStateOf(InputModes.languageOrder(context)) }
+    var customLayoutCount by remember { mutableIntStateOf(0) }
     var saving by remember { mutableStateOf(false) }
     var expandedLanguage by remember { mutableStateOf<InputLanguage?>(orderedLanguages.firstOrNull()) }
     // 没开的西、德、法、意、俄、韩语默认收在「更多语言」里（用户 11-08：一般人用不着这么多）。
@@ -70,6 +73,11 @@ fun LanguageSettingsContent(onOpenSchemaResources: () -> Unit = {}, onOpenDouble
         orderedLanguages = InputModes.languageOrder(context)
         profilesModel.refresh()
         remembered = InputModes.rememberedModes(context)
+        scope.launch {
+            customLayoutCount = withContext(Dispatchers.IO) {
+                runCatching { CustomKeyboardLayouts.load(context).size }.getOrDefault(0)
+            }
+        }
     }
     // 开关日语这类带方案的语言后，方案在后台编译：开关当下读到的方案列表还不全，日语一直显示「正在准备可用组合」、
     // 中文摘要也读成别的布局，要退出再进才对（105 平板 11-22）。后台准备好、部署完时再读一次。
@@ -149,7 +157,7 @@ fun LanguageSettingsContent(onOpenSchemaResources: () -> Unit = {}, onOpenDouble
                                 }
                             })
                         }
-                        // 日语是插件：轻量版的词库和转换引擎是下载的，没下好时在这里说明、给下载按钮。
+                        // 日语的词库和转换引擎（轻量版）是下载的，同下面各语言的补全词表：没下好时在这里说明、给下载按钮。
                         if (checked && language == InputLanguage.JAPANESE) JapanesePackStatus(
                             Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp))
                         if (expanded && selected != null) InputProfileSelectors(pickableProfiles, selected,
@@ -191,29 +199,38 @@ fun LanguageSettingsContent(onOpenSchemaResources: () -> Unit = {}, onOpenDouble
                                 finally { saving = false }
                             }
                         }
-                        // 西班牙、德、法、俄语的补全词表在商店里，开启时自动下载；没下好时在这里说一声。
+                        // 各语言的补全词表在「扩展 › 模型 › 语言」，开启时自动下载；没下好时在这里说一声。
                         if (checked) LetterLanguage.of(language)?.let {
                             WordListStatus(it, Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp))
                         }
                     }
                 }
             }
-            // 页面从上往下按做事的先后（用户 11-19：顺序诡异、找不到导入方案）：
-            // 语言 → 方案（导入、已安装、双拼）→ 导入方案的语言 → 输入设置（中文、英文、语言键）。
+            // 管理与方案：自定义布局、输入方案管理、导入、双拼、辅助码、Rime 高级设置，路径清晰直达。
             item(key = "schema-resources") {
-                SettingsSection(title = "方案") {
+                SettingsSection(title = "方案与布局管理") {
+                    SettingsItem(Icons.TwoTone.Keyboard, "自定义布局", "可视化预览、编辑、重命名和删除自定义布局",
+                        onClick = {
+                            context.startActivity(android.content.Intent(context, com.kingzcheung.xime.CustomLayoutActivity::class.java))
+                        },
+                        showArrow = true,
+                        status = if (customLayoutCount > 0) "$customLayoutCount" else null)
+                    SettingsItem(Icons.TwoTone.Inventory, "已安装的方案",
+                        "启用、停用、筛选来源及查看方案详情", onClick = onOpenSchemaResources, showArrow = true)
                     SettingsItem(Icons.TwoTone.Download, "导入方案", "选 Rime 方案文件或压缩包导入",
                         onClick = onImportSchema, showArrow = true)
-                    SettingsItem(Icons.TwoTone.Inventory, "已安装的方案",
-                        "启用、停用和排序输入方案", onClick = onOpenSchemaResources, showArrow = true)
                     SettingsItem(Icons.TwoTone.ViewModule, "双拼方案",
                         "选择双拼方案，或自建方案", onClick = onOpenDoublePinyin, showArrow = true)
                     SettingsItem(Icons.TwoTone.FilterAlt, "辅助码",
                         "打完拼音再补声调、笔画或形码筛字，整句也能用", onClick = onOpenAuxCode, showArrow = true)
+                    SettingsItem(Icons.TwoTone.Settings, "Rime 高级设置",
+                        "配置文件管理、词库归属查看与导出", onClick = onOpenRimeFiles, showArrow = true)
                 }
             }
-            // 没写语言的导入方案（声笔等，GitHub #86）：在这里选一次语言，字母布局、语音、手写跟着走。
-            val unlabeled = profilesState.allSchemas.filter { it.languageAssignable }
+            // 没写语言的导入方案（声笔等，GitHub #86）：内部依赖方案绝不出现在此。
+            val unlabeled = profilesState.allSchemas.filter {
+                it.languageAssignable && !CyimeInputDefaults.isDependency(it.schemaId)
+            }
             if (unlabeled.isNotEmpty()) item(key = "imported-schema-language") {
                 var picking by remember { mutableStateOf<SchemaMeta?>(null) }
                 SettingsSection(title = "导入方案的语言") {
@@ -244,6 +261,11 @@ fun LanguageSettingsContent(onOpenSchemaResources: () -> Unit = {}, onOpenDouble
                         onClick = onOpenChineseInput, showArrow = true)
                     SettingsItem(Icons.TwoTone.Abc, "英文输入", "自动切英文、自动加空格、邮箱后缀",
                         onClick = onOpenEnglishInput, showArrow = true)
+                    if (InputLanguage.JAPANESE in languages) {
+                        HorizontalDivider()
+                        SettingsItem(Icons.TwoTone.Translate, "日语输入", "假名直出、长音键、手写笔顺容错、查词读音",
+                            onClick = onOpenJapaneseInput, showArrow = true)
+                    }
                 }
             }
             // 语言键切换方式放在输入设置后面收尾，不再夹在方案和输入设置中间。

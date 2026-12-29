@@ -14,7 +14,7 @@
 schema:
   schema_id: cyime_cangjie
   name: 仓颉五代
-  version: "1.0-cyime1"
+  version: "1.0-cyime2"
   author:
     - 發明人 朱邦復先生
   description: |
@@ -60,6 +60,13 @@ engine:
     - simplifier
     # 单字提前要在去重之前：它会先取一批候选，放在去重后面，繁简同形的字（傳、传都转成传）会去不掉
     - single_char_filter
+    # 设置 › 中文输入 › 中文输出 的时间日期、表情、符号名、化学式（默认关）仓颉也要生效（12-13 他：设置写什么就做到什么）。
+    # 放在单字提前之后：表情是一个字，放前面会被当单字提到词前面。表按简体词查，出繁体时只认得简繁同形的词。
+    - cyime_datetime
+    - simplifier@cyime_emoji_all
+    - simplifier@emoji
+    - simplifier@cyime_symbols
+    - simplifier@cyime_chemistry
     - uniquifier
 
 speller:
@@ -74,6 +81,7 @@ translator:
   max_phrase_length: 5
   preedit_format:
     - "xlit|abcdefghijklmnopqrstuvwxyz|日月金木水火土竹戈十大中一弓人心手口尸廿山女田難卜符|"
+    - "xform/'([^ ])/' $1/"
   comment_format:
     - "xlit|abcdefghijklmnopqrstuvwxyz~|日月金木水火土竹戈十大中一弓人心手口尸廿山女田難卜符～|"
   # z、yyy 是符号码，不记用户词频
@@ -96,3 +104,24 @@ recognizer:
   import_preset: default
   patterns:
     punct: '^/([0-9]0?|[A-Za-z]+)$'
+
+# 中文输出（设置 › 中文输入，默认关；输入法按键前按设置写这些选项，见 ImeSessionController.applyCandidateOptions）。
+emoji:
+  option_name: emoji
+  opencc_config: emoji.json
+  inherit_comment: false
+
+cyime_emoji_all:
+  option_name: cyime_emoji_all
+  opencc_config: cyime_emoji_all.json
+  inherit_comment: false
+
+cyime_symbols:
+  option_name: cyime_symbol_names
+  opencc_config: cyime_symbols.json
+  inherit_comment: false
+
+cyime_chemistry:
+  option_name: cyime_chemical_formulas
+  opencc_config: cyime_chemistry.json
+  inherit_comment: false

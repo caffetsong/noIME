@@ -1,0 +1,11 @@
+{
+  "_说明": "平板 TABLET_SERIAL、他的设置、长句评测集 + 打词上屏接着打，100 ms 一键按住 30 ms（驱动 latency_drive.py）。合计 = 松手到候选画好交给系统。上限按 1.16.12 内部号 20261622 实测加余量定，只许往下调；目标 20 ms。九键上限要低于「先算没生效」时的 34/49。",
+  "26键": {"min_keys": 250, "min_hit": 0.95, "min_first_keys": 20,
+           "all": {"median_ms": 31, "p90_ms": 41}, "first": {"median_ms": 42, "p90_ms": 56}},
+  "14键": {"min_keys": 250, "min_hit": 0.95, "min_first_keys": 20,
+           "all": {"median_ms": 33, "p90_ms": 46}, "first": {"median_ms": 40, "p90_ms": 52}},
+  "小鹤": {"min_keys": 250, "min_hit": 0.95, "min_first_keys": 20,
+           "all": {"median_ms": 31, "p90_ms": 41}, "first": {"median_ms": 40, "p90_ms": 58}},
+  "九键": {"min_keys": 250, "min_hit": 0.95, "min_first_keys": 20,
+           "all": {"median_ms": 31, "p90_ms": 42}, "first": {"median_ms": 38, "p90_ms": 55}}
+}

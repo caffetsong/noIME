@@ -149,6 +149,7 @@ class VoiceRecognitionHandler(
         onSessionStart()
         inputSession = getState().inputSessionId
         inputLanguages = languages
+        wholeSentenceOfSession = null
         requestedRecordingLanguage = language
         toolbarSession = getState().voiceSticky
         remoteSink = remoteTyping()
@@ -282,6 +283,11 @@ class VoiceRecognitionHandler(
     private var finishing = false
     // 输入法窗口隐藏等场景：丢弃本会话，迟到结果不得写入任何输入框
     private var sessionAbandoned = false
+    /**
+     * 这次会话走不走整句定稿：每个会话只问一次。说话中每出一次预览都要规整一次文字，整句定稿关着时要查调度表、
+     * 逐个看模型文件在不在（[SettingsPreferences.isSttWholeSentence]），不能每次预览都查。下次开始说话时重新问。
+     */
+    private var wholeSentenceOfSession: Boolean? = null
     private var errorToast: Toast? = null
 
     private val finishTimeoutRunnable = Runnable { onFinishTimeout() }
@@ -359,7 +365,7 @@ class VoiceRecognitionHandler(
         val start = voiceStartCursor
         val now = cursorOf(ic)
         if (start != null && now != null && now != start + lastPartialText.length) return false
-        if (lastPartialText.isNotEmpty() && !TerminalEditor.active) {
+        if (lastPartialText.isNotEmpty() && !TerminalEditor.noComposing) {
             val before = ic.getTextBeforeCursor(lastPartialText.length, 0)?.toString()
             if (before != null && before != lastPartialText) return false
         }
@@ -379,7 +385,7 @@ class VoiceRecognitionHandler(
     fun discardSession() {
         val ic = getInputConnection()
         // 隔空输入的预览由 abandonSession 清；终端里字已经发出去，不能再发退格去删。
-        if (ic != null && remoteSink == null && !TerminalEditor.active) {
+        if (ic != null && remoteSink == null && !TerminalEditor.noComposing) {
             ic.beginBatchEdit()
             try {
                 if (toolbarSession) spokenLength(ic).takeIf { it > 0 }?.let { ic.deleteSurroundingText(it, 0) }
@@ -562,7 +568,7 @@ class VoiceRecognitionHandler(
         val ic = getInputConnection()
         if (ic != null && cleanText.isNotEmpty() && !text.trimStart().startsWith("错误:") && !text.trimStart().startsWith("错误：")) {
             // 终端里临时结果没写进去（见 handlePartialResult），整句按新文字上屏。
-            commitFinal(ic, cleanText, if (TerminalEditor.active) "" else lastPartialText)
+            commitFinal(ic, cleanText, if (TerminalEditor.noComposing) "" else lastPartialText)
         }
         lastPartialText = ""
 
@@ -638,7 +644,7 @@ class VoiceRecognitionHandler(
      */
     fun continueAfterHostRestart(hostCarets: List<Int>): Boolean {
         if (!::speechRecognitionManager.isInitialized || inputSession == null || sessionAbandoned || finishing ||
-            suppressDuplicateFinal || remoteSink != null || TerminalEditor.active) return false
+            suppressDuplicateFinal || remoteSink != null || TerminalEditor.noComposing) return false
         val ic = getInputConnection() ?: return false
         // 按住说话的临时结果在组合区里：重启时框架把它定成了正文，要重新标回组合区，否则下一次临时结果会重复写一遍。
         val composing = !toolbarSession && lastPartialText.isNotEmpty()
@@ -650,6 +656,37 @@ class VoiceRecognitionHandler(
             "toolbar=$toolbarSession composing=$composing")
         inputSession = getState().inputSessionId
         return true
+    }
+
+    /**
+     * 宿主重启了应用的输入框，可这次听写写的是键盘自己的框（翻译栏），框还开着：听写不受影响，接上新的输入会话。
+     * 正在收尾或会话已作废时返回 false，由调用方照旧结束听写。
+     */
+    fun continueInOwnField(): Boolean {
+        if (!::speechRecognitionManager.isInitialized || inputSession == null || sessionAbandoned || finishing ||
+            suppressDuplicateFinal || remoteSink != null) return false
+        inputSession = getState().inputSessionId
+        return true
+    }
+
+    /**
+     * 工具栏听写（点麦克风、长按空格锁定）中焦点换了框：已经写出去的字留在原来的框，之后的字写进 [switch] 换到的框。
+     * 按住说话、收尾中、隔空输入时不换（手指按着键、字在等最终结果或发去电脑）。
+     */
+    fun retarget(switch: () -> Boolean) {
+        if (!::speechRecognitionManager.isInitialized || inputSession == null || sessionAbandoned || finishing ||
+            suppressDuplicateFinal || !toolbarSession || remoteSink != null) return
+        if (!switch()) return
+        toolbarText.detach()
+        // 宿主重启后接着写、上滑取消要删的字都只认新框里的。
+        recentDictation = ""
+        dictationCaret = null
+        val ic = getInputConnection()
+        textBeforeVoiceInput = ic?.getTextBeforeCursor(1000, 0)?.toString() ?: ""
+        textLengthBeforeVoiceInput = textBeforeVoiceInput.length
+        voiceStartCursor = cursorOf(ic)
+        lastKnownHostCaret = voiceStartCursor
+        FileLogger.i(TAG, "dictation target changed mid-session")
     }
 
     private fun normalizeResult(text: String, parts: List<SpeechSegment>?, isFinal: Boolean = false): String {
@@ -694,11 +731,12 @@ class VoiceRecognitionHandler(
         val ic = getInputConnection()
         if (ic != null && remoteSink != null) {
             // 隔空输入：只在手机输入框里预览（composing），说完发到电脑后清掉。
-            if (!TerminalEditor.active) { onComposingWritten(); ic.setComposingText(cleanText, 1); remotePreview = true }
+            if (!TerminalEditor.noComposing) { onComposingWritten(); ic.setComposingText(cleanText, 1); remotePreview = true }
         } else if (ic != null) {
             if (toolbarSession) {
-                updateToolbarText(ic, cleanText)
-            } else if (!TerminalEditor.active) {
+                // 远程桌面的画面里改不了已经发走的字：边说边改会和对面对不上，说完一句再写，中间只在键盘上显示。
+                if (!TerminalEditor.remoteScreen) updateToolbarText(ic, cleanText)
+            } else if (!TerminalEditor.noComposing) {
                 // 终端收到组合区文字就直接发出去，之后每次改写都会再发一遍：临时结果只显示在键盘上。
                 onComposingWritten()
                 ic.setComposingText(cleanText, 1)

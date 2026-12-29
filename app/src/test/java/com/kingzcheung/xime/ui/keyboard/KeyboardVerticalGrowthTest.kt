@@ -30,8 +30,8 @@ class KeyboardVerticalGrowthTest {
     @Test fun phoneNormalHeightKeepsItsOriginalKeySize() {
         val m = grid(360f, 232f)
         assertEquals(56f, m.cellHeightDp, 0.001f)
-        assertEquals(50.5f, cap(m), 0.001f)
-        assertEquals(5.5f, m.insetY!! * 2f, 0.001f)
+        assertEquals(49.5f, cap(m), 0.001f)
+        assertEquals(6.5f, m.insetY!! * 2f, 0.001f)
     }
 
     @Test fun tabletDefaultIsSquareInTheActualRendererInsteadOfShortPhoneCaps() {
@@ -72,10 +72,9 @@ class KeyboardVerticalGrowthTest {
 
     @Test fun tabletAutomaticGapGrowthIsHalvedAndExplicitGapsArePreserved() {
         for (keypad in listOf(false, true)) {
-            val base = if (keypad) 6f else 5.5f
-            val maximum = if (keypad) 12f else 11f
+            val expected = if (keypad) 9f else 8.25f
             val m = grid(1200f, 400f, keypad)
-            assertEquals(base + (maximum - base) * .5f, m.insetY!! * 2f, 0.001f)
+            assertEquals(expected, m.insetY!! * 2f, 0.001f)
             for (spacing in listOf(0f to 0f, 6f to 10f, 8f to 16f)) {
                 val explicit = grid(1200f, 400f, keypad, spacing = spacing)
                 assertEquals(spacing.second!!, explicit.cellHeightDp - cap(explicit, spacing), 0.001f)

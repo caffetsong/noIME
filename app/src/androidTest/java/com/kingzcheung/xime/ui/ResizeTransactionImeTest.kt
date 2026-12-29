@@ -48,10 +48,12 @@ class ResizeTransactionImeTest {
     private var previouslyEnabled = false
     private var previousSubtype = -1
     private var savedSystemImeState = false
+    private var previousAutofill: String? = null
 
     private val savedKeys = listOf("toolbar_buttons", SettingsPreferences.KEY_SPLIT_KEYBOARD,
         "keyboard_height_dp", "keyboard_height_dp_landscape", "keyboard_bottom_padding_dp",
-        "keyboard_opacity", "keyboard_opacity_landscape", "floating_mode", "floating_mode_landscape",
+        "keyboard_opacity", "keyboard_opacity_landscape",
+        "floating_keyboard_opacity", "floating_keyboard_opacity_landscape", "floating_mode", "floating_mode_landscape",
         "floating_offset_x", "floating_offset_y", "floating_offset_x_landscape", "floating_offset_y_landscape",
         "landscape_layout_v2", "fixed_width_dp", "fixed_width_dp_landscape",
         "fixed_offset_x", "fixed_offset_x_landscape")
@@ -68,11 +70,14 @@ class ResizeTransactionImeTest {
         prefs.edit().putBoolean("landscape_layout_v2", true).apply()
         SettingsPreferences.setFloatingMode(context, false, landscape)
         initialHeight = SettingsPreferences.getKeyboardHeightDp(context, landscape)
+        SettingsPreferences.setKeyboardOpacity(context, false, landscape, 1f)
+        SettingsPreferences.setKeyboardOpacity(context, true, landscape, 1f)
         initialOpacity = SettingsPreferences.getKeyboardOpacity(context)
         previousIme = Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
         previousSubtype = Settings.Secure.getInt(context.contentResolver, Settings.Secure.SELECTED_INPUT_METHOD_SUBTYPE, -1)
         previouslyEnabled = inputMethodManager.enabledInputMethodList.any { it.id == imeId }
         savedSystemImeState = true
+        previousAutofill = instrumentation.suspendAutofillService()
         // A service-owned ComposeView outlives a test's ComposeTestRule. Reusing it in the
         // next test would keep the previous rule's disposed recomposer and invisible test root.
         stopKeyboardService()
@@ -157,19 +162,17 @@ class ResizeTransactionImeTest {
             if (previouslyEnabled) shell("ime enable $imeId")
             previousIme?.takeIf { it.isNotBlank() }?.let { shell("ime set $it") }
             shell("settings put secure selected_input_method_subtype $previousSubtype")
+            instrumentation.restoreAutofillService(previousAutofill)
         }
     }
 
     @Suppress("DEPRECATION") // Android still exposes this application's own running services.
     private fun stopKeyboardService() {
         val activityManager = context.getSystemService(ActivityManager::class.java)
-        val waitForEngineDestroy = RimeEngine.isInitialized() &&
-            activityManager.getRunningServices(Int.MAX_VALUE).any { it.service == imeComponent }
         shell("ime disable $imeId")
-        rule.waitUntil(10_000) {
-            activityManager.getRunningServices(Int.MAX_VALUE).none { it.service == imeComponent } &&
-                (!waitForEngineDestroy || !RimeEngine.isInitialized())
-        }
+        // Only the service goes: since 11-03 the Rime engine stays resident when the service is destroyed (no
+        // 「正在加载词库」 on the next open), so waiting for it to be destroyed as well timed out every test.
+        rule.waitUntil(10_000) { activityManager.getRunningServices(Int.MAX_VALUE).none { it.service == imeComponent } }
         // Service removal and delivery of onDestroy happen on different threads. Drain Main
         // before initializing Rime again or allowing this test's recomposer to be disposed.
         instrumentation.waitForIdleSync()
@@ -179,20 +182,25 @@ class ResizeTransactionImeTest {
         rule.chooseModeThroughLanguageAndPanel(id)
     }
 
-    @Test fun dockingPreviewsZeroTransparencyAndCancelRestoresFloatingOpacity() {
+    /**
+     * 固定、悬浮各存一份透明度：切回固定显示固定自己的值（不透明，标签「透明度 0%」），悬浮设的不透明度 0.4
+     * （标签「透明度 60%」）不被改写（12-14）。面板标签显示的是透明度 = 1 − 不透明度。
+     */
+    @Test fun dockingPreviewsFixedOwnOpacityAndKeepsFloatingOpacity() {
         chooseMode(InputModes.ENGLISH)
         rule.onNodeWithContentDescription("键盘调节").performClick()
         rule.onNodeWithTag("keyboard-resize-floating-button", useUnmergedTree = true).performClick()
         rule.onNodeWithTag("keyboard-opacity-slider", useUnmergedTree = true)
             .performSemanticsAction(SemanticsActions.SetProgress) { it(0.6f) }
-        rule.onNodeWithText("完成").performClick()
+        // 10-21 起调透明度不再进「返回/完成」的编辑态，调完直接按调节面板的「确认」。
+        rule.onNodeWithContentDescription("确认").performClick()
         rule.waitUntil(5000) { rule.onAllNodesWithTag("keyboard-resize-frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
         assertTrue(SettingsPreferences.isFloatingMode(context, landscape))
         assertEquals(0.4f, SettingsPreferences.getKeyboardOpacity(context), 0.001f)
 
         rule.onNodeWithContentDescription("键盘调节").performClick()
         rule.onNodeWithTag("keyboard-resize-floating-button", useUnmergedTree = true).performClick()
-        rule.onNodeWithText("0%").assertIsDisplayed()
+        assertShownSoon("透明度 0%")
         assertEquals("Preview must not persist before confirmation", 0.4f, SettingsPreferences.getKeyboardOpacity(context), 0.001f)
         shell("input keyevent KEYCODE_BACK")
         rule.waitUntil(5000) { rule.onAllNodesWithTag("keyboard-resize-frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
@@ -201,11 +209,21 @@ class ResizeTransactionImeTest {
 
         rule.onNodeWithContentDescription("键盘调节").performClick()
         rule.onNodeWithTag("keyboard-resize-floating-button", useUnmergedTree = true).performClick()
-        rule.onNodeWithText("0%").assertIsDisplayed()
+        assertShownSoon("透明度 0%")
         rule.onNodeWithContentDescription("确认").performClick()
         rule.waitUntil(5000) { rule.onAllNodesWithTag("keyboard-resize-frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
         assertFalse(SettingsPreferences.isFloatingMode(context, landscape))
         assertEquals(1f, SettingsPreferences.getKeyboardOpacity(context), 0f)
+        assertEquals("docking must not rewrite the floating opacity",
+            0.4f, SettingsPreferences.getKeyboardOpacity(context, true, landscape), 0.001f)
+
+        // 再切回悬浮：还是刚才设的不透明度 0.4，标签「透明度 60%」，不是固定那份的 0%。
+        rule.onNodeWithContentDescription("键盘调节").performClick()
+        rule.onNodeWithTag("keyboard-resize-floating-button", useUnmergedTree = true).performClick()
+        assertShownSoon("透明度 60%")
+        shell("input keyevent KEYCODE_BACK")
+        rule.waitUntil(5000) { rule.onAllNodesWithTag("keyboard-resize-frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
+        assertFalse(SettingsPreferences.isFloatingMode(context, landscape))
     }
 
     @Test fun cancelRestoresSplitAndSavedGeometryAfterLivePreview() {
@@ -218,7 +236,7 @@ class ResizeTransactionImeTest {
             down(Offset(width / 2f, 4f)); moveBy(Offset(0f, -35f), 80); up()
         }
         rule.onNodeWithTag("keyboard-opacity-slider", useUnmergedTree = true).performSemanticsAction(SemanticsActions.SetProgress) { it(0.6f) }
-        rule.onNodeWithText("返回").performClick()
+        // 10-21 起调透明度不再进「返回/完成」的编辑态，没有要退出的，接着点悬浮。
         rule.onNodeWithTag("keyboard-resize-floating-button", useUnmergedTree = true).performClick()
         rule.onNodeWithTag("floating-keyboard-card", useUnmergedTree = true).assertExists()
         shell("input keyevent KEYCODE_BACK")
@@ -292,6 +310,24 @@ class ResizeTransactionImeTest {
         assertActual()
         assertEquals(savedWidth, SettingsPreferences.getFixedWidthDp(context, landscape))
         assertEquals(savedX, SettingsPreferences.getFixedOffsetX(context, landscape))
+    }
+
+    /**
+     * 点「悬浮」切到固定预览后，调节面板要换位置，透明度标签有一段时间在可见区外；等 3 秒。还是看不到就把位置写进失败信息，
+     * 好分清是动画没走完还是真被放到屏幕外（26 上只报了 "is not displayed"，没有数字）。
+     */
+    // 标签写的是「透明度 N%」（KeyboardResizeOverlay 的 OpacityLabel），按整串找；只找「N%」一个也找不到。
+    private fun assertShownSoon(text: String) {
+        val shown = runCatching {
+            rule.waitUntil(3000) { runCatching { rule.onNodeWithText(text).assertIsDisplayed() }.isSuccess }
+        }.isSuccess
+        if (!shown) {
+            val node = rule.onNodeWithText(text).fetchSemanticsNode()
+            val frame = rule.onAllNodesWithTag("keyboard-resize-frame", useUnmergedTree = true).fetchSemanticsNodes()
+                .firstOrNull()?.boundsInWindow
+            fail("「$text」3 秒内一直不可见：标签 boundsInWindow=${node.boundsInWindow} 屏幕位置=${node.positionOnScreen} " +
+                "调节框=$frame 横屏=$landscape")
+        }
     }
 
     private fun shell(command: String) = ParcelFileDescriptor.AutoCloseInputStream(

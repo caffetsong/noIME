@@ -54,3 +54,17 @@ index fc74101..de0bab1 100644
 +  enable_user_dict: true
 +  initial_quality: 0.2
 +  comment_format: []
+diff --git a/wubi86.dict.yaml b/wubi86.dict.yaml
+index 781fcd0..fd671a2 100644
+--- a/wubi86.dict.yaml
++++ b/wubi86.dict.yaml
+@@ -1,7 +1,7 @@
+ ---
+ name: wubi86
+-version: "4.3"
+-sort: by_weight
++version: "4.4"
++sort: original
+ use_preset_vocabulary: false
+ import_tables:
+   - wubi86_extra

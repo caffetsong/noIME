@@ -1,6 +1,10 @@
 package com.kingzcheung.xime.model
 
+import com.kingzcheung.xime.settings.CandidateRightKey
 import com.kingzcheung.xime.ui.keyboard.CornerInputChoice
+import com.kingzcheung.xime.ui.keyboard.KeySlide
+import com.kingzcheung.xime.ui.keyboard.KeySlides
+import com.kingzcheung.xime.ui.keyboard.SlideKeyboard
 import com.kingzcheung.xime.ui.keyboard.SpaceHoldAction
 import kotlin.math.abs
 
@@ -46,7 +50,7 @@ data class SetupMoreChoices(
     val autoPunctuation: Boolean,
     /** 按键角标：滑动、滑动＋字母气泡、长按（设置页「按键角标的符号和数字」三张卡）。 */
     val corner: CornerInputChoice = CornerInputChoice.SWIPE,
-    /** 「反转上下滑方向」：默认关是下滑出上角标、上滑出下角标。 */
+    /** 「角标滑动方向」：真 = 同向（上滑出上角标），假 = 反向（下滑出上角标）。 */
     val reverseSwipe: Boolean = false,
     val glide: GlideChoice = GlideChoice.OFF,
     /** 「候选栏取消按钮」：打字时候选栏最左边的左箭头，默认开。 */
@@ -68,21 +72,88 @@ data class SetupMoreFacts(
     val glassCost: String? = null,
     /** 删除键单独反向开着：清空、撤回的方向和角标相反。 */
     val reverseDeleteSwipe: Boolean = false,
-    /** 滑行被「键盘面板滑动光标」锁住时那句锁的说明（同设置页）；没锁为 null。 */
+    /** 滑行被「左右滑移动光标」锁住时那句锁的说明（同设置页）；没锁为 null。 */
     val glideLock: String? = null,
+    /**
+     * 「键盘滑动 › 角标符号」开着没有（12-13）：关着时字母键滑不出、长按也不出角标，设置页不显示角标方式三张卡，
+     * 这里也不问「角标输入方式」，免得选了没用。
+     */
+    val cornerSymbolInput: Boolean = true,
+    /** 每类键盘的「键上滑动」现在选的什么（[KeySlides]）：哪个键盘还在用角标，角标方式就在哪个键盘上生效。 */
+    val keySlides: KeySlides = KeySlides(),
+    /** 候选栏右侧按键现在是哪种：「经典」时左边不放「‹」，「要不要左边的取消键」这题不问。 */
+    val candidateRightKey: CandidateRightKey = CandidateRightKey.EXPAND,
 )
+
+/**
+ * 「更多配置」的每一题（12-13 他：新手页每一项选了都要真的生效）。[field] 是它在 [SetupMoreChoices] 里的字段名：
+ * 门禁测试 SetupGuideEffectGateTest 按这张表逐题、逐个选项写设置，再用键盘自己的判断读回，看是不是真生效；
+ * [SetupMoreChoices] 多了字段没登记到这里，测试就失败。
+ */
+enum class MoreQuestion(val field: String) {
+    GLIDE("glide"),
+    CORNER("corner"),
+    REVERSE_SWIPE("reverseSwipe"),
+    CANCEL_BUTTON("cancelButton"),
+    SPACE_HOLD("spaceHold"),
+    DELETE_SKIPS_ASSOCIATION("deleteSkipsAssociation"),
+    CLEAR_BEFORE_CURSOR("clearBeforeCursorOnly"),
+    TEXT_SIZE("textSize"),
+    FEEDBACK("feedback"),
+    GLASS("glass"),
+    AUTO_PUNCTUATION("autoPunctuation"),
+}
 
 object SetupMore {
     /** 滑行列哪几项：「只中文滑行」只在现在就是它时列出。 */
     fun glideChoices(current: GlideChoice): List<GlideChoice> =
         GlideChoice.entries.filter { it != GlideChoice.CHINESE || current == GlideChoice.CHINESE }
 
-    /** 开着 26 键滑行时字母键的滑动都给了滑行，角标只能长按（同 [com.kingzcheung.xime.ui.keyboard.InputGestureLocks.glideCornerLock]）。 */
-    fun cornerLockedByGlide(glide: GlideChoice): Boolean = glide != GlideChoice.OFF
+    /**
+     * 选了 [glide] 之后各键盘的「键上滑动」：和 SetupGuide.applyMore、设置页「英文滑行」「中文滑行」同一个写法
+     * （[com.kingzcheung.xime.ui.keyboard.toggleKeySlide]）：开 = 英文键盘 / 中文字母键盘开滑行（冲突的跟着关）；关 = 正在用滑行的
+     * 那个键盘拿掉滑行（12-18 起输入角标和滑行能同时开，开滑行不去掉角标，关滑行也不补）。别的键盘不动。
+     */
+    fun slidesAfter(slides: KeySlides, glide: GlideChoice): KeySlides {
+        fun KeySlides.toggle(keyboard: SlideKeyboard, on: Boolean): KeySlides = when {
+            on -> this.with(keyboard, KeySlide.GLIDE)
+            KeySlide.GLIDE in this[keyboard] -> this.without(keyboard, KeySlide.GLIDE)
+            else -> this
+        }
+        return slides.toggle(SlideKeyboard.OTHER_LETTERS, glide.english).toggle(SlideKeyboard.CHINESE_LETTERS, glide.chinese)
+    }
 
-    /** 实际生效的角标方式：开了滑行就是长按，写设置时也照这个算，不另写一个和键盘行为对不上的值。 */
-    fun effectiveCorner(choices: SetupMoreChoices): CornerInputChoice =
-        if (cornerLockedByGlide(choices.glide)) CornerInputChoice.LONG_PRESS else choices.corner
+    /** 角标方式在哪个键盘上管用：开着「输入角标」、上下滑也没被滑行、键上手写、九键拂动占着的键盘（12-18）。 */
+    fun cornerKeyboards(slides: KeySlides): List<SlideKeyboard> = SlideKeyboard.entries.filter { kb ->
+        val set = slides[kb]
+        KeySlide.CORNER in set && KeySlide.GLIDE !in set && KeySlide.HANDWRITING !in set &&
+            !(kb == SlideKeyboard.T9 && KeySlide.KEY_LETTERS in set)
+    }
+
+    /** 选完这一页以后，还有没有哪个键盘照「角标输入方式」输入角标。 */
+    fun cornerTakesEffect(facts: SetupMoreFacts, answers: SetupMoreChoices): Boolean =
+        facts.cornerSymbolInput && cornerKeyboards(slidesAfter(facts.keySlides, answers.glide)).isNotEmpty()
+
+    /**
+     * 这一页真正给人选的题：选了也不生效的题不问（12-13 他：新手页选了要真生效）。规则和设置页一样：
+     * 滑行被锁住不问滑行；角标符号关着、或没有哪个键盘照角标方式输入角标（[cornerKeyboards]）时不问角标方式；
+     * 候选栏是「经典」时不问左边的取消键；关着智能联想不问联想时的退格；关着语音不问标点。
+     * 不问的题界面上写一句为什么（见 SetupGuideScreen 的 MoreQuestions）。
+     */
+    fun shown(facts: SetupMoreFacts, answers: SetupMoreChoices): Set<MoreQuestion> = buildSet {
+        if (facts.glideLock == null || answers.spaceHold == SpaceHoldAction.CURSOR) add(MoreQuestion.GLIDE)
+        if (cornerTakesEffect(facts, answers)) add(MoreQuestion.CORNER)
+        add(MoreQuestion.REVERSE_SWIPE)
+        if (com.kingzcheung.xime.ui.keyboard.CandidateEdgeRules.leftCancelSwitchWorks(facts.candidateRightKey))
+            add(MoreQuestion.CANCEL_BUTTON)
+        add(MoreQuestion.SPACE_HOLD)
+        if (facts.predictionEnabled) add(MoreQuestion.DELETE_SKIPS_ASSOCIATION)
+        add(MoreQuestion.CLEAR_BEFORE_CURSOR)
+        add(MoreQuestion.TEXT_SIZE)
+        add(MoreQuestion.FEEDBACK)
+        add(MoreQuestion.GLASS)
+        if (facts.sttEnabled) add(MoreQuestion.AUTO_PUNCTUATION)
+    }
 
     fun textSizeOf(candidateSp: Int, keyScale: Float): TextSizeChoice = TextSizeChoice.entries.firstOrNull {
         it != TextSizeChoice.CUSTOM && it.candidateSp == candidateSp && abs(it.keyScale - keyScale) < 0.01f
@@ -103,15 +174,12 @@ object SetupMore {
     fun changes(from: SetupMoreChoices, to: SetupMoreChoices): List<String> = buildList {
         if (to.glide != from.glide) add(when (to.glide) {
             GlideChoice.OFF -> "已关闭滑行输入。"
-            else -> "滑行输入已设为「${to.glide.title}」。"
+            else -> "滑行输入已设为「${to.glide.title}」，开了滑行的键盘角标临时只长按输入。"
         })
-        val corner = effectiveCorner(to)
-        if (corner != effectiveCorner(from)) add(
-            if (cornerLockedByGlide(to.glide)) "已启用滑行输入，改为长按输入角标。"
-            else "角标输入方式已设为「${corner.label}」。")
+        if (to.corner != from.corner) add("角标输入方式已设为「${to.corner.label}」。")
         if (to.reverseSwipe != from.reverseSwipe)
-            add(if (to.reverseSwipe) "已开启「反转上下滑方向」。上滑输入上角标，下滑输入下角标，删除键的滑动方向同步反转。"
-                else "已关闭「反转上下滑方向」。下滑输入上角标，上滑输入下角标。")
+            add(if (to.reverseSwipe) "角标滑动方向已设为「同向」：上滑输入上角标，下滑输入下角标。"
+                else "角标滑动方向已设为「反向」：下滑输入上角标，上滑输入下角标。")
         if (to.cancelButton != from.cancelButton)
             add(if (to.cancelButton) "已显示候选栏左侧的取消键，点击可取消当前输入。"
                 else "已隐藏取消键，候选词从左侧开始排列。")

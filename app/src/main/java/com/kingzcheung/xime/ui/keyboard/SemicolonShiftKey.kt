@@ -18,28 +18,40 @@ internal fun awaitsDoublePinyinFinal(input: String): Boolean =
     input.count { it != '\'' && it != ' ' } % 2 == 1
 
 /**
- * 统一辅助码在候选栏右侧是否显示「辅」按钮（方案 B，12-08/12-09：各布局统一在候选栏右侧进入，不占 Shift / 符 / 空格）：
- * - 已打开补码时必须显示（方便收起）；
- * - 正在中文组词且当前布局支持辅助码时：
- *   - 开了「笔画与声调辅助」→ 显示；
- *   - 仅用形码且当前方案与布局正走「双拼直接辅助」→ 隐藏（直接打形码即可，省出候选宽度）；
- *   - 其余情况（间接辅助，或全拼/九键等不走直接辅助的方案与布局）→ 显示。
+ * 候选栏右侧是否显示「辅」按钮（音码方案 × 辅助码方案 × 触发方式解耦）：
+ * - 开启形码表（小鹤形码 / 自然码辅助码）、双拼直接辅助、`;` 分号引导、大写字母触发或数字直接打声调，均**不会**强制显示「辅」；
+ * - 仅当用户显式开启「候选栏显示『辅』键」（[chipTriggerEnabled]），且当前至少有一项可通过「辅」输入的辅助码（[strokeToneEnabled] 或 [shapeAuxActive]）时，
+ *   在中文拼音组词中显示「辅」；
+ * - 补码会话开着（[auxCodeOpen]）时也只在开了这个开关时显示，以便收起；用 `;` 引导、大写字母、数字声调打开的补码不出「辅」键，
+ *   组字区的「辅 …」标签照常显示补了什么（12-13 他：「没开双拼、开了小鹤形码，怎么还显示『辅』」——分号引导在选了形码表后默认开，
+ *   组词中按 ; 或从角标打 ；会打开补码，以前这里先看 [auxCodeOpen] 就强制出了「辅」键）。
  */
 internal fun auxCodeChipShown(
-    auxEnabled: Boolean,
     layoutSupports: Boolean,
     isAsciiMode: Boolean,
     isComposing: Boolean,
     inputText: String,
     auxCodeOpen: Boolean,
-    strokeToneEnabled: Boolean = true,
-    directAuxActive: Boolean = false,
+    chipTriggerEnabled: Boolean,
+    strokeToneEnabled: Boolean,
+    shapeAuxActive: Boolean,
 ): Boolean {
-    if (!auxEnabled || !layoutSupports || isAsciiMode) return false
+    if (!layoutSupports || isAsciiMode || !chipTriggerEnabled) return false
     if (auxCodeOpen) return true
-    if (!isComposing || inputText.isEmpty()) return false
-    return strokeToneEnabled || !directAuxActive
+    if (!strokeToneEnabled && !shapeAuxActive) return false
+    return isComposing && inputText.isNotEmpty()
 }
+
+/** 展开候选页底部「笔画筛选」行仅在开启了「笔画与声调辅助」或「键盘滑动 › 笔画辅助」时显示，关闭后不出现。 */
+internal fun expandedStrokeFilterShown(
+    isAsciiMode: Boolean,
+    showHandwritingCandidates: Boolean,
+    hasStrokeTable: Boolean,
+    isChinese: Boolean,
+    strokeToneEnabled: Boolean,
+    strokeAssistSlideEnabled: Boolean,
+): Boolean = !isAsciiMode && !showHandwritingCandidates && hasStrokeTable &&
+    isChinese && (strokeToneEnabled || strokeAssistSlideEnabled)
 
 /**
  * 左下角那一格：[ingActive] 为真时是 ing 键（点按送分号，微软双拼的 ing）；否则是平常的 [shift]。

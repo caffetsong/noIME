@@ -33,6 +33,17 @@ int main(int argc, char** argv) {
     const std::string native{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
     if (native.empty() || !Merge(root, "rime_ice", native) ||
         !Read(root, "rime_ice", "cyime", 4096, &second) || first != second) return 7;
+    // What was typed after which characters travels too, merged word by word; the picks stay as they were.
+    const std::string place = "#@/x/2没有\t";
+    if (!Merge(root, "rime_ice", header + place + "5\x1f意义\x1f""3\n") ||
+        !Merge(root, "rime_ice", header + place + "9\x1f异议\x1f""2\x1f意义\x1f""1\nben di \t本地\tc=7 d=3 t=20\n") ||
+        !Read(root, "rime_ice", "cyime", 4096, &second)) return 8;
+    if (second.find(place + "9\x1f意义\x1f""3\x1f异议\x1f""2\n") == std::string::npos ||
+        second.find(first) != 0) { std::cerr << second; return 9; }
+    if (!Merge(root, "other", second) || !Read(root, "other", "cyime", 4096, &picked) ||
+        picked.find(place) == std::string::npos) return 10;
+    // Too long for the limit: the picks go, not the places.
+    if (!Read(root, "rime_ice", "cyime", first.size() + 5, &second) || second != first) return 11;
     std::cout << first;
     return 0;
 }

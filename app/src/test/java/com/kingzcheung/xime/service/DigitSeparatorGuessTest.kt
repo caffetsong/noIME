@@ -9,7 +9,7 @@ import org.junit.Test
 import java.lang.reflect.Proxy
 
 /**
- * 数字后的句号、逗号（11-25 他：小数点、千分位要半角，句子里数字后面接的标点要全角，不用删了重打）。
+ * 数字后的句号、逗号、冒号（11-25 他：小数点、千分位、12:30 要半角，句子里数字后面接的标点要全角，不用删了重打）。
  * 这里按「输入法上屏前先问一下 [DigitSeparatorGuess]」的顺序模拟一个输入框。
  */
 class DigitSeparatorGuessTest {
@@ -48,7 +48,7 @@ class DigitSeparatorGuessTest {
         now += 100
     }
 
-    /** 点中文键盘的「。」「，」：光标前是数字时先上半角并记下。 */
+    /** 点中文键盘的「。」「，」「：」：光标前是数字时先上半角并记下。 */
     private fun Field.punct(key: String) {
         val half = DigitSeparatorGuess.halfFor(key)
         if (half != null && DigitSeparatorGuess.digitBefore(text)) { type(half.toString()); guess.arm(half) } else type(key)
@@ -63,6 +63,18 @@ class DigitSeparatorGuessTest {
         assertEquals("1,000", g.text)
     }
 
+    @Test fun clockTimeStaysHalfWidth() {
+        val f = Field()
+        f.type("12"); f.punct("："); f.type("3"); f.type("0")
+        assertEquals("12:30", f.text)
+    }
+
+    @Test fun colonMapsToHalfWidthColon() {
+        assertEquals(DigitSeparatorGuess.Spec(':', '：'), DigitSeparatorGuess.specFor("："))
+        assertEquals(DigitSeparatorGuess.Spec(':', '：'), DigitSeparatorGuess.specFor("：", japanese = true))
+        assertEquals("：", DigitSeparatorGuess.fullFor(':').toString())
+    }
+
     @Test fun aChineseWordAfterTurnsItIntoChinesePunctuation() {
         val f = Field("共3个")
         f.punct("。")
@@ -74,6 +86,15 @@ class DigitSeparatorGuessTest {
         val h = Field("第2条在这里写着5")
         h.punct("。"); h.type("下")
         assertEquals("第2条在这里写着5。下", h.text)
+        // 冒号同样：接着打汉字转回全角「：」，同一个键再点也只改不加（#1027）。
+        val i = Field("会议在8")
+        i.punct("："); i.type("点")
+        assertEquals("会议在8：点", i.text)
+        val j = Field("5")
+        j.punct("："); j.punct("：")
+        assertEquals("同一个键再点只改不加", "5：", j.text)
+        assertTrue(guess.undoOnDelete(j.ic, now))
+        assertEquals("5:", j.text)
     }
 
     @Test fun otherPunctuationSpaceAndSameKeyAgain() {
@@ -231,11 +252,32 @@ class DigitSeparatorGuessTest {
         assertTrue(guess.undoOnDelete(jp.ic, now + 200))
         assertEquals("1,", jp.text)
 
+        // 中文「：」同样适用：直接上屏全角，一次退格转半角「:」（#1027）。
+        val colon = Field("12")
+        colon.direct('：', ':')
+        assertEquals("12：", colon.text)
+        assertTrue(guess.undoOnDelete(colon.ic, now + 200))
+        assertEquals("12:", colon.text)
+
         // 直接上屏全角后接着打字，不再触发退格转半角。
         val keep = Field("3")
         keep.direct('。', '.')
         keep.type("好")
         assertEquals("3。好", keep.text)
         assertFalse(guess.undoOnDelete(keep.ic, now + 200))
+    }
+
+    @Test fun armedColonStaysHalfBeforeDigitsAndRevertsBeforeProse() {
+        val time = Field("12")
+        time.type(":")
+        guess.arm(':', DigitSeparatorGuess.fullFor(':'))
+        time.type("30")
+        assertEquals("12:30", time.text)
+
+        val prose = Field("12")
+        prose.type(":")
+        guess.arm(':', DigitSeparatorGuess.fullFor(':'))
+        prose.type("你好")
+        assertEquals("12：你好", prose.text)
     }
 }

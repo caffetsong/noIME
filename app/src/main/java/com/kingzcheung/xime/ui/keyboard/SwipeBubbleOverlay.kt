@@ -2,15 +2,27 @@ package com.kingzcheung.xime.ui.keyboard
 
 import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.zIndex
+import com.kingzcheung.xime.settings.FrostedGlassConfig
 import com.kingzcheung.xime.ui.theme.CyMotion
+import com.kingzcheung.xime.ui.theme.LiquidGlass
+import com.kingzcheung.xime.ui.theme.LocalKeyboardPalette
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Popup
@@ -39,18 +51,85 @@ internal val LocalFloatingKeyboardRotation = compositionLocalOf { 0f }
 @Composable
 internal fun KeyboardSwipeBubbleOverlay(controller: SwipeBubbleController, background: Color,
     text: Color, accent: Color, keyboardWidth: Float) {
-    val pressBubble = LocalKeyboardInputPreferences.current.showPressBubble
+    val prefs = LocalKeyboardInputPreferences.current
+    val pressBubble = prefs.showPressBubble
+    val glass = prefs.frostedGlass
+    val context = LocalContext.current
+    val liquid = glass.enabled && LiquidGlass.enabled(context)
+    val blurAvailable = rememberFloatingGlassBlurAvailable()
+    val blurBehind = glass.enabled && glass.normalized().blurRadiusDp >= 1f && blurAvailable
+    val palette = LocalKeyboardPalette.current
+    val isDark = text.luminance() > 0.5f
     if (pressBubble) {
-        PressBubbleLayer(controller, background, text, accent, keyboardWidth)
+        PressBubbleLayer(controller, background, text, palette?.accent ?: accent, keyboardWidth,
+            glass = glass, liquid = liquid)
+    }
+    val longPressActive by remember(controller) {
+        derivedStateOf { controller.state.isLongPress && controller.state.longPressItems.isNotEmpty() }
+    }
+    // Gboard 第 1 层：长按胶囊弹出期间在键盘键帽上压一层轻暗遮罩（不拦截触摸），玻璃模式下减淡以保留底层毛玻璃通透度。
+    val scrimProgress by animateFloatAsState(
+        targetValue = if (longPressActive) 1f else 0f,
+        animationSpec = if (longPressActive) CyMotion.enter() else CyMotion.exit(CyMotion.EXIT_FAST),
+        label = "longPressKeyboardScrim",
+    )
+    if (scrimProgress > 0.005f) {
+        val maxScrim = if (glass.enabled) {
+            if (isDark) 0.16f else 0.08f
+        } else {
+            if (isDark) 0.30f else 0.14f
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .zIndex(3f)
+                .drawBehind { drawRect(Color.Black.copy(alpha = maxScrim * scrimProgress)) }
+        )
     }
     val choosing by remember(controller) { derivedStateOf { controller.state.isSwiping || controller.state.isLongPress } }
     val data = if (choosing) {
         val state = controller.state
         val bounds = controller.keyBounds
-        rememberSwipeBubbleDrawData(state, bounds, background, text, accent,
-            if (state.isSwiping || state.isPressed) bounds.width else 0f, keyboardWidth)
+        val rawSurface = if ((state.isLongPress || glass.enabled) && background.alpha < 0.85f && palette != null) palette.function else background
+        val boardSurface = palette?.background ?: palette?.surface
+        val surfaceBg = when {
+            glass.enabled -> resolveFloatingGlassCapsuleSurface(rawSurface, boardSurface, text, isDark, glass, blurBehind && !state.isDanger)
+            state.isLongPress -> resolveLongPressCapsuleSurface(rawSurface, palette?.surface, isDark)
+            else -> background
+        }
+        val highlightAccent = resolveLongPressAccentColor(palette?.accent ?: accent, surfaceBg.copy(alpha = 1f), isDark)
+        rememberSwipeBubbleDrawData(state, bounds, surfaceBg, text, highlightAccent,
+            if (state.isSwiping || state.isPressed) bounds.width else 0f, keyboardWidth,
+            glassEnabled = glass.enabled, liquidGlass = liquid, isDark = isDark)
     } else null
-    ChoiceBubbleHost(data, grownFromPressBubble = pressBubble)
+    ChoiceBubbleHost(data, grownFromPressBubble = pressBubble, glass = glass, blurBehind = blurBehind)
+}
+
+/** Gboard 第 2 层：长按胶囊采用比键帽明确抬升一档的不透明面板色（先将半透明键色叠回真实底板，避免低透明度白键色被误放大成浅灰）。 */
+internal fun resolveLongPressCapsuleSurface(keyBackground: Color, boardSurface: Color?, isDark: Boolean): Color {
+    val backdrop = (boardSurface ?: if (isDark) Color(0xFF1F242D) else Color(0xFFECEFF5)).copy(alpha = 1f)
+    val solidKey = if (keyBackground.alpha >= 0.99f) keyBackground else keyBackground.compositeOver(backdrop)
+    return if (isDark) lerp(solidKey, Color(0xFF454D59), 0.58f) else Color.White
+}
+
+/**
+ * Gboard 第 3 层：实心主题强调色圆盘。
+ * - 有色主题与莫奈动态取色直接使用 [KeyboardPalette.accent]，若与胶囊底色明度过近则自动拉开对比；
+ * - 无彩色黑白主题或旧调用方只传了白字色时，深色模式用高明度亮圆盘、浅色模式用深石板圆盘（或保持清晰对比）。
+ */
+internal fun resolveLongPressAccentColor(rawAccent: Color, capsuleSurface: Color, isDark: Boolean): Color {
+    val base = rawAccent.copy(alpha = 1f)
+    val maxCh = maxOf(base.red, base.green, base.blue)
+    val minCh = minOf(base.red, base.green, base.blue)
+    val colorful = (maxCh - minCh) >= 0.12f
+    // 深色主题中部分配色将强调色冲淡到了粉白（线性亮度 > 0.45），适度压回中明度高饱和色阶，使圆盘鲜明且稳配纯白高亮字。
+    val tuned = if (isDark && colorful && base.luminance() > 0.45f) {
+        lerp(base, Color(0xFF101828), 0.24f)
+    } else base
+    val surfLum = capsuleSurface.luminance()
+    val accLum = tuned.luminance()
+    if (kotlin.math.abs(accLum - surfLum) >= 0.16f || colorful) return tuned
+    return if (isDark) lerp(tuned, Color.White, 0.48f) else lerp(tuned, Color(0xFF1A73E8), 0.55f)
 }
 
 /** 一次长按（或一次滑动出符号）里气泡的动画状态；换了键或换了选项就是新的一次。 */
@@ -77,7 +156,12 @@ private class ChoiceBubbleMotion(initialIndex: Int, longPress: Boolean, visibleA
  * 淡出中按下别的键立即换成新的气泡，不等淡出走完。
  */
 @Composable
-private fun ChoiceBubbleHost(data: BubbleDrawData?, grownFromPressBubble: Boolean) {
+private fun ChoiceBubbleHost(
+    data: BubbleDrawData?,
+    grownFromPressBubble: Boolean,
+    glass: FrostedGlassConfig = FrostedGlassConfig(),
+    blurBehind: Boolean = false,
+) {
     val longPress = data?.takeIf { it.isLongPressMode }
     // 同一次长按：同一个键、同一组选项。
     val sessionKey = data?.let { listOf(it.isLongPressMode, it.longPressItems, it.boxLeft, it.boxTop) }
@@ -123,7 +207,15 @@ private fun ChoiceBubbleHost(data: BubbleDrawData?, grownFromPressBubble: Boolea
     val shownMotion = motion ?: retained[1] as? ChoiceBubbleMotion
     if (shown != null && shownMotion != null) {
         // 每次手势一个新窗口：淡出中换了键，新气泡按新键重新定位，不沿用旧窗口的位置。
-        key(shownMotion) { SwipeBubbleOverlay(shown, live = data != null, animate = shownMotion::frame) }
+        key(shownMotion) {
+            SwipeBubbleOverlay(
+                shown,
+                live = data != null,
+                animate = shownMotion::frame,
+                glass = glass,
+                blurBehind = blurBehind,
+            )
+        }
     }
 }
 
@@ -186,8 +278,13 @@ internal fun swipeBubbleWindowPosition(anchor: IntRect, window: IntSize, popup: 
  * after the finger lifted, when it is no longer a choice.
  */
 @Composable
-internal fun SwipeBubbleOverlay(data: BubbleDrawData?, live: Boolean = true,
-    animate: (BubbleDrawData) -> BubbleDrawData = { it }) {
+internal fun SwipeBubbleOverlay(
+    data: BubbleDrawData?,
+    live: Boolean = true,
+    animate: (BubbleDrawData) -> BubbleDrawData = { it },
+    glass: FrostedGlassConfig = FrostedGlassConfig(),
+    blurBehind: Boolean = false,
+) {
     if (data == null) return
     val density = LocalDensity.current
     val shadow = ceil(data.shadowRadiusPx)
@@ -200,7 +297,9 @@ internal fun SwipeBubbleOverlay(data: BubbleDrawData?, live: Boolean = true,
         return
     }
     var displacedY by remember { mutableFloatStateOf(0f) }
+    var popupWindowOrigin by remember { mutableStateOf<IntOffset?>(null) }
     val currentData by rememberUpdatedState(data)
+    val currentAnimate by rememberUpdatedState(animate)
     val anchorView = LocalView.current
     val placement = remember(anchorView) { PopupWindowPlacement(anchorView) }
     // 系统摆浮窗的参照和键盘窗口差了多少（见 [PopupWindowPlacement]）；变了换一个 provider，浮窗立刻重摆。
@@ -212,10 +311,39 @@ internal fun SwipeBubbleOverlay(data: BubbleDrawData?, live: Boolean = true,
                 val bubble = currentData
                 val position = swipeBubbleWindowPosition(anchorBounds, windowSize, popupContentSize,
                     bubble.boxLeft, bubble.boxTop, shadow)
+                popupWindowOrigin = position
                 displacedY = position.y + shadow - (anchorBounds.top + bubble.boxTop)
                 return placement.place(position)
             }
         }
+    }
+    if (blurBehind && data.glassEnabled) {
+        PopupGlassBlur(
+            role = "choice-bubble",
+            boundsInWindow = {
+                val origin = popupWindowOrigin ?: return@PopupGlassBlur null
+                val frame = currentAnimate(currentData)
+                val fullLeft = frame.pathBodyLeft
+                val fullRight = fullLeft + frame.pathBodyWidth
+                val reveal = frame.reveal.coerceIn(0f, 1f)
+                val startWidth = minOf(frame.bodyHeightPx, frame.pathBodyWidth)
+                val startCenter = bubbleRevealStartCenter(
+                    frame.pointerLeftInBox + frame.keyWidthPx / 2f,
+                    fullLeft, fullRight, startWidth,
+                )
+                val bodyLeft = startCenter - startWidth / 2f + (fullLeft - (startCenter - startWidth / 2f)) * reveal
+                val bodyRight = startCenter + startWidth / 2f + (fullRight - (startCenter + startWidth / 2f)) * reveal
+                android.graphics.Rect(
+                    (origin.x + shadow + bodyLeft).roundToInt(),
+                    (origin.y + shadow).roundToInt(),
+                    (origin.x + shadow + bodyRight).roundToInt(),
+                    (origin.y + shadow + frame.bodyHeightPx).roundToInt(),
+                )
+            },
+            blurRadiusDp = glass.normalized().blurRadiusDp,
+            cornerRadiusPx = data.bodyHeightPx / 2f,
+            opacity = { currentAnimate(currentData).alpha.coerceIn(0f, 1f) },
+        )
     }
     Popup(popupPositionProvider = provider, properties = DisplayOnlyPopupProperties) {
         VerifyPopupWindowPlacement(placement)

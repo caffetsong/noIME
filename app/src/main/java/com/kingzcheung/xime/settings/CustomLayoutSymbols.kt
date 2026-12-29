@@ -40,8 +40,9 @@ internal object CustomLayoutSymbols {
         KeysConfigHelper.loadConfig(context)
     }
 
-    /** 删布局时一起删它的角标修改。 */
+    /** 删布局时一起删它的角标和滑动动作修改。 */
     fun clear(context: Context, layoutId: String) {
+        LetterSwipeBindings.clearMerged(context, layoutId)
         val prefs = SettingsPreferences.getPrefsPublic(context)
         val prefix = prefix(layoutId)
         val stale = prefs.all.orEmpty().keys.filter { it.startsWith(prefix) }

@@ -59,11 +59,20 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent.action == com.kingzcheung.xime.platform.ImeRestore.ACTION) {
+            // 设置已经开着时窗口焦点不一定再变一次：有焦点就直接处理。
+            if (hasWindowFocus()) restoreIme() else restoreImePending = true
+        }
         handleSharedIntent(intent)
+        com.kingzcheung.xime.platform.ImeEnableRecovery.handleRestoreShortcut(this, intent)
         // 键盘菜单「设置」带的是首页（main），回到设置首页；长按跳转带具体页面。没带页面的不动导航。
         // 插件授权页：冷启动走 initialPluginId，已打开时直接进该插件的详情页；面板里的「设置」直接进设置页。
+        val stylusSettingsRoute = if (intent.action == ACTION_STYLUS_HANDWRITING_SETTINGS) {
+            com.kingzcheung.xime.ui.settings.SettingsRoutes.Handwriting
+        } else null
         (intent.getStringExtra("open_plugin_id")?.let { pluginLaunchRoute(it, intent.getBooleanExtra(EXTRA_OPEN_PLUGIN_SETTINGS, false)) }
-            ?: intent.getStringExtra("open_fragment"))?.let { route ->
+            ?: intent.getStringExtra("open_fragment")
+            ?: stylusSettingsRoute)?.let { route ->
             settingsNavigationRequest = SettingsNavigationRequest(
                 route, (settingsNavigationRequest?.id ?: 0) + 1,
             )
@@ -72,6 +81,7 @@ class MainActivity : ComponentActivity() {
     
     companion object {
         private const val TAG = "MainActivity"
+        private const val ACTION_STYLUS_HANDWRITING_SETTINGS = "android.view.inputmethod.action.STYLUS_HANDWRITING_SETTINGS"
         /** A real permission dialog takes the user longer than this to answer. */
         private const val NO_DIALOG_MS = 500L
 
@@ -128,6 +138,44 @@ class MainActivity : ComponentActivity() {
         override fun handleOnBackPressed() = finishAndRemoveTask()
     }
 
+    /** 从「找回键盘」捷径打开，还没处理。 */
+    private var restoreImePending = false
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus || !restoreImePending) return
+        restoreImePending = false
+        restoreIme()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 换完壁纸或开关系统调色板回到设置时，立刻刷新莫奈取色缓存。
+        com.kingzcheung.xime.ui.theme.KeyboardThemes.refreshDynamicSchemes(this)
+        // 换过桌面图标样式后捷径可能跟着旧图标没了：前台补发不受次数限制。
+        com.kingzcheung.xime.platform.ImeRestore.publishShortcut(this)
+    }
+
+    /**
+     * 「找回键盘」：没启用就直接打开系统输入法列表让用户勾上（我们没权限自己勾，见 ImeRestore）；
+     * 启用了但当前不是 CyIME（ColorOS 划卡后系统会换掉）就弹出切换输入法框；都好着就说一声。
+     */
+    private fun restoreIme() {
+        val enabled = com.kingzcheung.xime.ui.settings.isCyimeEnabled(this)
+        val selected = com.kingzcheung.xime.ui.settings.isCyimeSelected(this)
+        com.kingzcheung.xime.util.FileLogger.w(TAG, "restore shortcut: enabled=$enabled selected=$selected")
+        when {
+            !enabled -> {
+                com.kingzcheung.xime.ui.i18n.UiToast.makeText(this, "在列表里把 CyIME 打开，再回来", Toast.LENGTH_LONG).show()
+                runCatching { startActivity(Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS)) }
+                    .onFailure { Log.w(TAG, "input method settings unavailable", it) }
+            }
+            !selected -> (getSystemService(INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)
+                ?.showInputMethodPicker()
+            else -> com.kingzcheung.xime.ui.i18n.UiToast.makeText(this, "CyIME 已经在用了", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     override fun onDestroy() {
         prewarmScope.cancel()
         super.onDestroy()
@@ -177,6 +225,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         onBackPressedDispatcher.addCallback(exitSettingsTask)
+        // 桌面长按「找回键盘」（见 ImeRestore）：等窗口拿到焦点再处理，切换输入法框要有焦点窗口才弹得出来。
+        restoreImePending = intent?.action == com.kingzcheung.xime.platform.ImeRestore.ACTION
         enableEdgeToEdge()
         com.kingzcheung.xime.ui.settings.SettingsRefreshRate.apply(this)
         
@@ -184,6 +234,7 @@ class MainActivity : ComponentActivity() {
         prewarmKeyboardConfig()
 
         handleSharedIntent(intent)
+        com.kingzcheung.xime.platform.ImeEnableRecovery.handleRestoreShortcut(this, intent)
         
         val requestPermission = intent?.getStringExtra("request_permission")
         if (requestPermission == PermissionHelper.PERMISSION_RECORD_AUDIO) {
@@ -199,6 +250,9 @@ class MainActivity : ComponentActivity() {
         }
         
         val openFragment = intent?.getStringExtra("open_fragment")
+            ?: if (intent?.action == ACTION_STYLUS_HANDWRITING_SETTINGS) {
+                com.kingzcheung.xime.ui.settings.SettingsRoutes.Handwriting
+            } else null
         val openPluginId = intent?.getStringExtra("open_plugin_id")
         val openPluginSettings = intent?.getBooleanExtra(EXTRA_OPEN_PLUGIN_SETTINGS, false) == true
         // 启动广告彩蛋（默认关）：只在正常打开设置时放，分享文件、跳到具体页面时不挡。
@@ -356,8 +410,14 @@ class MainActivity : ComponentActivity() {
     }
     
     private fun importSchema(uri: android.net.Uri) {
+        // 大文件（语法模型四百来兆）要读好一会儿，先说一声在导入（#1249）；小文件一眨眼就有结果，不多弹。
+        val slow = prewarmScope.launch(Dispatchers.Main) {
+            kotlinx.coroutines.delay(1500)
+            com.kingzcheung.xime.ui.i18n.UiToast.makeText(this@MainActivity, "正在导入，文件大的话要等一会儿", Toast.LENGTH_LONG).show()
+        }
         prewarmScope.launch {
-            when (val result = ImportManager.import(this@MainActivity, uri)) {
+            val imported = try { ImportManager.import(this@MainActivity, uri, fromOtherApp = true) } finally { slow.cancel() }
+            when (val result = imported) {
                 is ImportManager.ImportResult.Content -> {
                     launch(Dispatchers.Main) {
                         // 同名文件确认在「已安装的方案」页；装好的方案由 ImportManager 自动应用（#340）。
@@ -367,11 +427,11 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 is ImportManager.ImportResult.Plugin -> {
-                    com.kingzcheung.xime.plugin.core.runtime.PluginManager.loadEnabledPlugins()
+                    // #1036：分享进来的插件装好先关着，不自动加载；到「插件」页看过再打开。
                     launch(Dispatchers.Main) {
                         com.kingzcheung.xime.ui.i18n.UiToast.makeText(
                             this@MainActivity,
-                            "插件「${result.pluginInfo?.name}」安装成功",
+                            "插件「${result.pluginInfo?.name}」已装好，还没打开：到「设置 → 插件」看过再打开",
                             Toast.LENGTH_LONG
                         ).show()
                     }
@@ -393,7 +453,7 @@ class MainActivity : ComponentActivity() {
     /** 分享图片到 Xime：保存到 rime/themes/ 并提示用户如何引用。 */
     private fun importThemeImage(uri: android.net.Uri, mimeType: String) {
         prewarmScope.launch {
-            val result = withContext(Dispatchers.IO) {
+            val result: Pair<String?, String> = withContext(Dispatchers.IO) {
                 val themesDir = File(SchemaManager.getRimeDir(this@MainActivity), "themes")
                 themesDir.mkdirs()
                 val ext = when (mimeType) {
@@ -401,26 +461,36 @@ class MainActivity : ComponentActivity() {
                     "image/webp" -> "webp"
                     else -> "jpg"
                 }
-                val name = "custom_${System.currentTimeMillis()}.$ext"
+                val name = "${com.kingzcheung.xime.settings.ThemeImageImport.PREFIX}${System.currentTimeMillis()}.$ext"
                 val target = File(themesDir, name)
+                // #1038：单张和累计都有上限，超了不写、写了一半的删掉。
+                val room = com.kingzcheung.xime.settings.ThemeImageImport.room(themesDir)
+                if (room <= 0) return@withContext null to "分享进来的背景图已经超过 200 MB，先在 rime/themes 里删掉不用的 custom_ 图片"
                 try {
-                    contentResolver.openInputStream(uri)?.use { input ->
-                        target.outputStream().use { output -> input.copyTo(output) }
+                    val copied = contentResolver.openInputStream(uri)?.use { input ->
+                        com.kingzcheung.xime.settings.ThemeImageImport.copyBounded(input, target, room)
                     }
-                    name
+                    when (copied) {
+                        true -> name to ""
+                        false -> null to if (room < com.kingzcheung.xime.settings.ThemeImageImport.MAX_FILE_BYTES)
+                            "背景图放不下了（分享进来的背景图最多一共 200 MB）" else "背景图太大（最多 30 MB）"
+                        null -> null to "背景图导入失败"
+                    }
                 } catch (e: Exception) {
                     Log.w(TAG, "importThemeImage failed", e)
-                    null
+                    target.delete()
+                    null to "背景图导入失败"
                 }
             }
             launch(Dispatchers.Main) {
-                if (result == null) {
-                    com.kingzcheung.xime.ui.i18n.UiToast.makeText(this@MainActivity, "背景图导入失败", Toast.LENGTH_LONG).show()
+                val (imported, reason) = result
+                if (imported == null) {
+                    com.kingzcheung.xime.ui.i18n.UiToast.makeText(this@MainActivity, reason, Toast.LENGTH_LONG).show()
                 } else {
-                    copyThemeConfigTemplate(result)
+                    copyThemeConfigTemplate(imported)
                     com.kingzcheung.xime.ui.i18n.UiToast.makeText(
                         this@MainActivity,
-                        "背景图已导入 rime/themes/$result，配置模板已复制到剪贴板",
+                        "背景图已导入 rime/themes/$imported，配置模板已复制到剪贴板",
                         Toast.LENGTH_LONG,
                     ).show()
                 }

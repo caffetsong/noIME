@@ -43,6 +43,11 @@ class WebDavRelayStore(
     private fun file(deviceId: String): HttpUrl =
         folder.newBuilder().setPathSegment(folder.pathSize - 1, UUID.fromString(deviceId).toString() + ".cyr").build()
 
+    private fun blobFile(blobName: String): HttpUrl {
+        require(RelayItem.validBlobName(blobName)) { "invalid blob name" }
+        return folder.newBuilder().setPathSegment(folder.pathSize - 1, blobName).build()
+    }
+
     private suspend fun <T> call(request: Request, block: (Response) -> T): T = withContext(Dispatchers.IO) {
         try { client.newCall(request).execute().use(block) }
         catch (e: RelayFailure) { throw e }
@@ -77,6 +82,16 @@ class WebDavRelayStore(
         }
     }
 
+    override suspend fun listGroups(): List<String> {
+        val top = folder.newBuilder().apply { repeat(3) { removePathSegment(folder.pathSize - 1 - it) } }.addPathSegment("").build()
+        val body = GROUPS_BODY.toRequestBody(XML)
+        return call(request(top).method("PROPFIND", body).header("Depth", "1").build()) { response ->
+            if (response.code == 404) return@call emptyList()
+            ensure(response, "读取")
+            parseRelayGroups(response.body.string())
+        }
+    }
+
     override suspend fun get(deviceId: String): ByteArray? = call(request(file(deviceId)).get().build()) { response ->
         if (response.code == 404) return@call null
         ensure(response, "下载")
@@ -95,14 +110,56 @@ class WebDavRelayStore(
         out.toByteArray()
     }
 
+    override suspend fun putBlob(blobName: String, file: ByteArray) {
+        call(request(blobFile(blobName)).put(file.toRequestBody(OCTET)).build()) { ensure(it, "上传图片") }
+    }
+
+    override suspend fun getBlob(blobName: String): ByteArray? {
+        if (!RelayItem.validBlobName(blobName)) return null
+        return call(request(blobFile(blobName)).get().build()) { response ->
+            if (response.code == 404) return@call null
+            ensure(response, "下载图片")
+            val body = response.body
+            if (body.contentLength() > RelayBlobEnvelope.MAX_BLOB_FILE_BYTES) return@call null
+            val out = ByteArrayOutputStream()
+            val chunk = ByteArray(32 * 1024)
+            body.byteStream().use { input ->
+                while (true) {
+                    val read = input.read(chunk)
+                    if (read < 0) break
+                    if (out.size() + read > RelayBlobEnvelope.MAX_BLOB_FILE_BYTES) return@call null
+                    out.write(chunk, 0, read)
+                }
+            }
+            out.toByteArray()
+        }
+    }
+
+    override suspend fun deleteBlob(blobName: String) {
+        if (!RelayItem.validBlobName(blobName)) return
+        call(request(blobFile(blobName)).delete().build()) { if (it.code != 404) ensure(it, "清理旧图片") }
+    }
+
+    override suspend fun listDeviceBlobs(deviceId: String): List<String> {
+        val body = PROPFIND_ETAG_ONLY.toRequestBody(XML)
+        return call(request(folder).method("PROPFIND", body).header("Depth", "1").build()) { response ->
+            if (response.code == 404) return@call emptyList()
+            ensure(response, "读取")
+            parseRelayDeviceBlobs(response.body.string(), deviceId)
+        }
+    }
+
     internal val folderUrl: String get() = folder.toString()
 
     private companion object {
         val OCTET = "application/octet-stream".toMediaType()
         val XML = "application/xml; charset=utf-8".toMediaType()
+        const val GROUPS_BODY = "<?xml version=\"1.0\"?><d:propfind xmlns:d=\"DAV:\"><d:prop><d:resourcetype/></d:prop></d:propfind>"
         const val PROPFIND_BODY = "<?xml version=\"1.0\"?><d:propfind xmlns:d=\"DAV:\"><d:prop><d:getetag/><d:getlastmodified/><d:getcontentlength/></d:prop></d:propfind>"
+        const val PROPFIND_ETAG_ONLY = "<?xml version=\"1.0\"?><d:propfind xmlns:d=\"DAV:\"><d:prop><d:getetag/></d:prop></d:propfind>"
         val defaultClient: OkHttpClient by lazy {
-            OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS)
+            OkHttpClient.Builder().addInterceptor(com.kingzcheung.xime.util.networkPermissionGuard)
+                .connectTimeout(15, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS)
                 .writeTimeout(20, TimeUnit.SECONDS).followRedirects(false).build()
         }
     }

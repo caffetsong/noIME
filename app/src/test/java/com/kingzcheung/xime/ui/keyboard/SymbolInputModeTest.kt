@@ -102,6 +102,37 @@ class SymbolInputModeTest {
         assertSame(none, none.withGlideCornerMenu(null, null))
     }
 
+    @Test fun `glide long press keeps letter items after top and bottom corners`() {
+        val events = mutableListOf<String>()
+        val mapped = actions(events).copy(
+            longPressItems = listOf("q", "Q"),
+            longPressCenterItems = listOf("Q", "q"),
+        ).withGlideCornerMenu("1", "!", 300L)
+        assertEquals(listOf("1", "!", "q", "Q"), mapped.longPressItems)
+        assertEquals(listOf("1", "!", "Q", "q"), mapped.longPressCenterItems)
+        mapped.onLongPressSelect!!("1")
+        mapped.onLongPressSelect!!("!")
+        mapped.onLongPressSelect!!("Q")
+        mapped.onLongPressSelect!!("q")
+        assertEquals(listOf("symbol:1", "down:!", "letter:Q", "letter:q"), events)
+    }
+
+    @Test fun `letter bubble appends upper and lower corner symbols while keeping swipes`() {
+        val events = mutableListOf<String>()
+        val mapped = actions(events).copy(
+            longPressItems = listOf("k", "K"),
+            longPressCenterItems = listOf("K", "k"),
+        ).withLetterBubbleCorners("（", "(")
+        assertNotNull(mapped.onUp)
+        assertNotNull(mapped.onDown)
+        assertEquals(listOf("k", "K", "（", "("), mapped.longPressItems)
+        assertEquals(listOf("K", "k"), mapped.longPressCenterItems)
+        mapped.onLongPressSelect!!("K")
+        mapped.onLongPressSelect!!("（")
+        mapped.onLongPressSelect!!("(")
+        assertEquals(listOf("letter:K", "symbol:（", "down:("), events)
+    }
+
     @Test fun `disabled symbol stays disabled after direction flip`() {
         val original = actions(mutableListOf()).copy(onDown = null, downText = null, downPreviewText = null)
         val mapped = original.withSymbolSwipeDirection(reverse = false)

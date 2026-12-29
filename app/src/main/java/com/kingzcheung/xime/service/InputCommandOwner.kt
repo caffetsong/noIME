@@ -19,8 +19,9 @@ internal data class InputCommandOwner(val admission: Long, val editor: Long, val
         }
     }
 
-    fun requireCurrent(readiness: InputReadiness, editor: Long) {
+    fun requireCurrent(readiness: InputReadiness, editor: Long, onExpired: (() -> Unit)? = null) {
         if (!readiness.accepts(admission) || this.editor != editor) {
+            onExpired?.invoke()
             throw CancellationException("Input command belongs to an expired editor session")
         }
     }

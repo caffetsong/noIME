@@ -50,8 +50,8 @@ internal fun frostedKeyColor(
 /** 键帽最亮通道低于此值视为近黑（#29292B 以下）；其他主题的深色键帽都高于此值。 */
 internal const val NEAR_BLACK_KEY_PEAK = .18f
 
-/** 近黑键帽在玻璃下的提亮倍数（可调参数；渲染测试会临时改它出对比图）。 */
-internal var glassNearBlackLift = 3f
+/** 近黑键帽在玻璃下的提亮倍数（配合默认 70%/30% 玻璃预设，黑底上保持近黑原色、白底宿主上仍与底板清晰分层）。 */
+internal var glassNearBlackLift = 3.35f
 
 private fun glassKeyTint(background: Color, foreground: Color, opacity: Float, nearBlackLift: Boolean = true,
     depth: Float = 1f): Color {
@@ -85,12 +85,13 @@ internal fun glassFunctionKeyScale(background: Color): Float {
     return if (palette.isThemeFunctionKey(background)) GLASS_FUNCTION_KEY_SCALE else 1f
 }
 
-/** 白色玻璃功能键离白色的距离再乘这么多：和字母键同样厚时，在白色和深色应用上都比底色深一档（像 iOS 浅色键盘）。 */
-internal const val WHITE_GLASS_FUNCTION_DEPTH = 1.5f
+/** 白色玻璃功能键离白色的距离再乘这么多：比字母键清楚深一档，同时在 30% 按键不透明度下不压成深灰块。 */
+internal const val WHITE_GLASS_FUNCTION_DEPTH = 1.15f
 
 @androidx.compose.runtime.Composable
 internal fun glassFunctionKeyDepth(background: Color): Float {
     val palette = com.kingzcheung.xime.ui.theme.LocalKeyboardPalette.current ?: return 1f
+    if (com.kingzcheung.xime.ui.theme.TransparentGlassTheme.isLightFunctionKey(background)) return 1f
     return if (palette.isWhiteGlass() && palette.isThemeFunctionKey(background)) WHITE_GLASS_FUNCTION_DEPTH else 1f
 }
 
@@ -103,11 +104,10 @@ private fun com.kingzcheung.xime.ui.theme.KeyboardPalette.isThemeFunctionKey(bac
 }
 
 /**
- * 白色玻璃（浅色玻璃）的底色最少这么厚。原来浅色默认底色 20%，后面是深色应用时整块透成近黑的灰，
- * 按键和工具栏（补到按键厚度）浮在上面像几块不同的灰（用户 11-03「白色玻璃问题有点多」）。
- * 88% 时深色应用后面也是浅灰白的玻璃，仍透出一点后面的颜色；用户设得更厚照旧。深色玻璃不变。
+ * 白色玻璃（浅色玻璃）的默认底色下限（与预设背景不透明度 70% 对齐）。
+ * 70% 时即使后面是纯黑应用也有充足对比度且透出柔和背景，不再强行补到近乎不透明的 88%；用户设得更厚或亲手拖低（lightPanelCustom）均照用户设置。
  */
-internal const val WHITE_GLASS_PANEL_OPACITY = 0.88f
+internal const val WHITE_GLASS_PANEL_OPACITY = 0.70f
 
 /** [white]：浅色外观且主题底色是浅色（深底主题的浅色外观不算白色玻璃）。 */
 internal fun FrostedGlassConfig.whiteGlassPanel(white: Boolean): FrostedGlassConfig {

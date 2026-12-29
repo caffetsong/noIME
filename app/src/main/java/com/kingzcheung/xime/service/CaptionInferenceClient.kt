@@ -33,17 +33,17 @@ class CaptionInferenceClient(context: Context) {
     @Volatile private var listener: Listener? = null
 
     private val connection = object : ServiceConnection {
-        override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             service = ICaptionService.Stub.asInterface(binder)
             latch.countDown()
             FileLogger.i(TAG, "connected")
         }
-        override fun onServiceDisconnected(name: ComponentName) {
+        override fun onServiceDisconnected(name: ComponentName?) {
             service = null
             FileLogger.w(TAG, "disconnected")
             listener?.onLost()
         }
-        override fun onBindingDied(name: ComponentName) {
+        override fun onBindingDied(name: ComponentName?) {
             service = null
             latch.countDown()
             listener?.onLost()
@@ -85,6 +85,11 @@ class CaptionInferenceClient(context: Context) {
         callback = stub
         return try { requireService().startLanguage(modelId, languageId, speakerModelPath, stub) }
         catch (e: Exception) { FileLogger.e(TAG, "start failed", e); callback = null; false }
+    }
+
+    /** 「二次校正」：[modelDir] 是 Qwen3-ASR 目录，空串关掉；对下一次 [start] 生效。 */
+    fun setCorrection(modelDir: String) {
+        try { requireService().setCorrection(modelDir) } catch (e: Exception) { FileLogger.e(TAG, "setCorrection failed", e) }
     }
 
     /** After a refused [start]: true when the refusal is a hold for keyboard dictation, not a failure. */

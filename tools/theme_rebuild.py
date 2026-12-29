@@ -123,6 +123,9 @@ def build(theme_id, name, family, src):
         # (light: theme text, dark: white), so light uses a bright tint and dark a mid tone, each >= 4.5:1.
         aC = srcC if srcC < 0.08 else max(srcC, 0.12)
         if dark:
+            # 浅色回车很亮，sRGB 装不下高彩度，自动只剩一半左右；深色回车在中明度装得下，原样用种子色的彩度
+            # 就成了刺眼的荧光色（12-21 用户：樱花粉黛深色 #E3125E「很丑」）。深色不比浅色更艳。
+            aC = min(aC, lch(out["light"]["accent"])[1])
             L = 0.60; on = WHITE; acc = from_lch(L, aC, hue)
             while min(contrast(acc, on), glass_worst(p, True, [(acc, on)])) < 4.5 and L > 0.3:
                 L -= 0.01; acc = from_lch(L, aC, hue)
@@ -401,6 +404,8 @@ def main():
     os.makedirs(os.path.join(HERE, "html"), exist_ok=True); os.makedirs(os.path.join(HERE, "png"), exist_ok=True)
     themes = []
     for tid, name, fam, src in THEMES:
+        # 1.9.15 删掉的图片主题图已不在仓库里：只重建还在发的。
+        if fam == "image" and not os.path.isfile(os.path.join(SRC, src)): continue
         t = build(tid, name, fam, src)
         if fam == "image": t["img"] = src
         themes.append(t)

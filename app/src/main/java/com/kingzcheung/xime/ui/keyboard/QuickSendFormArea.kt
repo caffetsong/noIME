@@ -8,8 +8,14 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import com.kingzcheung.xime.ui.i18n.ProvideUiTranslations
+import com.kingzcheung.xime.ui.i18n.Text
+import com.kingzcheung.xime.ui.i18n.tr
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,6 +53,12 @@ fun QuickSendFormArea(
     // Clipboard items no longer carry a trigger code; phrases with codes live in 自定义短语.
     showCode: Boolean = false,
     onRetake: (() -> Unit)? = null,
+    hintText: String = "输入剪贴板内容",
+    saveText: String = "保存",
+    onInsert: ((String) -> Unit)? = null,
+    insertText: String = "上屏",
+    singleLineEditor: Boolean = false,
+    emptyErrorText: String? = ClipboardDraftSaveResult.EMPTY_TEXT.errorMessage,
 ) {
     val glass = LocalKeyboardInputPreferences.current.frostedGlass.enabled
     // Drafts overlay other content, so they need their own opaque theme surface and matching text.
@@ -86,15 +98,28 @@ fun QuickSendFormArea(
         val text = editor?.text?.toString().orEmpty()
         val code = if (showCode) QuickSendFormCodeEditTextHolder.editText?.text?.toString().orEmpty() else ""
         if (text.isBlank()) {
-            editor?.error = ClipboardDraftSaveResult.EMPTY_TEXT.errorMessage
+            editor?.error = emptyErrorText?.let { com.kingzcheung.xime.ui.i18n.UiTexts.text(editor.context, it) }
             editor?.requestFocus()
         } else onClose(text, code)
+    }
+    val insert: (() -> Unit)? = onInsert?.let { handler ->
+        {
+            val editor = QuickSendFormEditTextHolder.editText
+            val text = editor?.text?.toString().orEmpty()
+            if (text.isBlank()) {
+                editor?.error = emptyErrorText?.let { com.kingzcheung.xime.ui.i18n.UiTexts.text(editor.context, it) }
+                editor?.requestFocus()
+            } else handler(text)
+        }
     }
     BoxWithConstraints(modifier.fillMaxWidth().height(0.dp).testTag("clipboard-editor-anchor")) {
         val width = (maxWidth - 16.dp).coerceAtLeast(1.dp).coerceAtMost(640.dp)
         Popup(popupPositionProvider = position,
             properties = PopupProperties(focusable = false, dismissOnBackPress = false,
                 dismissOnClickOutside = false, clippingEnabled = false)) {
+            ProvideUiTranslations {
+            val resolvedHint = if (onRetake == null) tr(hintText) else ""
+            val resolvedCodeHint = tr("编码（选填，如 dh）")
             Column(Modifier.width(width).clip(RoundedCornerShape(16.dp))
                 // Gradient/image themes paint the theme backdrop like the keyboard panels; a solid
                 // theme keeps its colour. Never glass: the editor floats over the app without a
@@ -105,7 +130,7 @@ fun QuickSendFormArea(
                 if (title != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(title, color = popupText.copy(alpha = .75f), style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
                     IconButton(onClick = onCancel, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Default.Close, "关闭", tint = popupText, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Default.Close, tr("关闭"), tint = popupText, modifier = Modifier.size(20.dp))
                     }
                 }
                 // Only a different record starts a new draft. Focus and theme recompositions must
@@ -119,9 +144,17 @@ fun QuickSendFormArea(
                                     showSoftInputOnFocus = false
                                     onSelectionActionsChanged = { selectionActions = it }
                                     selectableEditor[0] = this
-                                    hint = if (onRetake == null) "输入剪贴板内容" else ""
+                                    hint = resolvedHint
                                     textSize = 16f
-                                    isSingleLine = false
+                                    isSingleLine = singleLineEditor
+                                    if (singleLineEditor) {
+                                        filters = arrayOf(android.text.InputFilter { source, start, end, _, _, _ ->
+                                            val slice = source.subSequence(start, end)
+                                            if (slice.any { it == '\n' || it == '\r' }) {
+                                                slice.filterNot { it == '\n' || it == '\r' }
+                                            } else null
+                                        })
+                                    }
                                     minLines = 1
                                     isVerticalScrollBarEnabled = true
                                     gravity = Gravity.TOP or Gravity.START
@@ -166,7 +199,7 @@ fun QuickSendFormArea(
                                 android.widget.EditText(context).apply {
                                     setBackgroundColor(android.graphics.Color.TRANSPARENT)
                                     showSoftInputOnFocus = false
-                                    hint = "编码（选填，如 dh）"
+                                    hint = resolvedCodeHint
                                     textSize = 14f
                                     isSingleLine = true
                                     gravity = Gravity.START or Gravity.CENTER_VERTICAL
@@ -216,9 +249,17 @@ fun QuickSendFormArea(
                             Spacer(Modifier.weight(1f))
                         }
                         TextButton(onClick = onCancel) { Text("取消", color = popupText) }
-                        TextButton(onClick = save) { Text("保存", color = accentColor) }
+                        TextButton(onClick = save, modifier = Modifier.testTag("quicksend-save-button")) {
+                            Text(saveText, color = if (insert != null) popupText else accentColor)
+                        }
+                        if (insert != null) {
+                            TextButton(onClick = insert, modifier = Modifier.testTag("ocr-insert-button")) {
+                                Text(insertText, color = accentColor)
+                            }
+                        }
                     }
                 }
+            }
             }
         }
     }

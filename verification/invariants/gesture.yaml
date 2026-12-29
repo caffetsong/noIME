@@ -1,0 +1,145 @@
+domain: gesture
+description: 键上手势互斥、角标临时降级仅长按、持久化恢复、跨键盘/单布局隔离与全布局矩阵约束（P1）
+
+invariants:
+  - id: GESTURE-001
+    title: 四类键盘键上手势在全部可达状态下满足合法互斥表
+    description: >-
+      无论经过何种开关切换、设置项组合或总开关批量操作，四类键盘（中文 26 键、合并键、中文九键、英文及其他语言）
+      以及所有单独设置的布局的 SlideSet 均满足 SlideKeyboard.legal（不出现非法或冲突并存，如中文 26 键手写与滑行同时开启、
+      九键滑行与拂动同时开启）。
+    normative_status: confirmed_requirement
+    source: "docs/1.16.13.md, KeySlides.kt"
+    priority: P1
+    scope:
+      - com.kingzcheung.xime.ui.keyboard.SlideKeyboard
+      - com.kingzcheung.xime.ui.keyboard.KeySlides
+      - com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
+    preconditions:
+      - 从默认或任意合法初始 KeyboardInputPreferences 出发，执行任意长度手势切换动作序列
+    property: >-
+      在有限状态空间的全部可达状态以及任意随机操作序列的每一步中，
+      对每个 SlideKeyboard k 有 k.legal(prefs.keySlides[k]) == true，
+      对每个单布局条目 own 有 own.keyboard.legal(own.slides) == true。
+    tests:
+      - com.kingzcheung.xime.verification.GestureMutualExclusionStatefulTest#gesture001_003_boundedExhaustiveModelCheckAllReachableStates
+      - com.kingzcheung.xime.verification.GestureMutualExclusionStatefulTest#gesture001_004_statefulRandomSequencesWithPersistenceRoundTrip
+    verification_methods:
+      - bounded_model_check
+      - stateful
+      - property_based
+    verification_level: bounded_model_verified
+    status: verified
+    ci_tier: fast
+
+  - id: GESTURE-002
+    title: 互斥模式接管上下滑时角标临时仅长按且不改写持久化偏好
+    description: >-
+      开启滑行输入、键上手写或九键拂动占满上下滑时，该键盘的实际生效角标方式（effectiveCornerMode）
+      必须临时切换为 LONG_ONLY（仅长按）；但用户持久化的 cornerModes[keyboard] 不得被改写，
+      退出所有占满上下滑的互斥模式后立即自动恢复为用户原有角标方式。
+    normative_status: confirmed_requirement
+    source: "docs/1.16.13.md, KeySlides.kt:541, KeyGesturePlan.kt:95"
+    priority: P1
+    scope:
+      - com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
+      - com.kingzcheung.xime.ui.keyboard.effectiveCornerMode
+      - com.kingzcheung.xime.ui.keyboard.keySwipeRoute
+    preconditions:
+      - 用户为某类键盘（或单独设置的布局）选择了任意 CornerMode（SWIPE / SWIPE_BUBBLE / SWIPE_LONG / LONG_ONLY）
+    property: >-
+      (1) 当 GLIDE / HANDWRITING / (T9 且 KEY_LETTERS) 任一开启时，effectiveCornerMode(kb) == CornerMode.LONG_ONLY，
+          且存储的 cornerModes[kb] 等于开启前原值；
+      (2) 当上述互斥项全部关闭后，effectiveCornerMode(kb) == 原 cornerModes[kb]。
+    tests:
+      - com.kingzcheung.xime.verification.GestureMutualExclusionStatefulTest#gesture001_003_boundedExhaustiveModelCheckAllReachableStates
+      - com.kingzcheung.xime.verification.GestureMutualExclusionStatefulTest#gesture001_004_statefulRandomSequencesWithPersistenceRoundTrip
+    verification_methods:
+      - bounded_model_check
+      - stateful
+    verification_level: bounded_model_verified
+    status: verified
+    ci_tier: fast
+
+  - id: GESTURE-003
+    title: 跨键盘类与单布局独立设置互不污染
+    description: >-
+      修改某一类键盘的键上手势或角标方式，绝不影响其余三类键盘的设置；
+      对具体布局启用「单独设置此布局」后，修改该布局不影响其所属大类，修改所属大类也不影响已单独设置的布局；
+      「恢复默认」仅移除该布局条目使其重新跟随所属大类。
+    normative_status: confirmed_requirement
+    source: "docs/1.16.13.md, commit 8b1eb2582, LayoutGesturesTest"
+    priority: P1
+    scope:
+      - com.kingzcheung.xime.ui.keyboard.KeySlides
+      - com.kingzcheung.xime.ui.keyboard.LayoutGestures
+    preconditions:
+      - 任意初始四类键盘与单布局配置状态
+    property: >-
+      单键盘编辑操作仅改变目标键盘/目标 layoutKey 的投影状态，其余键盘与其余 layoutKey 的配置严格不变。
+    tests:
+      - com.kingzcheung.xime.verification.GestureMutualExclusionStatefulTest#gesture001_003_boundedExhaustiveModelCheckAllReachableStates
+      - com.kingzcheung.xime.verification.GestureMutualExclusionStatefulTest#gesture001_004_statefulRandomSequencesWithPersistenceRoundTrip
+      - com.kingzcheung.xime.ui.keyboard.LayoutGesturesTest
+    verification_methods:
+      - bounded_model_check
+      - stateful
+      - unit
+    verification_level: bounded_model_verified
+    status: verified
+    ci_tier: fast
+
+  - id: GESTURE-004
+    title: 应用重启与键盘运行副本存盘保持全部手势与角标不变量
+    description: >-
+      将 KeyboardInputPreferences（包含经 forSlideKeyboard 派生给当前键盘使用的运行副本）save 持久化到 SharedPreferences
+      后重新 read（模拟应用重启），用户的四类键盘手势、角标方式、单布局独立配置与空格长按设置均无损还原。
+    normative_status: confirmed_requirement
+    source: "KeySlides.kt:673, LayoutGesturesTest.savingTheKeyboardCopyKeepsBothLayers"
+    priority: P1
+    scope:
+      - com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
+      - com.kingzcheung.xime.ui.keyboard.forSlideKeyboard
+    preconditions:
+      - 经过任意合法状态变更并派生任意键盘的 forSlideKeyboard 运行副本
+    property: >-
+      save(context) 后重新 read(context)，得到的 keySlides、cornerModes、layouts、longOnlyBubble
+      与原持久化意图严格相等，且所有互斥/临时降级不变量继续成立。
+    tests:
+      - com.kingzcheung.xime.verification.GestureMutualExclusionStatefulTest#gesture001_004_statefulRandomSequencesWithPersistenceRoundTrip
+      - com.kingzcheung.xime.verification.KnownCounterexamplesWatchTest#ce001_savingTheKeyboardsOwnCopyKeepsOtherKeyboardsGestures
+      - com.kingzcheung.xime.ui.keyboard.LayoutGesturesTest
+      - com.kingzcheung.xime.ui.keyboard.CornerModeMigrationTest
+    verification_methods:
+      - stateful
+      - property_based
+      - unit
+    verification_level: partially_verified
+    status: partial
+    ci_tier: fast
+
+  - id: GESTURE-005
+    title: 设置页手势预测与真实键盘挂接动作逐组合一致
+    description: >-
+      设置页展示的按下、上滑、下滑、长按、左右滑预测（planKeyGestures）必须与真实 Compose 键盘上
+      按键挂接的 KeyGestureActions 在全部合法组合下完全一致。
+    normative_status: confirmed_requirement
+    source: "docs/1.16.13.md, KeyGesturePlanGateTest"
+    priority: P1
+    scope:
+      - com.kingzcheung.xime.ui.keyboard.KeyGesturePlan
+      - com.kingzcheung.xime.ui.keyboard.KeyboardLayout
+      - com.kingzcheung.xime.ui.keyboard.T9KeyboardLayout
+    preconditions:
+      - Robolectric Compose 渲染环境，遍历合法组合 × 角标方式 × 同向/反向 × 组词态
+    property: >-
+      planKeyGestures 计算结果与真实键面探针收集的动作在每个方向上严格相等。
+    tests:
+      - com.kingzcheung.xime.ui.keyboard.KeyGesturePlanGateTest
+      - com.kingzcheung.xime.settings.LayoutFeatureMatrixTest
+    verification_methods:
+      - unit
+      - bounded_model_check
+    verification_level: test_verified
+    status: verified
+    ci_tier: full

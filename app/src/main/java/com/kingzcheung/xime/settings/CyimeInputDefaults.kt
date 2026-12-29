@@ -25,11 +25,37 @@ object CyimeInputDefaults {
      */
     val dependencies = setOf("cyime_t9_english", "cyime_k14_english", "cyime_cn_en", "cyime_omission", "cyime_letter_swap",
         "cyime_digit_edit", "cyime_digit_tap", "melt_eng", "radical_pinyin", "numbers", "handwriting", "stroke_phrase",
-        "cyime_aux_zrm", "cyime_aux_flypy", "flypydz", "flypyok")
+        StrokeCellDictionary.NAME,
+        "flypydz", "flypyok") + SpellingPatches.AuxCode.schemaIds +
+        CellDictionaryEnglish.Kind.entries.flatMap { listOf(it.dictionary, it.chineseDictionary) }
 
-    /** 只给别的方案当索引或词表、自己不是输入方式的方案：上面固定的几个，加每个双拼方案停顿纠错用的索引和混合词词典。 */
-    fun isDependency(id: String) = id in dependencies || id.startsWith(DoublePinyinScheme.PAUSE_PREFIX) ||
-        id.startsWith(DoublePinyinScheme.CN_EN_DICT_PREFIX)
+    /**
+     * 只给别的方案当索引或词表、自己不是输入方式的方案：上面固定的几个，加每个双拼方案停顿纠错、uU 拆字用的索引和混合词词典，
+     * 辅助码形码表、导入词库依赖，以及自建合并键布局的英文拼写表。
+     */
+    fun isDependency(id: String) = id in dependencies ||
+        CellDictionaryEnglish.isDependency(id) ||
+        id.startsWith("cyime_aux_") ||
+        id.startsWith("user_cyime_cells_") ||
+        id.startsWith(DoublePinyinScheme.PAUSE_PREFIX) ||
+        id.startsWith(DoublePinyinScheme.RADICAL_PREFIX) ||
+        id.startsWith(DoublePinyinScheme.CN_EN_DICT_PREFIX) ||
+        id.startsWith(CustomKeyboardLayout.ENGLISH_PREFIX)
+
+    /**
+     * 通过方案 ID 或 YAML 头部标记判定是否为内部编译/查表依赖。
+     * 既拦截已知依赖 ID，也拦截带 `# Internal compilation dependency` 或 `cyime_internal: true` 标记的辅助方案，
+     * 避免未来新增词表依赖再次泄漏到用户方案列表或「导入方案的语言」。
+     */
+    fun isInternalDependencyYaml(id: String, yamlText: String): Boolean {
+        if (isDependency(id)) return true
+        val head = yamlText.lineSequence().take(20)
+        return head.any { line ->
+            val trimmed = line.trim()
+            trimmed.startsWith("# Internal compilation dependency", ignoreCase = true) ||
+                trimmed.equals("cyime_internal: true", ignoreCase = true)
+        }
+    }
 
     /**
      * 方案 × 布局的组合配置：所需的方案和布局都启用时自动启用，不作为独立条目单独开关。

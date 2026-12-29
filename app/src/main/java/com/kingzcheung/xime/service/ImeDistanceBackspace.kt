@@ -103,9 +103,12 @@ internal class ImeDistanceBackspace(private val service: XimeInputMethodService,
                     service.predictionManager.invalidatePendingPredictions()
                     service.predictionManager.replaceCommittedText(text.remainingContext)
                     val pending = english.dropLast(text.removedUnits.coerceAtMost(english.length))
+                    // 打开「退格不删建议条」时，滑动删字也只删内容、建议条留着（#929）；关着时和以前一样清掉。
+                    val keepBar = com.kingzcheung.xime.clipboard.clipboardBarKeepsOnDelete(service)
                     service.candidateState.value = cs.copy(pendingEnglishText = pending.takeIf {
                         text.remainingContext.endsWith(it) }.orEmpty(), associationCandidates = emptyList(),
-                        deletionRecovery = emptyList(), isShowingRecentClipboard = false, glidedWord = "")
+                        deletionRecovery = emptyList(),
+                        isShowingRecentClipboard = keepBar && cs.isShowingRecentClipboard, glidedWord = "")
                 }
             }
         }

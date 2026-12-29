@@ -58,6 +58,58 @@ class CandidateStripGeometryTest {
   assertEquals(entries,remainingCandidates(entries,listOf("旧候选")))
   assertEquals(entries,remainingCandidates(entries,emptyList()))
  }
+ @Test fun expandedKeepsExpandedOnlyExtrasEvenWhenWideBarSkipsPastThem() {
+  val entries = listOf(
+   CandidateEntry("时间", "", 0),
+   CandidateEntry("事件", "", 1),
+   CandidateEntry("22:12", "", 2),
+   CandidateEntry("⌚", "", 3),
+   CandidateEntry("实践", "", 4),
+   CandidateEntry("失恋", "", 5),
+   CandidateEntry("22:12:56", "", 6),
+   CandidateEntry("世间", "", 7),
+   CandidateEntry("视角", "", 8),
+  )
+  val expandedOnly = setOf(6)
+  // Phone bar shows first 5; expanded grid starts at 失恋 and includes 22:12:56 right in row 1.
+  assertEquals(
+   listOf("失恋", "22:12:56", "世间", "视角"),
+   remainingCandidates(entries, listOf("时间", "事件", "22:12", "⌚", "实践"), expandedOnly).map { it.text },
+  )
+  // Wide tablet bar shows 7 non-extra items (skipping 22:12:56 at index 6); expanded grid preserves 22:12:56 first.
+  val tabletRest = remainingCandidates(
+   entries,
+   listOf("时间", "事件", "22:12", "⌚", "实践", "失恋", "世间"),
+   expandedOnly,
+  )
+  assertEquals(listOf("22:12:56", "视角"), tabletRest.map { it.text })
+  assertEquals(listOf(6, 8), tabletRest.map { it.globalIndex })
+  // Pure shortcut with only 1 primary item in bar and 2 overflow formats in expanded.
+  val shortcut = listOf(
+   CandidateEntry("二〇二六年十二月十八日", "", 0),
+   CandidateEntry("二零二六年十二月十八日", "", 1),
+   CandidateEntry("2026年12月18日", "", 2),
+  )
+  assertEquals(
+   listOf(1, 2),
+   remainingCandidates(shortcut, listOf("二〇二六年十二月十八日"), setOf(1, 2)).map { it.globalIndex },
+  )
+  // Stale bar frame still falls back safely to full list.
+  assertEquals(entries, remainingCandidates(entries, listOf("旧词"), expandedOnly))
+ }
+ @Test fun filterBarCandidatesHidesExpandedOnlyAndKeepsEngineIndices() {
+  val raw = listOf(
+   com.kingzcheung.xime.rime.RimeCandidate("时间", "shi jian"),
+   com.kingzcheung.xime.rime.RimeCandidate("事件", "shi jian"),
+   com.kingzcheung.xime.rime.RimeCandidate("22:12", ""),
+   com.kingzcheung.xime.rime.RimeCandidate("22:12:56", "", expandedOnly = true),
+   com.kingzcheung.xime.rime.RimeCandidate("实践", "shi jian"),
+  )
+  val filtered = com.kingzcheung.xime.service.filterBarCandidates(raw, emptyList(), isAsciiMode = false)
+  assertEquals(listOf("时间", "事件", "22:12", "实践"), filtered.texts)
+  assertEquals(listOf(0, 1, 2, 4), filtered.actions.map { it.engineIndex })
+  assertEquals(true, filtered.hasExpandedExtras)
+ }
 
  @Test fun fitsActualWidthAndSpacing() {
   assertEquals(2,candidatePrefixCount(listOf(40,70,30),114,4))

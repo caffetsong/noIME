@@ -16,6 +16,8 @@ patch:
     page_size: 20                   # 候选词数量（手机屏一屏放得下，PC 版默认 5 太短）
   switcher:
     hotkeys:        # 弹出菜单的快捷键
+      - "F4"
+      - "Control+grave"
       - "Control+0"
       - "Shift+Control+0"
     abbreviate_options: true

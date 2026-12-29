@@ -1,7 +1,10 @@
 package com.kingzcheung.xime.ui.settings
 
+import com.kingzcheung.xime.ui.keyboard.planKeyGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -25,8 +29,10 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.ripple
 import com.kingzcheung.xime.ui.i18n.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -35,8 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -106,13 +111,13 @@ internal fun IllustratedChoiceCard(
     illustration: @Composable ColumnScope.() -> Unit,
 ) {
     val primary = MaterialTheme.colorScheme.primary
-    Column(modifier.alpha(if (enabled) 1f else 0.45f)) {
+    val interaction = remember { MutableInteractionSource() }
+    // 卡片和下面的名称是同一个选项，点哪里都选中；按下的波纹只画在卡片里。
+    Column(modifier.alpha(if (enabled) 1f else 0.45f)
+        .then(if (tag != null) Modifier.testTag(tag) else Modifier)
+        .selectable(selected, interaction, indication = null, enabled = enabled, role = Role.RadioButton, onClick = onClick)) {
         Surface(
-            onClick = onClick,
-            enabled = enabled,
             modifier = Modifier.fillMaxWidth().weight(1f)
-                .then(if (tag != null) Modifier.testTag(tag) else Modifier)
-                .semantics { this.selected = selected }
                 .border(if (selected) 2.dp else 0.5.dp,
                     if (selected) primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)),
             shape = RoundedCornerShape(12.dp),
@@ -120,7 +125,7 @@ internal fun IllustratedChoiceCard(
         ) {
             LegendKeyboardColors {
                 Column(
-                    Modifier.fillMaxSize().padding(illustrationPadding).clip(RoundedCornerShape(6.dp))
+                    Modifier.fillMaxSize().indication(interaction, ripple()).padding(illustrationPadding).clip(RoundedCornerShape(6.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant).padding(illustrationPadding),
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -185,20 +190,6 @@ internal fun SettingsKeyFace(
     }
 }
 
-/** 选择卡片里的迷你按键：[SettingsKeyFace] 的 44×50 一格。 */
-@Composable
-private fun MiniKey(main: String, top: String?, bottom: String?, highlight: Color? = null) =
-    SettingsKeyFace(main, top, bottom, Modifier.size(width = 44.dp, height = 50.dp), highlight = highlight)
-
-@Composable
-private fun GestureLine(gesture: String, symbol: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(gesture, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-        Text("→", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-        Text(symbol, fontSize = 14.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, maxLines = 1)
-    }
-}
-
 @Composable
 private fun CandidateStrip(withComments: Boolean, narrow: Boolean = false) {
     val onSurface = MaterialTheme.colorScheme.onSurface
@@ -233,55 +224,18 @@ internal fun CandidateCommentIllustration(mode: CandidateCommentMode) {
     }
 }
 
-/**
- * 候选栏取消按钮：打字时候选栏最左边的「<」，点它取消当前输入；关掉后候选从最左边开始。
- * 两端圆底按钮和真实候选栏一样（左取消、右展开），随开关实时变化。
- */
-@Composable
-internal fun CandidateCancelIllustration(show: Boolean) = LegendKeyboardColors { CandidateCancelContent(show) }
 
-@Composable
-private fun CandidateCancelContent(show: Boolean) {
-    val onSurface = MaterialTheme.colorScheme.onSurface
-    val primary = MaterialTheme.colorScheme.primary
-    val muted = onSurface.copy(alpha = 0.6f)
-    @Composable
-    fun EdgeButton(icon: ImageVector, highlight: Boolean) {
-        Box(Modifier.size(26.dp).clip(CircleShape)
-            .background(if (highlight) primary.copy(alpha = 0.3f) else onSurface.copy(alpha = 0.08f)),
-            contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = if (highlight) primary else muted, modifier = Modifier.size(20.dp))
-        }
-    }
-    Column(Modifier.fillMaxWidth().testTag("candidate-cancel-illustration").clip(RoundedCornerShape(6.dp))
-        .background(MaterialTheme.colorScheme.surfaceVariant).padding(8.dp)) {
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surface)
-            .padding(horizontal = 4.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (show) EdgeButton(Icons.AutoMirrored.Filled.KeyboardArrowLeft, highlight = true)
-            Spacer(Modifier.width(if (show) 8.dp else 4.dp))
-            Text("你好", fontSize = 13.sp, color = primary, fontWeight = FontWeight.Medium, maxLines = 1)
-            Spacer(Modifier.width(12.dp))
-            Text("拟好", fontSize = 13.sp, color = onSurface, maxLines = 1)
-            Spacer(Modifier.width(12.dp))
-            Text("你", fontSize = 13.sp, color = onSurface, maxLines = 1)
-            Spacer(Modifier.weight(1f))
-            EdgeButton(Icons.Filled.KeyboardArrowUp, highlight = false)
-        }
-        Spacer(Modifier.height(4.dp))
-        // 开着时「↑」对着左箭头（按钮中心离边 4 + 13 = 17dp）。
-        Text(if (show) "↑ 点它取消当前输入" else "候选词从最左边开始", fontSize = 12.sp, maxLines = 1,
-            color = if (show) primary else muted, modifier = Modifier.padding(start = if (show) 13.dp else 4.dp))
-    }
-}
-
-/** 候选注释内容：拼音／编码，或中英释义。 */
+/** 候选注释内容：拼音／编码、中英释义，或辅助码（#910）。 */
 @Composable
 internal fun CandidateCommentContentIllustration(content: com.kingzcheung.xime.settings.CandidateCommentContent) {
     val hint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
-    val gloss = content == com.kingzcheung.xime.settings.CandidateCommentContent.GLOSS
+    val pairs = when (content) {
+        com.kingzcheung.xime.settings.CandidateCommentContent.PINYIN -> listOf("你好" to " nǐ hǎo", "苹果" to " píng guǒ")
+        com.kingzcheung.xime.settings.CandidateCommentContent.GLOSS -> listOf("你好" to " hello", "apple" to " 苹果")
+        com.kingzcheung.xime.settings.CandidateCommentContent.AUX_CODE -> listOf("好" to " nz", "我" to " pd")
+    }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-        listOf(if (gloss) "你好" to " hello" else "你好" to " nǐ hǎo",
-            if (gloss) "apple" to " 苹果" else "苹果" to " píng guǒ").forEachIndexed { index, (word, note) ->
+        pairs.forEachIndexed { index, (word, note) ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surface)
                 .padding(horizontal = 6.dp, vertical = 3.dp), verticalAlignment = Alignment.Bottom) {
                 androidx.compose.material3.Text(word, fontSize = 13.sp, maxLines = 1, fontWeight = if (index == 0) FontWeight.Medium else null,
@@ -371,7 +325,7 @@ private fun SpacePunctuationContent(comma: Boolean, period: Boolean) {
 }
 
 /**
- * 开关下面的图例框（11-01 合并设置时加）：只看不点，随开关实时变化；和 [CandidateCancelIllustration] 同一底色。
+ * 开关下面的图例框（11-01 合并设置时加）：只看不点，随开关实时变化；和其他设置图例同一底色（LegendKeyboardColors）。
  * 放在没有图标的设置行下面，左右和文字对齐。最宽 [SETTINGS_LEGEND_MAX_WIDTH]：平板上是一张限宽卡片，不撑满整行（11-02）。
  */
 @Composable
@@ -464,47 +418,6 @@ private fun LegendChip(lead: String, words: String, highlight: Boolean = false) 
 @Composable
 private fun LegendNote(text: String) {
     Text(text, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), maxLines = 1)
-}
-
-/**
- * 角标输入方式三选一：键上的两个角标各用什么手势输入，长按做什么。
- * 随「反转上下滑方向」和「上方／下方角标提示」变化（用户 11-08）：关掉的角标键上不画，对应那一行也不列；
- * 角标提示只管显示，手势照样能输入，这句写在卡片下面的说明里。长按输入卡不再列「→ 无」那一行。
- */
-@Composable
-internal fun CornerInputIllustration(
-    choice: com.kingzcheung.xime.ui.keyboard.CornerInputChoice,
-    reversed: Boolean,
-    upHint: Boolean = true,
-    downHint: Boolean = true,
-    /** 画哪个键、它的上下两个角标：自定义按键页里传这一套里真实的符号，和上面的键盘图对得上。 */
-    sample: Triple<String, String, String> = Triple("a", "@", "1"),
-) {
-    val (key, upperSymbol, lowerSymbol) = sample
-    val down = "↓下滑"
-    val up = "↑上滑"
-    val top = if (reversed) up else down
-    val bottom = if (reversed) down else up
-    MiniKey(key, upperSymbol.takeIf { upHint }, lowerSymbol.takeIf { downHint })
-    Spacer(Modifier.height(6.dp))
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp), horizontalAlignment = Alignment.Start) {
-        when (choice) {
-            com.kingzcheung.xime.ui.keyboard.CornerInputChoice.SWIPE -> {
-                if (upHint) GestureLine(top, upperSymbol)
-                if (downHint) GestureLine(bottom, lowerSymbol)
-                GestureLine("长按", "无")
-            }
-            com.kingzcheung.xime.ui.keyboard.CornerInputChoice.SWIPE_BUBBLE -> {
-                if (upHint) GestureLine(top, upperSymbol)
-                if (downHint) GestureLine(bottom, lowerSymbol)
-                GestureLine("长按", "A á")
-            }
-            com.kingzcheung.xime.ui.keyboard.CornerInputChoice.LONG_PRESS -> {
-                if (upHint) GestureLine("长按", upperSymbol)
-                if (downHint) GestureLine(bottom, lowerSymbol)
-            }
-        }
-    }
 }
 
 /** 长按空格三选一：移动光标、连续空格、按住说话。 */
@@ -625,7 +538,7 @@ internal fun KeyLabelCaseIllustration(choice: com.kingzcheung.xime.ui.keyboard.K
  * 双拼键位提示和角标都开着时分上下两层（和键盘上一样，见 KeyButton 的 dpWithCorners）。
  */
 @Composable
-internal fun KeyFaceHintsLegend(up: Boolean, down: Boolean, doublePinyin: Boolean, opacity: Float) {
+internal fun KeyFaceHintsLegend(up: Boolean, down: Boolean, doublePinyin: Boolean, opacity: Float, scale: Float = 1f) {
     val onSurface = MaterialTheme.colorScheme.onSurface
     // 小鹤双拼的 u、i、o 三个键；角标只是示意。
     val keys = listOf(Triple("u", "sh", "u"), Triple("i", "ch", "i"), Triple("o", null, "uo"))
@@ -635,7 +548,7 @@ internal fun KeyFaceHintsLegend(up: Boolean, down: Boolean, doublePinyin: Boolea
             keys.zip(corners).forEach { (key, corner) ->
                 val (letter, initial, finals) = key
                 SettingsKeyFace(letter, corner.first.takeIf { up }, corner.second.takeIf { down },
-                    Modifier.size(width = 48.dp, height = 54.dp), mainSize = if (doublePinyin) 16.sp else 20.sp, cornerSize = 10.sp,
+                    Modifier.size(width = 48.dp, height = 54.dp), mainSize = if (doublePinyin) 16.sp else 20.sp, cornerSize = (10f * scale).sp,
                     cornerOpacity = opacity, initial = initial.takeIf { doublePinyin }, finals = finals.takeIf { doublePinyin })
             }
         }
@@ -674,9 +587,9 @@ internal fun LiquidGlassStrengthChoice(
             when (current) {
                 com.kingzcheung.xime.ui.theme.LiquidGlassStrength.STANDARD -> Unit
                 com.kingzcheung.xime.ui.theme.LiquidGlassStrength.STRONG ->
-                    PerformanceCostNote(com.kingzcheung.xime.settings.PerformanceCosts.Item.LIQUID_GLASS_STRONG)
+                    PerformanceCostNote(com.kingzcheung.xime.settings.PerformanceCosts.Item.LIQUID_GLASS_STRONG, label = "比标准多")
                 com.kingzcheung.xime.ui.theme.LiquidGlassStrength.STRONGEST ->
-                    PerformanceCostNote(com.kingzcheung.xime.settings.PerformanceCosts.Item.LIQUID_GLASS_STRONGEST)
+                    PerformanceCostNote(com.kingzcheung.xime.settings.PerformanceCosts.Item.LIQUID_GLASS_STRONGEST, label = "比标准多")
             }
         }
     }

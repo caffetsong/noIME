@@ -54,6 +54,8 @@ class ImportedDoublePinyinLayoutTest {
         assertTrue(text.contains("__include: imported_sp.schema:/\n"))
         assertTrue(text.contains("    translator/prism: $id\n"))
         assertTrue(text.contains("    translator/enable_correction: false\n"))
+        // 原方案带着按每键一个字母编的纠错索引时，合并键上不用（12-25）。
+        assertTrue(text.contains("    cyime_omission_schema: \"\"\n    cyime_edit_schema: \"\"\n"))
         val aliases = text.substringAfter("    speller/cyime_exact_letters: \"").substringBefore('"')
         assertEquals("uw", aliases.filter { it.isLetter() })
         val u = aliases[1]

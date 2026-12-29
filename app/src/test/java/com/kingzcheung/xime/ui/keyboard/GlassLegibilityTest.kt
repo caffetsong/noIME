@@ -13,8 +13,8 @@ class GlassLegibilityTest {
     private data class Palette(val surface: Color, val keys: List<Pair<Color, Color>>)
 
     private val palettes = listOf(
-        // 黑白深色、黑白浅色、薰衣草深色、iOS 渐变深色
-        Palette(Color.Black, listOf(Color(0xFF2C2C2E) to Color.White, Color(0xFF48484A) to Color.White)),
+        // 黑白深色（真实色板 #1C1C1E / #29292B）、黑白浅色、薰衣草深色、iOS 深色
+        Palette(Color.Black, listOf(Color(0xFF1C1C1E) to Color.White, Color(0xFF29292B) to Color.White)),
         Palette(Color(0xFFE8E8EA), listOf(Color.White to Color(0xFF202020), Color(0xFFD4D4D8) to Color(0xFF202020))),
         Palette(Color(0xFF211E28), listOf(Color(0xFF38333F) to Color(0xFFF0EAF5))),
         Palette(Color(0xFF1F2229), listOf(Color(0xFF55555A) to Color.White, Color(0xFF3A3A3C) to Color.White)),

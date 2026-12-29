@@ -1,0 +1,74 @@
+domain: storage
+description: 备份恢复原子回滚、解压配额防炸弹、存储清理白名单与个人学习数据保护（P0）
+
+invariants:
+  - id: STORAGE-001
+    title: 备份恢复事务失败必须整份回滚且不残留暂存目录
+    description: >-
+      整机备份恢复在写入后若验证或重部署失败，回滚必须完整还原旧文件与旧设置并删除本次新增文件，
+      清理所有 .restore-* 暂存目录，且同一回执不可重复回滚。
+    normative_status: confirmed_requirement
+    source: "scripts/p0_tests.txt, BackupP0SafetyTest"
+    priority: P0
+    scope:
+      - com.kingzcheung.xime.settings.BackupRestoreTransaction
+      - com.kingzcheung.xime.settings.BackupManager
+    preconditions:
+      - 存在既有 rime 文件与 SharedPreferences 设置，执行备份恢复后触发回滚
+    property: >-
+      rollback 成功后原有文件与设置完全还原、新增文件删除、无 .restore-* 目录残留、二次 rollback 失败。
+    tests:
+      - com.kingzcheung.xime.settings.BackupP0SafetyTest
+      - com.kingzcheung.xime.settings.BackupManagerTest
+      - com.kingzcheung.xime.settings.KeySettingsBackupTest
+      - com.kingzcheung.xime.settings.PortableBackupTest
+    verification_methods:
+      - unit
+      - fault_injection
+    verification_level: test_verified
+    status: verified
+    ci_tier: full
+
+  - id: STORAGE-002
+    title: 备份解压严格遵守条目数、单条大小、总量与磁盘空间上限
+    description: >-
+      超条目上限、单条超限、总解压字节超限（含跳过的元数据条目）或可用空间不足时，恢复事务必须整体拒绝，
+      不得改动任何已有文件。
+    normative_status: confirmed_requirement
+    source: "scripts/p0_tests.txt, BackupP0SafetyTest"
+    priority: P0
+    scope:
+      - com.kingzcheung.xime.settings.BackupRestoreTransaction
+    preconditions:
+      - 传入超配额 ZIP 或模拟低磁盘空间
+    property: >-
+      restore 返回 Failure，原有文件零改动，不残留 .restore-* 暂存目录。
+    tests:
+      - com.kingzcheung.xime.settings.BackupP0SafetyTest
+    verification_methods:
+      - unit
+      - fault_injection
+    verification_level: test_verified
+    status: verified
+    ci_tier: full
+
+  - id: STORAGE-003
+    title: 存储清理不得误删未知外部文件与用户数据
+    description: >-
+      存储统计与清理仅作用于受控已知目录与缓存分类，绝不按黑名单/排除法误删不认识的用户文件。
+    normative_status: confirmed_requirement
+    source: "scripts/p0_tests.txt, StorageStatsTest"
+    priority: P0
+    scope:
+      - com.kingzcheung.xime.settings.StorageStats
+    preconditions:
+      - 应用目录外或同级存在未知文件/目录
+    property: >-
+      清理执行后未知文件完整保留，仅目标可再生缓存被清除。
+    tests:
+      - com.kingzcheung.xime.settings.StorageStatsTest
+    verification_methods:
+      - unit
+    verification_level: test_verified
+    status: verified
+    ci_tier: full

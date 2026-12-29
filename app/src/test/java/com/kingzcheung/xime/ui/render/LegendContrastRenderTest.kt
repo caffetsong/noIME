@@ -113,5 +113,7 @@ class LegendContrastRenderTest {
 
     @Test fun softBlueLight() = check("soft_blue", false)
 
+    @Test fun iosGradientLight() = check("transparent_glass", false)
+
     @Test fun iosGradientDark() = check("transparent_glass", true)
 }

@@ -75,12 +75,20 @@ internal fun spacePunctuationKeys(comma: Boolean, period: Boolean, fullWidth: Bo
 internal const val SYLLABLE_SEPARATOR = "'"
 
 /**
- * 「逗号键分词」（默认关，B 站评论要的）只管中文全拼、双拼：英文、日文、注音、仓颉等没有拼音音节，照旧。
- * 开着时：空格旁的标点键左下角是 '；打拼音时它是分词，没在打拼音时上屏 '（印什么出什么）。
+ * 仓颉（五代、速成）：连打造句时短码字会与后字黏成别字（如「人」+「分」=「人金尸竹」→「份」），方案 delimiter 已支持 ' 分词。
+ * 仓颉字根无大小写，组字中默认把点按 Shift 变为「分词」键，开箱即用；空闲态及按住/拖动 Shift 打大写不受影响。
+ */
+internal fun cangjieComposingSplitActive(ascii: Boolean, profile: com.kingzcheung.xime.settings.InputProfile): Boolean =
+    !ascii && profile.language == com.kingzcheung.xime.settings.InputLanguage.CHINESE &&
+        profile.scheme == com.kingzcheung.xime.settings.InputScheme.CANGJIE
+
+/**
+ * 「逗号键分词」「Shift 键分词」（默认关）管中文全拼、双拼与仓颉：英文、日文、注音等没有 ' 分词，照旧。
+ * 开着时：空格旁的标点键左下角是 '；组字时它是分词，空闲时上屏 '（印什么出什么）。
  */
 internal fun syllableSplitActive(setting: Boolean, ascii: Boolean, profile: com.kingzcheung.xime.settings.InputProfile): Boolean =
     setting && !ascii && profile.language == com.kingzcheung.xime.settings.InputLanguage.CHINESE &&
-        profile.capabilities.editablePinyin
+        (profile.capabilities.editablePinyin || profile.scheme == com.kingzcheung.xime.settings.InputScheme.CANGJIE)
 
 /**
  * 英文（含中文键盘的英文状态）和西、德、法、意语也用「逗号键分词」「Shift 键分词」这两个开关（用户 11-16：英文打 what's 时撇号不顺手）：

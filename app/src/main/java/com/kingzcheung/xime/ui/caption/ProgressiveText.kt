@@ -12,16 +12,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
 /**
@@ -36,7 +35,7 @@ private const val FADE_MS = 180L
 /** A character rewritten by the second pass fades from half strength with a faint accent tint, instead of flashing. */
 private const val CORRECTION_MS = 1000L
 private const val MIN_RATE = 7f // characters per second
-/** About one character a frame; only a backlog over 30 characters takes longer than [CATCH_UP_S]. */
+/** Several characters share a tick ([CAPTION_TICK_MS]) above 30 a second; only a backlog over 30 characters takes longer than [CATCH_UP_S]. */
 private const val MAX_RATE = 60f
 /** Everything waiting is out within this long. */
 private const val CATCH_UP_S = .5f
@@ -98,10 +97,12 @@ class Reveal {
         shown = text.length
     }
 
-    fun step(now: Long) {
-        if (shown >= text.length) return
-        revealedAt[shown] = now
-        shown++
+    /** The next [count] characters come on screen. */
+    fun step(now: Long, count: Int = 1) {
+        val next = minOf(shown + count, text.length)
+        if (next <= shown) return
+        for (i in shown until next) revealedAt[i] = now
+        shown = next
     }
 
     fun alpha(index: Int, now: Long): Float =
@@ -110,6 +111,9 @@ class Reveal {
     fun glow(index: Int, now: Long): Float =
         if (index >= correctedAt.size || correctedAt[index] == 0L) 0f
         else 1f - ((now - correctedAt[index]).toFloat() / CORRECTION_MS).coerceIn(0f, 1f)
+
+    /** Neither fading in nor glowing any more: drawn in the plain colour from now on. */
+    fun settled(index: Int, now: Long): Boolean = alpha(index, now) >= 1f && glow(index, now) <= 0f
 
     fun animating(now: Long): Boolean =
         revealedAt.any { it > 1L && now - it < FADE_MS } || correctedAt.any { it > 0L && now - it < CORRECTION_MS }
@@ -141,9 +145,36 @@ internal fun RevealTicker(controller: CaptionController) {
             val line = next ?: continue
             if (backlog > waiting) deadline = now + (CATCH_UP_S * 1000).toLong()
             val step = ((deadline - now).toFloat() / backlog).coerceIn(1000f / MAX_RATE, 1000f / MIN_RATE)
-            delay(step.toLong())
-            line.reveal.step(System.currentTimeMillis())
-            waiting = backlog - 1
+            // Faster than one character a tick: several at once, at the same pace.
+            val count = charactersPerTick(step)
+            awaitCaptionFrame((step * count).toLong())
+            line.reveal.step(System.currentTimeMillis(), count)
+            waiting = backlog - count
+        }
+    }
+}
+
+/** How many characters one step writes when each is due every [msPerCharacter]. */
+internal fun charactersPerTick(msPerCharacter: Float): Int = Math.round(CAPTION_TICK_MS / msPerCharacter).coerceAtLeast(1)
+
+/**
+ * The first [count] characters of [text] as they look at [now]. Settled characters share one span; only the few
+ * still fading or glowing get their own. One span per character made every repaint lay out a whole paragraph of
+ * up to 240 spans again.
+ */
+internal fun revealedText(text: String, count: Int, reveal: Reveal, now: Long, base: Color, accent: Color): AnnotatedString = buildAnnotatedString {
+    var i = 0
+    while (i < count) {
+        if (reveal.settled(i, now)) {
+            val from = i
+            while (i < count && reveal.settled(i, now)) i++
+            withStyle(SpanStyle(color = base)) { append(text, from, i) }
+        } else {
+            val glow = reveal.glow(i, now)
+            // Corrected characters morph in: half strength rising to full, with only a faint accent tint.
+            val c = lerp(base, accent, glow * .3f).copy(alpha = base.alpha * reveal.alpha(i, now) * (1f - glow * .5f))
+            withStyle(SpanStyle(color = c)) { append(text[i]) }
+            i++
         }
     }
 }
@@ -158,9 +189,9 @@ internal fun ProgressiveText(segments: List<SegmentUi>, fontSize: TextUnit, line
     var frame by remember { mutableLongStateOf(0L) }
     val shown = segments.sumOf { it.reveal.shown }
     val text = segments.joinToString("") { it.text }
-    // Repaint every frame only while something is still fading in or glowing.
+    // Repaint only while something is still fading in or glowing, and once more when it has settled.
     LaunchedEffect(shown, text) {
-        while (segments.any { it.reveal.animating(System.currentTimeMillis()) }) withFrameMillis { frame = it }
+        while (segments.any { it.reveal.animating(System.currentTimeMillis()) }) frame = awaitCaptionFrame()
     }
     @Suppress("UNUSED_VARIABLE") val tick = frame
     val now = System.currentTimeMillis()
@@ -170,12 +201,7 @@ internal fun ProgressiveText(segments: List<SegmentUi>, fontSize: TextUnit, line
             val reveal = line.reveal
             val count = minOf(reveal.shown, line.text.length)
             val base = if (line.confirmed) color else liveColor
-            for (i in 0 until count) {
-                val glow = reveal.glow(i, now)
-                // Corrected characters morph in: half strength rising to full, with only a faint accent tint.
-                val c = lerp(base, accent, glow * .3f).copy(alpha = base.alpha * reveal.alpha(i, now) * (1f - glow * .5f))
-                withStyle(SpanStyle(color = c)) { append(line.text[i]) }
-            }
+            append(revealedText(line.text, count, reveal, now, base, accent))
             // Keep reading order: nothing from a later sentence before this one is out.
             if (count < line.text.length) { complete = false; break }
         }

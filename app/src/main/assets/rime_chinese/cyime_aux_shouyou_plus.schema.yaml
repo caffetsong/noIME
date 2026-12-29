@@ -1,0 +1,26 @@
+schema:
+  schema_id: cyime_aux_shouyou_plus
+  name: 首右 Plus 辅助码
+  version: "2026.12.12"
+  description: |
+    双拼辅助码码表，只供筛选候选用。
+
+engine:
+  processors:
+    - speller
+    - selector
+    - navigator
+    - express_editor
+  segmentors:
+    - abc_segmentor
+  translators:
+    - table_translator
+
+speller:
+  alphabet: zyxwvutsrqponmlkjihgfedcba
+
+translator:
+  dictionary: cyime_aux_shouyou_plus
+  enable_user_dict: false
+  enable_sentence: false
+  enable_completion: true

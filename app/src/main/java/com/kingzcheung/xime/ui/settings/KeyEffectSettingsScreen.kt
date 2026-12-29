@@ -1,6 +1,10 @@
 package com.kingzcheung.xime.ui.settings
 
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import com.kingzcheung.xime.ui.theme.keyboardBackground
 import com.kingzcheung.xime.settings.KeyFaceLight
 import com.kingzcheung.xime.settings.PerformanceCosts
 import com.kingzcheung.xime.viewmodel.KeyEffectUiState
@@ -36,6 +40,7 @@ import com.kingzcheung.xime.ui.keyboard.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kingzcheung.xime.viewmodel.KeyEffectSettingsViewModel
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -291,32 +297,146 @@ internal fun KeyVisualEffectSettings(
                 gapLight.enabled, onGapLightChange, PerformanceCosts.Item.KEY_GAP_LIGHT)
             if (gapLight.enabled) KeyGapLightDetailSettings(gapLight, onGapLightConfigChange)
             Spacer(Modifier.height(12.dp))
-            Text("点按下方按键预览。",
+            CandidateMotionToggle()
+            Spacer(Modifier.height(12.dp))
+            Text("点按或长按下方按键预览当前主题效果。",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
-            val preview = rememberKeyboardInputPreferences().copy(
-                keyHighlightEnabled = state.keyHighlightEnabled, keyGlowEnabled = state.keyGlowEnabled,
-                keyAnimationEnabled = state.keyAnimationEnabled, gapLight = gapLight)
-            CompositionLocalProvider(LocalKeyboardInputPreferences provides preview,
-                LocalKeyCornerRadius provides KeysConfigHelper.getKeyboardKeyConfig().cornerRadius.dp) {
-                // 预览也带键缝光层：和键盘上一样画在键帽底下，从这四个键的键缝里露出来。
-                val gapLightField = rememberKeyGapLight()
-                CompositionLocalProvider(LocalKeyGapLight provides gapLightField) {
-                    Box(Modifier.fillMaxWidth().height(56.dp)) {
-                        KeyGapLightLayer(gapLightField, Modifier.matchParentSize())
-                        Row(Modifier.fillMaxSize()) {
-                            listOf("A", "あ", "123").forEach { label ->
-                                KeyButton(label, {}, MaterialTheme.colorScheme.secondaryContainer,
-                                    MaterialTheme.colorScheme.onSecondaryContainer, Modifier.weight(1f))
-                            }
-                            ActionKeyButton("删除", {}, MaterialTheme.colorScheme.primaryContainer,
-                                MaterialTheme.colorScheme.onPrimaryContainer, Modifier.weight(1f))
+            KeyEffectThemedMiniPreview(state)
+        }
+    })
+}
+
+/**
+ * 按键效果实时迷你键盘预览：套用当前所选键盘主题（含柔光·鼠尾草、几何·琥珀等设计主题的独立字体、胶囊造型与圆角）、
+ * 四周留出真实键缝边距，并同时覆盖打字键长按、删除收缩长按、空格上屏与回车发送，使点按与长按均能真实预览全部动效。
+ */
+@Composable
+internal fun KeyEffectThemedMiniPreview(state: KeyEffectUiState) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val themeId = androidx.compose.runtime.remember {
+        com.kingzcheung.xime.settings.SettingsPreferences.getKeyboardTheme(context)
+    }
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val scheme = com.kingzcheung.xime.ui.theme.KeyboardThemes.getRenderingScheme(themeId)
+    val themeLook = scheme.look
+    val palette = androidx.compose.runtime.remember(themeId, isDark) {
+        com.kingzcheung.xime.ui.theme.resolveKeyboardPalette(themeId, isDark)
+    }
+    val basePrefs = rememberKeyboardInputPreferences()
+    val effectiveGlass = if (themeLook?.glass == false) basePrefs.frostedGlass.copy(enabled = false) else basePrefs.frostedGlass
+    val preview = basePrefs.copy(
+        keyHighlightEnabled = state.keyHighlightEnabled,
+        keyGlowEnabled = state.keyGlowEnabled,
+        keyAnimationEnabled = state.keyAnimationEnabled,
+        gapLight = state.gapLight,
+        frostedGlass = effectiveGlass,
+    )
+    val baseCorner = KeysConfigHelper.getKeyboardKeyConfig().cornerRadius.dp
+    val resolvedCorner = themeLook?.resolveCornerRadius(baseCorner, 44f)
+        ?: com.kingzcheung.xime.ui.theme.KeyShapes.current.radius(baseCorner)
+    val deleteBg = com.kingzcheung.xime.ui.theme.KeyboardThemes.getDeleteKeyColor(themeId, isDark)
+    val deleteFg = com.kingzcheung.xime.ui.theme.KeyboardThemes.getDeleteKeyTextColor(themeId, isDark)
+    val enterBg = com.kingzcheung.xime.ui.theme.KeyboardThemes.getEnterKeyColor(themeId, isDark)
+    val enterFg = com.kingzcheung.xime.ui.theme.KeyboardThemes.getEnterKeyTextColor(themeId, isDark)
+
+    CompositionLocalProvider(
+        LocalKeyboardInputPreferences provides preview,
+        com.kingzcheung.xime.ui.theme.LocalKeyboardPalette provides palette,
+        com.kingzcheung.xime.ui.theme.LocalThemeLook provides themeLook,
+        LocalKeyCornerRadius provides resolvedCorner,
+        LocalKeyVisualPadding provides androidx.compose.foundation.layout.PaddingValues(horizontal = 3.dp, vertical = 3.5.dp),
+        LocalDeleteKeyColors provides KeyboardKeyColors(deleteBg, deleteFg),
+        LocalEnterKeyColors provides KeyboardKeyColors(enterBg, enterFg),
+        LocalFunctionKeyColors provides KeyboardKeyColors(palette.function, palette.functionText),
+    ) {
+        val gapLightField = rememberKeyGapLight()
+        CompositionLocalProvider(LocalKeyGapLight provides gapLightField) {
+            Box(
+                Modifier
+                    .testTag("key-effect-mini-preview")
+                    .fillMaxWidth()
+                    .height(114.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .keyboardBackground(
+                        scheme.keyboardBackground,
+                        isDark,
+                        palette.surface,
+                        effectiveGlass,
+                    ),
+            ) {
+                KeyGapLightLayer(gapLightField, Modifier.matchParentSize())
+                Column(Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 5.dp)) {
+                    Row(Modifier.fillMaxWidth().weight(1f)) {
+                        listOf("Q", "W", "E").forEach { label ->
+                            KeyButton(
+                                text = label,
+                                onClick = {},
+                                onLongClick = {},
+                                backgroundColor = palette.key,
+                                textColor = palette.text,
+                                isTypingKey = true,
+                                modifier = Modifier.weight(1f),
+                            )
                         }
+                        ActionKeyButton(
+                            text = "删除",
+                            onClick = {},
+                            onLongClick = {},
+                            backgroundColor = deleteBg,
+                            textColor = deleteFg,
+                            modifier = Modifier.weight(1.1f),
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth().weight(1f)) {
+                        KeyButton(
+                            text = "!@#",
+                            onClick = {},
+                            onLongClick = {},
+                            backgroundColor = palette.function,
+                            textColor = palette.functionText,
+                            modifier = Modifier.weight(1.05f),
+                        )
+                        SpaceKeyButton(
+                            onClick = {},
+                            backgroundColor = palette.key,
+                            textColor = palette.text,
+                            schemaName = "中文",
+                            modifier = Modifier.weight(1.9f),
+                        )
+                        ActionKeyButton(
+                            text = "回车",
+                            onClick = {},
+                            onLongClick = {},
+                            backgroundColor = enterBg,
+                            textColor = enterFg,
+                            modifier = Modifier.weight(1.15f),
+                        )
                     }
                 }
             }
         }
-    })
+    }
+}
+
+/** 候选出现动效（默认关）：开始打字、候选换一批时候选从下方滑上来淡入。所有布局和实体键盘候选条共用这一个开关。 */
+@Composable
+private fun CandidateMotionToggle() {
+    val prefs = com.kingzcheung.xime.settings.SettingsPreferences.getPrefsPublic(androidx.compose.ui.platform.LocalContext.current)
+    var enabled by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.kingzcheung.xime.settings.KeyEffectPreferences.candidateMotionEnabled(prefs)) }
+    Row(Modifier.settingsSearchAnchor("候选出现动效", bleed = 16.dp).fillMaxWidth().heightIn(min = 48.dp)
+        .toggleable(value = enabled, role = Role.Switch, onValueChange = {
+            enabled = it
+            com.kingzcheung.xime.settings.KeyEffectPreferences.setCandidateMotionEnabled(prefs, it)
+        }),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text("候选出现动效", style = MaterialTheme.typography.bodyLarge)
+            Text("开始打字、候选换一批时，候选从下方滑上来淡入。关着时直接出现，不晃。",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = enabled, onCheckedChange = null)
+    }
 }
 
 @Composable
@@ -391,7 +511,7 @@ private fun KeyGapLightDetailSettings(
         KeyGapLightEventToggle("删除", "删除时光线往回收。", config.delete, PerformanceCosts.Item.KEY_GAP_LIGHT_DELETE) { onChange(config.copy(delete = it)) }
         KeyGapLightEventToggle("上屏和发送", "点空格、回车时的光效", config.commit, PerformanceCosts.Item.KEY_GAP_LIGHT_COMMIT) { onChange(config.copy(commit = it)) }
         KeyGapLightEventToggle("切换大小写", "切换大小写、中英、语言和符号页时整块键盘的光效", config.switch, PerformanceCosts.Item.KEY_GAP_LIGHT_SWITCH) { onChange(config.copy(switch = it)) }
-        KeyGapLightEventToggle("长按进度", "按住时沿键边显示进度", config.hold, PerformanceCosts.Item.KEY_GAP_LIGHT_HOLD) { onChange(config.copy(hold = it)) }
+        KeyGapLightEventToggle("长按进度", "按住时键边轮廓由内向外增宽显示进度", config.hold, PerformanceCosts.Item.KEY_GAP_LIGHT_HOLD) { onChange(config.copy(hold = it)) }
         KeyGapLightEventToggle("空格移光标", "滑动空格移动光标时的光效", config.space, PerformanceCosts.Item.KEY_GAP_LIGHT_SPACE) { onChange(config.copy(space = it)) }
         KeyGapLightEventToggle("语音音量", "说话时键缝显示音量", config.voice, PerformanceCosts.Item.KEY_GAP_LIGHT_VOICE) { onChange(config.copy(voice = it)) }
     }
@@ -452,12 +572,17 @@ private fun KeySoundCapturableSetting() {
     }
 }
 
-/** 按键音色二选一，沿用原有的 default / mahjong 存储值。 */
+/** 按键音色四选一（Rain75 紫薇轴 / 极地狐轴 / 经典音色 / 自定义音效），沿用原有的 key_sound_style 存储键。 */
 @Composable
 private fun KeySoundStyleSetting() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = com.kingzcheung.xime.settings.SettingsPreferences.getPrefsPublic(context)
     val key = com.kingzcheung.xime.service.FeedbackManager.KEY_SOUND_STYLE
+    val feedback = androidx.compose.runtime.remember {
+        com.kingzcheung.xime.service.FeedbackManager(context.applicationContext).also { it.initialize() }
+    }
+    androidx.compose.runtime.DisposableEffect(feedback) { onDispose { feedback.release() } }
+
     // 以前选过已删的「清脆」（crisp）按默认显示，和 FeedbackManager 的处理一致。
     var style by androidx.compose.runtime.remember {
         androidx.compose.runtime.mutableStateOf(com.kingzcheung.xime.service.FeedbackManager.resolveKeySoundStyle(
@@ -472,17 +597,220 @@ private fun KeySoundStyleSetting() {
             // 标题按两行算：「Rain75 紫薇轴」在窄屏要换行才放得下。
             HAPTIC_CARD_TEXT_HEIGHT.toDp() + MaterialTheme.typography.bodyMedium.lineHeight.toDp() * 2
         } + 4.dp + 32.dp + 6.dp + 4.dp
-        Row(modifier = Modifier.fillMaxWidth().height(maxOf(104.dp, rowHeight)),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(Triple("mahjong", "Rain75 紫薇轴", "▣" to "默认 · 线性轴"), Triple("default", "经典音色", "♪" to "屏幕键盘原音")).forEach { (value, label, art) ->
-                IllustratedChoiceCard(label, style == value, onClick = {
-                    style = value
-                    prefs.edit().putString(key, value).apply()
-                }, modifier = Modifier.weight(1f), tag = "key-sound-style:$value", titleMaxLines = 2) {
-                    val primary = MaterialTheme.colorScheme.primary
-                    Text(art.first, fontSize = 20.sp, lineHeight = 24.sp, color = primary)
-                    Spacer(Modifier.height(4.dp))
-                    Text(art.second, fontSize = 12.sp, lineHeight = 16.sp, color = primary, maxLines = 1)
+        val options = listOf(
+            Triple(com.kingzcheung.xime.service.FeedbackManager.STYLE_MAHJONG, "Rain75 紫薇轴", "▣" to "默认 · 线性轴"),
+            Triple(com.kingzcheung.xime.service.FeedbackManager.STYLE_ARCTIC_FOX, "极地狐轴", "◈" to "清脆 · 段落轴"),
+            Triple(com.kingzcheung.xime.service.FeedbackManager.STYLE_DEFAULT, "经典音色", "♪" to "屏幕键盘原音"),
+            Triple(com.kingzcheung.xime.service.FeedbackManager.STYLE_CUSTOM, "自定义音效", "⊕" to "导入音频文件"),
+        )
+        options.chunked(2).forEachIndexed { rowIndex, pair ->
+            if (rowIndex > 0) Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().height(maxOf(104.dp, rowHeight)),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                pair.forEach { (value, label, art) ->
+                    IllustratedChoiceCard(
+                        label,
+                        style == value,
+                        onClick = {
+                            style = value
+                            prefs.edit().putString(key, value).apply()
+                            feedback.playKeySound("standard")
+                        },
+                        modifier = Modifier.weight(1f),
+                        tag = "key-sound-style:$value",
+                        titleMaxLines = 2,
+                    ) {
+                        val primary = MaterialTheme.colorScheme.primary
+                        Text(art.first, fontSize = 20.sp, lineHeight = 24.sp, color = primary)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            art.second,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            color = primary,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+        if (style == com.kingzcheung.xime.service.FeedbackManager.STYLE_CUSTOM) {
+            Spacer(modifier = Modifier.height(12.dp))
+            CustomKeySoundPanel(feedback)
+        }
+    }
+}
+
+@Composable
+private fun CustomKeySoundPanel(feedback: com.kingzcheung.xime.service.FeedbackManager) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var slots by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf(com.kingzcheung.xime.service.CustomKeySounds.readStatus(context.filesDir))
+    }
+    var importing by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var pendingSlot by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf<com.kingzcheung.xime.service.KeySoundSlot?>(null)
+    }
+
+    val packPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        importing = true
+        scope.launch {
+            val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { com.kingzcheung.xime.service.CustomKeySounds.importPackFromRecording(context, uri) }
+            }
+            importing = false
+            result.onSuccess { imported ->
+                slots = com.kingzcheung.xime.service.CustomKeySounds.readStatus(context.filesDir)
+                val msg = if (imported.size >= 4) "已从录音生成 4 个按键音效" else "已导入到普通键"
+                com.kingzcheung.xime.ui.i18n.UiToast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                kotlinx.coroutines.delay(60)
+                feedback.playKeySound("standard")
+            }.onFailure { err ->
+                com.kingzcheung.xime.ui.i18n.UiToast.makeText(
+                    context,
+                    "导入音效失败：${err.message ?: "无法解析音频"}",
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
+
+    val slotPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        val target = pendingSlot
+        pendingSlot = null
+        if (uri == null || target == null) return@rememberLauncherForActivityResult
+        importing = true
+        scope.launch {
+            val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { com.kingzcheung.xime.service.CustomKeySounds.importSlot(context, uri, target) }
+            }
+            importing = false
+            result.onSuccess {
+                slots = com.kingzcheung.xime.service.CustomKeySounds.readStatus(context.filesDir)
+                com.kingzcheung.xime.ui.i18n.UiToast.makeText(
+                    context,
+                    "已更新${target.label}音效",
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+                kotlinx.coroutines.delay(60)
+                feedback.playKeySound(target.id)
+            }.onFailure { err ->
+                com.kingzcheung.xime.ui.i18n.UiToast.makeText(
+                    context,
+                    "导入音效失败：${err.message ?: "无法解析音频"}",
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = "支持 WAV / M4A / MP3 / OGG / FLAC，自动裁除空白并统一响度。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            androidx.compose.material3.OutlinedButton(
+                onClick = { if (!importing) packPicker.launch(arrayOf("audio/*")) },
+                enabled = !importing,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(if (importing) "正在处理音频…" else "从录音生成整套")
+            }
+            if (slots.isNotEmpty()) {
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        com.kingzcheung.xime.service.CustomKeySounds.clearAll(context)
+                        slots = emptyMap()
+                    },
+                    enabled = !importing,
+                ) {
+                    Text("清除全部")
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        com.kingzcheung.xime.service.KeySoundSlot.entries.forEach { slot ->
+            val info = slots[slot]
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(slot.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    if (info != null) {
+                        com.kingzcheung.xime.ui.i18n.UntranslatedContent {
+                            Text(
+                                text = "${info.sourceName} · ${info.durationMs} ms",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                        }
+                    } else {
+                        val fallbackHint = if (slot == com.kingzcheung.xime.service.KeySoundSlot.STANDARD) {
+                            "未导入（暂用 Rain75 紫薇轴）"
+                        } else {
+                            "未单独设置（跟随普通键）"
+                        }
+                        Text(
+                            text = fallbackHint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (info != null) {
+                    androidx.compose.material3.TextButton(
+                        onClick = { feedback.playKeySound(slot.id) },
+                        enabled = !importing,
+                    ) {
+                        Text("试听")
+                    }
+                }
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        if (!importing) {
+                            pendingSlot = slot
+                            slotPicker.launch(arrayOf("audio/*"))
+                        }
+                    },
+                    enabled = !importing,
+                ) {
+                    Text(if (info != null) "更换" else "选择音频")
+                }
+                if (info != null && slot != com.kingzcheung.xime.service.KeySoundSlot.STANDARD) {
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            // 设置页和键盘同一个进程：写元数据出错（存储写满）不能让键盘跟着退出。
+                            runCatching { com.kingzcheung.xime.service.CustomKeySounds.clearSlot(context, slot) }
+                                .onFailure { com.kingzcheung.xime.ui.i18n.UiToast.makeText(context, "重置失败，请检查存储空间", android.widget.Toast.LENGTH_SHORT).show() }
+                            slots = com.kingzcheung.xime.service.CustomKeySounds.readStatus(context.filesDir)
+                        },
+                        enabled = !importing,
+                    ) {
+                        Text("重置")
+                    }
                 }
             }
         }

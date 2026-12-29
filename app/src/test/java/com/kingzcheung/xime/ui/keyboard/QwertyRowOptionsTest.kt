@@ -77,12 +77,17 @@ class QwertyRowOptionsTest {
         // 默认关：任何布局都和以前一样。
         assertFalse(syllableSplitActive(false, ascii = false, profile = pinyin))
         assertTrue(syllableSplitActive(true, ascii = false, profile = pinyin))
-        // 14 键全拼、双拼 26/14 键同样有拼音音节。
-        for (id in listOf("pinyin_14jian", "double_pinyin_flypy", "double_pinyin_flypy_14jian"))
+        // 14 键全拼、双拼 26/14 键以及仓颉（五代/速成）同样支持 ' 分词。
+        for (id in listOf("pinyin_14jian", "double_pinyin_flypy", "double_pinyin_flypy_14jian", "cyime_cangjie", "cyime_quick"))
             assertTrue(id, syllableSplitActive(true, ascii = false, profile = InputProfiles.describe(id)))
-        // 英文状态、注音、仓颉、日文没有拼音音节：反例，开关开着也不加。
+        // 仓颉组字时 Shift 默认就是分词键，无需额外开拼音的 Shift 分词开关；英文态或拼音仍按开关走。
+        assertTrue(cangjieComposingSplitActive(ascii = false, profile = InputProfiles.describe("cyime_cangjie")))
+        assertTrue(cangjieComposingSplitActive(ascii = false, profile = InputProfiles.describe("cyime_quick")))
+        assertFalse(cangjieComposingSplitActive(ascii = true, profile = InputProfiles.describe("cyime_cangjie")))
+        assertFalse(cangjieComposingSplitActive(ascii = false, profile = pinyin))
+        // 英文状态、注音、日文没有 ' 分词：反例，开关开着也不加。
         assertFalse(syllableSplitActive(true, ascii = true, profile = pinyin))
-        for (id in listOf("cyime_zhuyin", "cyime_cangjie", "japanese"))
+        for (id in listOf("cyime_zhuyin", "japanese"))
             assertFalse(id, syllableSplitActive(true, ascii = false, profile = InputProfiles.describe(id)))
     }
 
@@ -145,7 +150,7 @@ class QwertyRowOptionsTest {
         assertFalse(apostropheSplitActive(false, ascii = true, profile = pinyin))
         // 中文键盘的英文状态、英文、字母语言。
         assertTrue(apostropheSplitActive(true, ascii = true, profile = pinyin))
-        for (id in listOf(com.kingzcheung.xime.settings.InputModes.ENGLISH, "french", "italian", "german", "spanish", "malay"))
+        for (id in listOf(com.kingzcheung.xime.settings.InputModes.ENGLISH, "french", "italian", "portuguese", "german", "spanish", "malay"))
             assertTrue(id, apostropheSplitActive(true, ascii = false, profile = InputProfiles.describe(id)))
         // 反例：中文打拼音（那时是分词）、俄语韩语、日语罗马字、英文单词方案（字母先进组字区）。
         // 越南语打词时字母会换成带声调的，Shift 也不当撇号。

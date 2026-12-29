@@ -21,14 +21,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalView
 import kotlinx.coroutines.delay
 import com.kingzcheung.xime.ui.theme.BackgroundImageSlot
 import com.kingzcheung.xime.ui.theme.BackgroundMotionPath
 import com.kingzcheung.xime.ui.theme.KeyboardBackgroundMotion
 import com.kingzcheung.xime.ui.theme.LocalGlassTopFeather
-import com.kingzcheung.xime.ui.theme.drawUnderTopFeather
+import com.kingzcheung.xime.ui.theme.liveWindowPosition
+import com.kingzcheung.xime.ui.theme.maskTopFeather
 
 /**
  * 动态背景时键盘本体的背景图：放在键盘内容最底下的一层，图由 [slot] 提供（keyboardBackground 在原来的位置不再画图）。
@@ -46,19 +47,27 @@ internal fun BoxScope.KeyboardBackgroundMotionLayer(
     /** 悬浮键盘：往下多画到拖动条底，见 [FloatingBackgroundBleed]。 */
     bleedPx: Int = 0,
 ) {
-    val root = LocalView.current.rootView
+    val view = LocalView.current
+    val root = view.rootView
     val feather = LocalGlassTopFeather.current?.takeIf { glass && it.windowRoot === root }
-    var origin by remember { mutableStateOf(Offset.Zero) }
+    val windowLoc = remember { IntArray(2) }
+    var rootOrigin by remember { mutableStateOf(Offset.Zero) }
+    val featherActive = feather?.top?.value != null
     Box(
         Modifier.matchParentSize()
             .bleedBottomOut(bleedPx)
-            .onGloballyPositioned { origin = it.positionInWindow() }
+            .onGloballyPositioned { rootOrigin = it.positionInRoot() }
             .clipToBounds()
+            .graphicsLayer {
+                compositingStrategy = if (featherActive) androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                    else androidx.compose.ui.graphics.CompositingStrategy.Auto
+            }
             .drawWithContent {
-                val featherTop = feather?.top?.value?.minus(origin.y)
-                if (featherTop == null) drawContent()
-                else drawUnderTopFeather(featherTop, feather.heightPx) { this@drawWithContent.drawContent() }
+                drawContent()
+                val featherTop = feather?.localTop(view, rootOrigin.y, windowLoc)
+                if (featherTop != null) maskTopFeather(featherTop, feather.heightPx)
                 // 与 splitGapCutout 一样清掉中缝；那边清的是图层下面的底色，这里清图层画上来的图。
+                val origin = view.liveWindowPosition(rootOrigin, windowLoc)
                 splitGap?.cutout(origin.y + size.height)?.let { cutout ->
                     cutout.translate(Offset(-origin.x, -origin.y))
                     drawPath(cutout, Color.Transparent, blendMode = BlendMode.Clear)
@@ -72,8 +81,10 @@ internal fun BoxScope.KeyboardBackgroundMotionLayer(
                     applyMotionPose(t, slot.frame() ?: Rect(Offset.Zero, size))
                 }
         ) {
-            // 换图时旧图垫在下面，新图在自己的一层里淡入；淡完旧图就丢掉，平时只有一层。
-            if (slot.previousDraw != null) Box(Modifier.fillMaxSize().drawBehind { slot.previousDraw?.invoke(this) })
+            // 换图时旧图垫在下面，新图在自己的一层里淡入；淡完旧图就丢掉。
+            // 始终保留底层节点在绘制阶段读 previousDraw：SideEffect 同步置 previousDraw 与 fade=0f 时，
+            // 当帧即可画出旧图，不再出现「新图 alpha=0 且旧图节点尚未入树」的整帧空白闪白。
+            Box(Modifier.fillMaxSize().drawBehind { slot.previousDraw?.invoke(this) })
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = slot.fade.floatValue }.drawBehind { slot.draw?.invoke(this) })
         }
         // 放大、缩小走到头后渐变回起点：起点的样子在这一层淡入（平时不透明度 0，渲染线程直接跳过不画）。

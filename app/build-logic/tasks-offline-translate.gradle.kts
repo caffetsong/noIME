@@ -72,7 +72,7 @@ val prepareOfflineTranslateLibraries by tasks.registering {
             val pending = File(target.parentFile, "$name.download")
             try {
                 val urls = listOf("https://github.com/Cyletix/CyIME/releases/download/models/$name",
-                    "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/$name")
+                    "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/models/translate/$name")
                 val fetched = urls.any { url ->
                     runCatching { offlineTranslateDownload(url, pending, "offline translation library $abi") }.isSuccess &&
                         offlineTranslateSha256(pending) == hash
@@ -80,7 +80,9 @@ val prepareOfflineTranslateLibraries by tasks.registering {
                 if (!fetched) {
                     // Building from source without the prebuilt library: the APK is still usable, only offline
                     // translation reports itself unsupported on this ABI (GitHub #377). Release builds still need it.
-                    val release = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
+                    // Only the throwaway package of the emulator check (scripts/p0_gate.py --emulator-substitute) goes without.
+                    val release = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) } &&
+                        providers.gradleProperty("cyime.emulatorCheck").orNull != "true"
                     check(!release) { "offline translation library $abi unavailable or SHA-256 mismatch: $name" }
                     logger.warn("offline translation library $abi unavailable ($name); building without offline translation for $abi")
                     return@forEach

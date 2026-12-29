@@ -57,7 +57,14 @@ public final class DocumentOcrPipeline implements AutoCloseable {
     private DocumentOcrPipeline(ModelSource det, ModelSource recSource, AlphabetSource alphabetSource)
             throws OrtException, IOException {
         try (OrtSession.SessionOptions options = new OrtSession.SessionOptions()) {
-            options.setIntraOpNumThreads(2);
+            boolean xnnpackEnabled = false;
+            try {
+                options.addXnnpack(Collections.singletonMap("intra_op_num_threads", "2"));
+                xnnpackEnabled = true;
+            } catch (Throwable ignored) {
+                // Desktop or minimal ORT builds without XNNPACK fall back to the 2-thread CPU pool.
+            }
+            options.setIntraOpNumThreads(xnnpackEnabled ? 1 : 2);
             options.setInterOpNumThreads(1);
             options.addConfigEntry("session.intra_op.allow_spinning", "0");
             options.addConfigEntry("session.inter_op.allow_spinning", "0");

@@ -44,7 +44,7 @@ internal fun candidateTextWidths(
     MultiParagraphIntrinsics(
         annotatedString = text,
         style = resolveDefaults(style, layoutDirection),
-        placeholders = emptyList(),
+        placeholders = ExtHanGlyphs.placeholdersFor(text),
         density = density,
         fontFamilyResolver = fontFamilyResolver,
     ).maxIntrinsicWidth

@@ -34,6 +34,8 @@ internal class EditorCursor(private val clock: () -> Long = { System.nanoTime() 
     private var pendingAnchor: Int? = null
     private var pendingFrom: Int = 0
     private var pendingAt: Long = 0
+    /** 这个输入框不收反向选区，见 [hostKeepsDirection]。 */
+    private var reverseIgnored = false
     // 拖动移光标（[moveWithFeedback]）时读一次输入框文字，之后每格按这份文字算位置、只发 setSelection。
     // 原来每格都向宿主要一次全文（阻塞等宿主主线程），B 站放视频时一次约 130 ms，滑几格就落后半秒（用户 10-31）。
     // 拖动中文字不变；宿主报来的选区不是自己设的（打了字、宿主自己改了）、换了输入框、做了别的编辑操作或停顿过久就丢掉重读。
@@ -114,10 +116,15 @@ internal class EditorCursor(private val clock: () -> Long = { System.nanoTime() 
     }
 
     private fun freshSnapshot(ic: InputConnection): ExtractedText? =
-        runCatching { ic.getExtractedText(ExtractedTextRequest(), 0) }.getOrNull()?.takeIf {
+        if (TerminalEditor.remoteScreen && ic is TrackedInputConnection) null
+        else runCatching { ic.getExtractedText(ExtractedTextRequest(), 0) }.getOrNull()?.takeIf {
             val length = it.text?.length ?: return@takeIf false
             it.startOffset >= 0 && it.selectionStart in 0..length && it.selectionEnd in 0..length
-        } ?: surroundingSnapshot(ic)
+        } ?: if (emptyShell(ic)) null else surroundingSnapshot(ic)
+
+    /** 投屏、远程桌面的空壳连接：读到的空串不说明任何事，光标只能靠方向键让对面去移（#732）。 */
+    private fun emptyShell(ic: InputConnection): Boolean =
+        ic is TrackedInputConnection && (TerminalEditor.remoteScreen || ic.emptyShell())
 
     private fun dragSnapshot(ic: InputConnection): ExtractedText? {
         val now = clock()
@@ -183,6 +190,7 @@ internal class EditorCursor(private val clock: () -> Long = { System.nanoTime() 
     private fun bind(ic: InputConnection) {
         if (connection !== ic) {
             connection = ic
+            reverseIgnored = false
             resetSelection()
             dropDragText()
             reportedStart = null
@@ -248,13 +256,28 @@ internal class EditorCursor(private val clock: () -> Long = { System.nanoTime() 
             val current = snapshot(ic)
             val hasSelection = current?.let { it.selectionStart != it.selectionEnd }
                 ?: runCatching { !ic.getSelectedText(0).isNullOrEmpty() }.getOrDefault(false)
-            val adjacent = runCatching {
-                if (steps < 0) ic.getTextBeforeCursor(1, 0) else ic.getTextAfterCursor(1, 0)
-            }.getOrNull()
-            if (!hasSelection && adjacent?.isEmpty() == true) return moved
+            // 有选区、不扩选时方向键只是折叠选区，宿主不会把焦点移走；其余情况到头了就停（#403）。
+            if ((selecting || !hasSelection) && sideHasText(ic, steps < 0) { current } == false) return moved
             moved = sendDirection(ic, key, selecting) || moved
         }
         return moved
+    }
+
+    /**
+     * 光标这一侧还有没有字：true 有，false 确定没有（到头了），null 读不出。
+     * 键盘自己发方向键移光标之前都先问这一处：文首再发左、文末再发右，宿主会把焦点移到别的控件，键盘跟着收起
+     * （#403 小米笔记滑到句末；1.15.107 只堵了「读得到文字、原地设光标被拒」一种，宿主不收设光标、目标又不在原地时
+     * 照样退回方向键，1.16.11/1.16.12 用户又报）。先问宿主光标旁边那一个字；宿主给 null 时看读得到的文字，
+     * 光标已在文字末尾（文首）就算到头。两样都读不出才是 null，由调用方决定（这时只能交给宿主）。
+     */
+    private fun sideHasText(ic: InputConnection, backwards: Boolean, extracted: () -> ExtractedText?): Boolean? {
+        if (emptyShell(ic)) return null
+        runCatching { if (backwards) ic.getTextBeforeCursor(1, 0) else ic.getTextAfterCursor(1, 0) }
+            .getOrNull()?.let { return it.isNotEmpty() }
+        val current = extracted() ?: return null
+        val text = current.text ?: return null
+        return if (backwards) current.startOffset + minOf(current.selectionStart, current.selectionEnd) > 0
+            else maxOf(current.selectionStart, current.selectionEnd) < text.length
     }
 
     /**
@@ -263,10 +286,14 @@ internal class EditorCursor(private val clock: () -> Long = { System.nanoTime() 
      * 读得到光标那一侧已经没有字（文首按左/上、文末按右/下）时不交，免得焦点跳出输入框。
      */
     fun movePhysical(ic: InputConnection, keyCode: Int, selecting: Boolean = false,
-        byWord: Boolean = false, toBoundary: Boolean = false, lines: VisualLines? = null): Boolean {
+        byWord: Boolean = false, toBoundary: Boolean = false, lines: VisualLines? = null, multiLine: Boolean = false): Boolean {
         val backwards = keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_UP
         val horizontal = keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
         val direction = if (backwards) -1 else 1
+        // 应用的多行输入框：上下键按屏幕上的视觉行走，只有宿主知道怎么折行，交给宿主（同编辑面板的 [moveLine]）。
+        // 自己按 \n 算段落，一整段没换行的长文字里上键直接到 0、下键直接到末尾（#1058）。文首按上、文末按下不发，不让焦点跳走。
+        if (!byWord && !toBoundary && !horizontal && lines == null && multiLine)
+            return sendHostMove(ic, keyCode, selecting, guardEdge = true)
         if (!byWord && !toBoundary) {
             val moved = if (horizontal) move(ic, direction, selecting, allowKeyEventFallback = false)
                 else moveVertical(ic, direction, selecting, lines)
@@ -292,10 +319,7 @@ internal class EditorCursor(private val clock: () -> Long = { System.nanoTime() 
 
     /** 自己没移动时交给宿主；光标这一侧确定没有字时不交（自己没动是因为到头了）。 */
     private fun hostArrow(ic: InputConnection, keyCode: Int, backwards: Boolean, selecting: Boolean): Boolean {
-        val adjacent = runCatching {
-            if (backwards) ic.getTextBeforeCursor(1, 0) else ic.getTextAfterCursor(1, 0)
-        }.getOrNull()
-        if (adjacent?.isEmpty() == true) return false
+        if (sideHasText(ic, backwards) { snapshot(ic) } == false) return false
         dropDragText()
         return sendKeyPair(ic, keyCode, selecting)
     }
@@ -399,7 +423,7 @@ internal class EditorCursor(private val clock: () -> Long = { System.nanoTime() 
     fun moveLine(ic: InputConnection, direction: Int, selecting: Boolean = false, multiLine: Boolean = false,
         lines: VisualLines? = null): Boolean {
         if (direction == 0) return false
-        if (lines != null || !multiLine) return moveVertical(ic, direction, selecting, lines)
+        if (lines != null || (!multiLine && !emptyShell(ic))) return moveVertical(ic, direction, selecting, lines)
         val key = if (direction < 0) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN
         return sendHostMove(ic, key, selecting, guardEdge = true)
     }
@@ -436,17 +460,34 @@ internal class EditorCursor(private val clock: () -> Long = { System.nanoTime() 
             if (selecting) syncSelection(extracted)
             val position = if (selecting) active!! else if (backwards) start else end
             if (guardEdge && atDocumentEdge(ic, position, start, end, backwards)) return false
-            if (selecting && active!! < anchor!!) return moveLeftActiveEnd(ic, key, extracted)
+            if (selecting && active!! < anchor!! && !hostKeepsDirection(ic, extracted)) return moveLeftActiveEnd(ic, key, extracted)
         } else if (guardEdge) {
             val adjacent = runCatching {
                 if (backwards) ic.getTextBeforeCursor(1, 0) else ic.getTextAfterCursor(1, 0)
             }.getOrNull()
-            if (adjacent.isNullOrEmpty()) return false
+            if (adjacent.isNullOrEmpty() && !emptyShell(ic)) return false
         }
         return sendKeyPair(ic, key, selecting)
     }
 
-    /** 活动端在锚点左边：折叠到活动端，发不带 Shift 的键，宿主报来新位置时由 [observeSelection] 接回锚点。 */
+    /**
+     * 往左、往上选时，宿主记不记得哪一头在动。普通 EditText 记得（自己报的选区就是右、左），按住 Shift 直接发键就对，
+     * 不用先折叠再接回来；折叠那一下选区会消失，长按连续走时一直闪，宿主回报慢了选区还会丢（#1158）。
+     * 选区是自己按小、大顺序设的就照方向重设一次再读回来看；不收反向选区的（WebView）记下来，这个输入框里不再试。
+     */
+    private fun hostKeepsDirection(ic: InputConnection, extracted: ExtractedText): Boolean {
+        if (extracted.selectionStart > extracted.selectionEnd) return true
+        if (reverseIgnored) return false
+        val fixed = anchor ?: return false
+        val moving = active ?: return false
+        val kept = runCatching { ic.setSelection(fixed, moving) }.getOrDefault(false) && freshSnapshot(ic)?.let {
+            it.startOffset + it.selectionStart == anchor && it.startOffset + it.selectionEnd == active
+        } == true
+        if (!kept) reverseIgnored = true
+        return kept
+    }
+
+    /** 活动端在锚点左边、宿主又不记方向：折叠到活动端，发不带 Shift 的键，宿主报来新位置时由 [observeSelection] 接回锚点。 */
     private fun moveLeftActiveEnd(ic: InputConnection, key: Int, extracted: ExtractedText): Boolean {
         val from = active!!
         val local = from - extracted.startOffset

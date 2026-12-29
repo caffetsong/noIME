@@ -74,6 +74,40 @@ class GlideTracker(
         const val HOLD_MS = 300L
         // 不低于解码器的最短轨迹，否则接管后会吞掉没有候选的短划。
         const val MIN_SPAN_KEYS = GlideDecoder.MIN_PATH_KEYS
+
+        /** 由实际渲染的物理按键列表（含 14/17/18 键、乱序十七、分体及自建合并键）构造触摸追踪器。 */
+        fun fromPhysicalKeys(
+            physicalKeys: List<GlidePhysicalKey>,
+            touchSlop: Float,
+            x: Float,
+            y: Float,
+            downTime: Long,
+            holdMs: Long = HOLD_MS,
+        ): GlideTracker {
+            val map = LinkedHashMap<Char, LetterKeyRect>(physicalKeys.size)
+            physicalKeys.forEachIndexed { index, key ->
+                map[(0x0100 + index).toChar()] = key.rect
+            }
+            return GlideTracker(map, touchSlop, x, y, downTime, holdMs)
+        }
+    }
+}
+
+/** 物理键版短划误触还原：轨迹过短且未能高置信成词时，还原为起点命中的物理按键（供 26 键与合并键统一回退点按）。 */
+fun shortGlideTapPhysicalKey(
+    physicalKeys: List<GlidePhysicalKey>,
+    xs: FloatArray,
+    ys: FloatArray,
+): GlidePhysicalKey? {
+    if (xs.isEmpty() || xs.size != ys.size || physicalKeys.isEmpty()) return null
+    val unit = physicalKeys.map { minOf(it.rect.width, it.rect.height) }.sorted().let { it.getOrNull(it.size / 2) } ?: return null
+    if (unit <= 0f) return null
+    var length = 0f
+    for (i in 1 until xs.size) length += kotlin.math.hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1])
+    if (length >= SHORT_GLIDE_TAP_KEYS * unit) return null
+    return physicalKeys.firstOrNull { k ->
+        val r = k.rect
+        xs[0] >= r.x && xs[0] < r.x + r.width && ys[0] >= r.y && ys[0] < r.y + r.height
     }
 }
 

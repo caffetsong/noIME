@@ -88,12 +88,67 @@ internal fun fourteenMBorrowedWeight(sideKeyWeight: Float, deleteKeyWeight: Floa
 internal fun isHoneycomb(rows: List<List<String>>): Boolean =
     rows.map { it.size } == com.kingzcheung.xime.settings.CustomKeyboardLayout.HONEYCOMB_ROWS
 
+/** ClearFlow 5×6 ortholinear swipe grid: 4/6/6/6/4 letters flanked by dual-space sidebars. */
+internal fun isClearFlow(rows: List<List<String>>): Boolean =
+    rows.map { it.size } == com.kingzcheung.xime.settings.CustomKeyboardLayout.CLEARFLOW_ROWS
+
 /** Seven columns; the third row puts Shift and delete in the two half-key margins. */
 internal val HoneycombRowGeometry = LetterRowGeometry(0f, .5f, deleteKeyWeight = .5f, bottomLetterWeight = 6f)
 
 internal fun letterKeyboardColumns(rows: List<List<String>>, fourteenKey: Boolean): Float =
-    letterKeyboardFrame(rows)?.columns ?: if (isHoneycomb(rows)) 7f
-    else if (fourteenKey) 10f else rows.firstOrNull()?.size?.toFloat() ?: 10f
+    letterKeyboardFrame(rows)?.columns ?: when {
+        isHoneycomb(rows) -> 7f
+        isClearFlow(rows) -> 8.5f
+        fourteenKey -> 10f
+        else -> rows.firstOrNull()?.size?.toFloat() ?: 10f
+    }
+
+/**
+ * 字母/网格键盘主体行数（不含上方可选数字行）：
+ * ClearFlow 自身 5 行（无独立底排），其余为字母行数加 1 排控制行（普通 26/14 键 4 行，蜂窝/注音 5 行）。
+ */
+internal fun letterKeyboardBodyRows(rows: List<List<String>>): Float = when {
+    isClearFlow(rows) -> 5f
+    rows.isEmpty() -> 4f
+    else -> (rows.size + 1).toFloat()
+}
+
+/**
+ * 当前字母/合并键布局中主按键的典型宽度份数（以 [columns] 划分的单位格计）：
+ * - 普通 26 键、ClearFlow、蜂窝、注音、俄语、乱序 17 键等单键均分网格返回 1f；
+ * - 14 键（qw/er/ty/ui/op）返回 2f；17/18 键无加权首行按实际等分键宽换算；
+ * - 自建合并/调宽布局按各字母键在所属行的实际占比（单位格）取中位数，反映大多数主按键的真实宽度。
+ */
+internal fun letterKeyboardRepresentativeSpan(
+    rows: List<List<String>>,
+    columns: Float,
+    fourteenKey: Boolean,
+    customLayout: com.kingzcheung.xime.settings.CustomKeyboardLayout? = null,
+    evenMerged: Boolean = false,
+): Float {
+    if (rows.isEmpty() || columns <= 0f || isClearFlow(rows) || isHoneycomb(rows)) return 1f
+    val weighted = customLayout != null || fourteenKey
+    if (!weighted) {
+        val firstSize = rows.firstOrNull()?.size ?: return 1f
+        if (firstSize <= 0) return 1f
+        return columns / firstSize.toFloat()
+    }
+    val frame = letterKeyboardFrame(rows)
+    val keySpans = buildList {
+        rows.forEachIndexed { index, row ->
+            if (row.isEmpty()) return@forEachIndexed
+            val nominal = frame?.rowUnits?.getOrNull(index)?.toFloat()
+                ?: row.sumOf { it.length }.toFloat().coerceAtLeast(1f)
+            val raw = row.map { customLayout?.widths?.get(it) ?: letterKeySpan(it, weighted = true, evenMerged = evenMerged) }
+            val total = raw.sum().coerceAtLeast(0.001f)
+            raw.forEach { span -> add(span * nominal / total) }
+        }
+    }
+    if (keySpans.isEmpty()) return 1f
+    val sorted = keySpans.sorted()
+    val mid = sorted.size / 2
+    return if (sorted.size % 2 == 1) sorted[mid] else (sorted[mid - 1] + sorted[mid]) / 2f
+}
 
 /**
  * 底排一律用 26 键那套比例：符号、数字、标点、地球、回车的宽度和位置都和 26 键一样，「，」「。」照同一个开关，

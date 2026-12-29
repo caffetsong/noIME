@@ -47,8 +47,9 @@ class RoomFloorTest {
 
     @Test fun `a hot microphone's room lies flat`() {
         val raw = frames(room(6.0, -45.0))
-        // The phone's case: the room alone used to fill the window and stand as a wave.
-        assertTrue(raw.drop(30).all { (_, b) -> b.max() > .3f })
+        // The phone's case: the room alone used to fill the window and stand as a wave. On the 32 mel
+        // bands (12-14) the hum's own band stands well inside the window, about .28-.33.
+        assertTrue(raw.drop(30).all { (_, b) -> b.max() > .25f })
         val floor = RoomFloor()
         val out = raw.map { (_, b) -> floor.above(b) }
         assertTrue(out.drop(15).all { b -> b.max() < .06f })

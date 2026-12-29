@@ -38,6 +38,27 @@ object KeyboardPanelLaunch {
             return InputModes.defaultModeOrder.firstOrNull { matches(InputProfiles.current(it)) }
         }
     }
+    /**
+     * 「按键与手势」的「试键盘」弹出页面上选中的那种键盘（他 12-18）：试打框带着要试的方案，输入法只在这个框里用它，
+     * 不写当前布局、不进各语言的选择记录（见 [com.kingzcheung.xime.service.EditorSessionInputPolicy]）。
+     * [keysOnly]：方案没部署（没启用，或 17、18 键这种要另外下载的），引擎打不了字，只画它的键来试手势。
+     */
+    internal data class Trial(val schemaId: String, val keysOnly: Boolean = false) {
+        val option: String get() = "$TRIAL_EDITOR/${if (keysOnly) "keys" else "typing"}/$schemaId"
+
+        companion object {
+            private const val TRIAL_EDITOR = "com.cyletix.cyime.settings.trial"
+
+            fun parse(option: String?): Trial? {
+                val parts = option?.split('/', limit = 3)?.takeIf { it.size == 3 && it[0] == TRIAL_EDITOR } ?: return null
+                return Trial(parts[2].ifBlank { return null }, keysOnly = parts[1] == "keys")
+            }
+
+            /** 只认本应用自己的试打框，别的应用写同样的内容不算。 */
+            fun from(info: EditorInfo?, packageName: String): Trial? =
+                info?.takeIf { it.packageName == packageName }?.let { parse(it.privateImeOptions) }
+        }
+    }
     internal var previewVisible by mutableStateOf(false)
     /** 只读预览键盘被点了：设置页据此打开试打框（真实输入框），键盘随即能打字（11-01「根本点不了」）。 */
     internal var typingRequested by mutableStateOf(false)

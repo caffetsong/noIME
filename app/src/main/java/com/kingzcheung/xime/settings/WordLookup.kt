@@ -43,6 +43,8 @@ data class WordLookupResult(
     val keyboards: List<LookupKeyboard>,
     /** 和 [keyboards] 一一对应。 */
     val candidates: List<List<LookupCandidate>>,
+    /** 已进入拼音词库（内置词库、已应用的导入词库或用户学习词库）；仅在「我的短语」设了简码时为 false。 */
+    val inPinyinDict: Boolean = builtInWeight != null || learned,
 ) {
     /** 词库、我的短语、学到的词里都没有。 */
     val unlisted: Boolean get() = sources.isEmpty() && !learned
@@ -55,6 +57,41 @@ data class WordLookupResult(
 /** 不碰 Android 和引擎的部分，单测直接测。 */
 internal object WordLookupCore {
     const val CANDIDATE_LIMIT = 20
+    const val MAX_PHRASE_PINYIN_CHARS = 12
+
+    /** 2–12 个纯汉字的短语（常见人名、专有名词）可直接联动加入拼音词库，让全拼、简拼、双拼、九键与整句都能打出。 */
+    fun isPinyinLearnablePhrase(word: String): Boolean =
+        word.trim().isDictionaryHanWord(min = 2, max = MAX_PHRASE_PINYIN_CHARS)
+
+    /**
+     * 校验并规范化手动或自动注上的拼音（允许空格、撇号、声调或连写），返回按空格隔开的音节串，无效返回 null。
+     * 用户显式写了空格或撇号分隔时严格按分段数校验，防止把少打一字的 `zhang xiao` 错拆成 `zhang xi ao`。
+     */
+    fun normalizePinyinReading(raw: String, charCount: Int): String? {
+        if (charCount <= 0) return null
+        val cleaned = TxtCellDictionary.toneless(raw.trim().lowercase())
+            .replace('ü', 'v').replace("u:", "v")
+        if (cleaned.isEmpty() || !cleaned.all { it in 'a'..'z' || it == ' ' || it == '\'' }) return null
+        if (' ' in cleaned || '\'' in cleaned) {
+            val parts = cleaned.split(' ', '\'').filter { it.isNotEmpty() }
+                .map { if (it == "lue" || it == "nue") it.replace('u', 'v') else it }
+            if (parts.size != charCount || !parts.all { it in DoublePinyinScheme.SYLLABLES }) return null
+            return parts.joinToString(" ")
+        }
+        return TxtCellDictionary.syllables(cleaned, charCount)
+    }
+
+    /** 按本机内置词库（及生僻字表）给短语自动注音，多音字按常用读音；注不出返回空串。 */
+    fun readingFromRimeDir(rimeDir: File, word: String): String {
+        val target = word.trim()
+        if (!isPinyinLearnablePhrase(target)) return ""
+        val annotator = PinyinAnnotation.fromRimeDir(rimeDir) ?: return ""
+        val wanted = PinyinAnnotation.wanted(listOf(target))
+        val readings = annotator.readings(wanted)
+        val missing = wanted.filterTo(HashSet()) { it.codePointLength() == 1 && it !in readings }
+        val rare = if (missing.isEmpty()) emptyMap() else annotator.rareReadings(missing)
+        return PinyinAnnotation.annotate(target, readings, rare).orEmpty()
+    }
 
     /** 键盘切换按钮上的名字；不是拼音系的键盘（五笔、笔画、注音…）不列。 */
     fun keyboardLabel(scheme: InputScheme, layout: InputLayout): String? {
@@ -147,6 +184,35 @@ object WordLookup {
         val hidden = (engine.getHiddenCandidates() + engine.getSuppressedCandidates()).toSet()
         val pins = engine.listPins()
 
+        val keyboards = keyboardsForReading(context, reading)
+        val rows = keyboards.map { engine.lookupCandidates(it.schemaId, it.code, WordLookupCore.CANDIDATE_LIMIT) }
+
+        val texts = rows.flatten().mapNotNull { it.getOrNull(0)?.takeIf(String::isNotEmpty) }.toSet() + target
+        val builtIn = DictionaryLookup.scan(tables, texts)
+        val inImported = imported.filter { it.applied }.flatMap { DictionaryLookup.scan(listOf(it.file), texts).keys }.toSet()
+        val phraseTexts = phrases.map { it.word }.toSet()
+
+        val candidates = keyboards.mapIndexed { i, keyboard ->
+            val pinned = pins.filter { it.code == keyboard.code && (it.schema.isEmpty() || it.schema == keyboard.schemaId) }
+                .map { it.text }.toSet()
+            WordLookupCore.candidates(rows[i], target, builtIn, inImported, phraseTexts, pinned, hidden)
+        }
+        val sources = buildList {
+            builtIn[target]?.let { add(LookupSource("内置词库", it.weight?.let { w -> "权重 $w" } ?: "有")) }
+            importedHits.forEach { add(LookupSource("导入「${it.name}」", if (it.applied) "已开启" else "未开启")) }
+            if (target in phraseTexts) add(LookupSource("我的短语", phrases.filter { it.word == target }.joinToString("；") { it.code }))
+        }
+        val learned = candidates.any { list -> list.any { it.text == target && it.learned } }
+        return WordLookupResult(
+            word = target, reading = reading, readingGuessed = guessed && builtIn[target] == null,
+            sources = sources, builtInWeight = builtIn[target]?.weight, inPhrases = target in phraseTexts,
+            learned = learned, deleted = target in hidden, keyboards = keyboards, candidates = candidates,
+            inPinyinDict = builtIn[target] != null || importedHits.any { it.applied } || learned,
+        )
+    }
+
+    internal fun keyboardsForReading(context: Context, reading: String): List<LookupKeyboard> {
+        if (reading.isBlank()) return emptyList()
         val keyboards = LinkedHashMap<String, LookupKeyboard>()
         for (schemaId in SchemaManager.getEnabledSchemas(context)) {
             val profile = InputProfiles.describe(schemaId)
@@ -159,29 +225,16 @@ object WordLookup {
                 custom?.let { layout -> layout::encode }) ?: continue
             keyboards[label] = LookupKeyboard(label, schemaId, code)
         }
-        val rows = keyboards.values.map { engine.lookupCandidates(it.schemaId, it.code, WordLookupCore.CANDIDATE_LIMIT) }
+        return keyboards.values.toList()
+    }
 
-        val texts = rows.flatten().mapNotNull { it.getOrNull(0)?.takeIf(String::isNotEmpty) }.toSet() + target
-        val builtIn = DictionaryLookup.scan(tables, texts)
-        val inImported = imported.filter { it.applied }.flatMap { DictionaryLookup.scan(listOf(it.file), texts).keys }.toSet()
-        val phraseTexts = phrases.map { it.word }.toSet()
-
-        val candidates = keyboards.values.mapIndexed { i, keyboard ->
-            val pinned = pins.filter { it.code == keyboard.code && (it.schema.isEmpty() || it.schema == keyboard.schemaId) }
-                .map { it.text }.toSet()
-            WordLookupCore.candidates(rows[i], target, builtIn, inImported, phraseTexts, pinned, hidden)
-        }
-        val sources = buildList {
-            builtIn[target]?.let { add(LookupSource("内置词库", it.weight?.let { w -> "权重 $w" } ?: "有")) }
-            importedHits.forEach { add(LookupSource("导入「${it.name}」", if (it.applied) "已开启" else "未开启")) }
-            if (target in phraseTexts) add(LookupSource("我的短语", phrases.filter { it.word == target }.joinToString("；") { it.code }))
-        }
-        return WordLookupResult(
-            word = target, reading = reading, readingGuessed = guessed && builtIn[target] == null,
-            sources = sources, builtInWeight = builtIn[target]?.weight, inPhrases = target in phraseTexts,
-            learned = candidates.any { list -> list.any { it.text == target && it.learned } },
-            deleted = target in hidden, keyboards = keyboards.values.toList(), candidates = candidates,
-        )
+    /** 已删除的字词列表：(字词, true=仅九键屏蔽 / false=全部键盘屏蔽)。全部键盘在前，九键在后。 */
+    suspend fun deletedEntries(context: Context): List<Pair<String, Boolean>> {
+        check(RimeConfigHelper.prepareEngine(context))
+        val engine = RimeEngine.getInstance()
+        val hidden = engine.getHiddenCandidates()
+        val hiddenSet = hidden.toHashSet()
+        return hidden.map { it to false } + engine.getSuppressedCandidates().filterNot { it in hiddenSet }.map { it to true }
     }
 
     /** 「删除」：放进「删掉的候选」名单，所有键盘都不再出。 */
@@ -198,21 +251,43 @@ object WordLookup {
         return restored
     }
 
-    /** 「添加」查不到的词：每个键盘都按这个读音选一次（和打字时选过一样），有一个学会就算成功。 */
-    suspend fun learn(context: Context, word: String, keyboards: List<LookupKeyboard>): Boolean {
+    /**
+     * 「添加」查不到的词或「我的短语」联动加入拼音词库：先在每个启用的拼音/双拼键盘上按读音选一次（和打字选词一致，
+     * 同时更新九键与各方案用户词库）；若含生僻字致前 300 候选选不到，再按 [reading] 直写用户词库兜底。
+     */
+    suspend fun learn(context: Context, word: String, keyboards: List<LookupKeyboard>, reading: String? = null): Boolean {
         if (!RimeConfigHelper.prepareEngine(context)) return false
         val engine = RimeEngine.getInstance()
-        return keyboards.map { engine.learnWord(it.schemaId, it.code, word) }.any { it }
+        val normalized = reading?.let { WordLookupCore.normalizePinyinReading(it, word.codePointLength()) }
+        var ok = keyboards.map { engine.learnWord(it.schemaId, it.code, word) }.any { it }
+        // 兜底写的是现在这个方案的用户词库：只在它本身是这些拼音键盘之一时写，五笔、英文里写了也打不出来。
+        if (!ok && normalized != null && runCatching { engine.getCurrentSchema() }.getOrNull() in keyboards.map { it.schemaId }) {
+            ok = engine.learn("$word\t$normalized\t1") > 0
+        }
+        // 学进的是用户词库：要导出它才进得了热词。
+        if (ok) com.kingzcheung.xime.service.VoiceUserWords.refreshAsync(context, exportLearned = true)
+        return ok
+    }
+
+    /** 短语弹窗「同时加入拼音词库」入口：校验读音后把词写进启用拼音/双拼键盘的用户词库，全拼、简拼与整句立刻可用。 */
+    suspend fun learnPhrase(context: Context, word: String, rawReading: String): Boolean {
+        val target = word.trim()
+        if (!WordLookupCore.isPinyinLearnablePhrase(target)) return false
+        val normalized = WordLookupCore.normalizePinyinReading(rawReading, target.codePointLength()) ?: return false
+        val keyboards = keyboardsForReading(context, normalized)
+        return learn(context, target, keyboards, reading = normalized)
     }
 
     /** 「加入短语」：用词库读音（去空格）加进共用的「我的短语」。 */
     suspend fun addPhrase(context: Context, word: String, reading: String): Boolean {
         val code = reading.filterNot { it == ' ' || it == '\'' }
         if (word.isBlank() || code.isEmpty()) return false
-        val current = PersonalDictManager.loadCustomPhrases(context, null)
-        if (current.any { it.word == word && it.code == code }) return true
-        PersonalDictManager.saveCustomPhrases(context, null, current + DictEntry(word, code, null))
-        PersonalDictManager.applyCustomPhrases(context, null)
+        var added = false
+        PersonalDictManager.editCustomPhrases(context) { current ->
+            if (current.any { it.word == word && it.code == code }) current
+            else { added = true; current + DictEntry(word, code, null) }
+        }
+        if (added) PersonalDictManager.applyCustomPhrases(context, null)
         return true
     }
 

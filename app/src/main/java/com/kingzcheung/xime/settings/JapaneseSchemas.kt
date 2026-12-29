@@ -34,6 +34,9 @@ object JapaneseSchemas {
         "70f8bc1e14caf75ef402f77cb35a79eb21ec73e3521b5f24882e11475099aa7b",
         "3b527b454003606458f56d842aa3206cf9cf11e8b76083ea8fb32aaf56a9a5b6",
         "f5cc54a66cf002e77a6d6be553b11ec300c6f6d5b5fdc075bcb9d91ca96f44cc",
+        // japanese / japanese_kana before the candidate emoji filter (12-14).
+        "7839607f81ae412293cfee736589be568e5f71bd37d1ae1ed13e26acc78df709",
+        "2a89a71b11727d95ee655ce3529f6f8ad1078a2abc1e5bab1da103274cb7a937",
         // jaroomaji dictionary versions of japanese / japanese_kana / jaroomaji, before azooKey.
         "e190a2dcb19015b16e71b93d33ef9a3155fa78889c3dc7c081f63e5aca0a3951",
         "9c611fec58694e0bff0f086c99e5fe194933515ad2483f72e0fa00d3d842971d",

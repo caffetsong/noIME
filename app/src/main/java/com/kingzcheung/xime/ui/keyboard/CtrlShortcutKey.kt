@@ -59,9 +59,9 @@ internal fun Modifier.ctrlSymbolKeyGesture(
     val node = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
     onGloballyPositioned { node[0] = it; bounds = Rect(dragSpace.point(it), it.size.toSize()) }.pointerInput(targets) {
         awaitEachGesture {
-            // 先于键帽自己的手势拿到按下（Initial），键帽只负责画。
-            val first = awaitFirstDown(pass = PointerEventPass.Initial)
-            first.consume()
+            // 在 Initial 阶段不提前 consume 按下事件，让内层 keyGlow 与 keyGapLightSource 正常旁观按下并绘制炫光、回弹与长按进度。
+            val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (first.isConsumed) return@awaitEachGesture
             // 按下这一刻现量键的位置（同 [LiveBounds]），拖线起点和键区用同一刻的坐标。
             node[0]?.takeIf { it.isAttached }?.let { bounds = Rect(dragSpace.point(it), it.size.toSize()) }
             pressed(true)
@@ -75,7 +75,7 @@ internal fun Modifier.ctrlSymbolKeyGesture(
             var tap = false
             try {
                 while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val event = awaitPointerEvent(PointerEventPass.Main)
                     val change = event.changes.firstOrNull { it.id == first.id } ?: break
                     change.consume()
                     val pointer = bounds.topLeft + change.position
@@ -157,6 +157,7 @@ internal fun CtrlSymbolKeyButton(
         text = if (targets.ctrlFaces) "Ctrl" else text,
         fontSize = 16.sp,
         onClick = {},
+        readerClick = { onPressDown(); onOpenSymbols(); release?.invoke() },
         backgroundColor = backgroundColor,
         textColor = textColor,
         modifier = modifier.ctrlSymbolKeyGesture(targets, holdMillis, onPressDown, onOpenSymbols, onShortcut,
@@ -165,5 +166,7 @@ internal fun CtrlSymbolKeyButton(
         shadowElevation = shadowElevation,
         shadowShapeRadius = shadowShapeRadius,
         externalPressed = pressed,
+        gesturesEnabled = false,
+        customHoldMillis = holdMillis,
     )
 }

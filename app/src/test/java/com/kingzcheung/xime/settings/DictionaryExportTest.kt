@@ -45,6 +45,15 @@ class DictionaryExportTest {
             .take(2).joinToString("\n", postfix = "\n"))
     }
 
+    @Test fun `a word learned with its r typed alone goes out in full pinyin`() {
+        val words = listOf(DictEntry("一会儿", "yi -hui", 3), DictEntry("头儿", "=tou", 1))
+        val text = DictionaryExport.write(DictionaryExport.Format.TEXT, "测试", words)
+        assertEquals("一会儿\tyi hui er\t3\n头儿\ttou er\t1\n", String(text.bytes, Charsets.UTF_8))
+        assertEquals(0, text.skipped)
+        assertEquals("zheng er ba jing", DictionaryExport.plainErhua("-zheng ba jing"))
+        assertEquals("ni hao", DictionaryExport.plainErhua("ni hao"))
+    }
+
     @Test fun `english words of an imported list go into text and Rime only`() {
         // #560：只有英文的词库以前导出 0 个词。
         val mixed = listOf(DictEntry("你好", "ni hao", 5), DictEntry("Team Spirit", "", 0), DictEntry("x", "", 0))

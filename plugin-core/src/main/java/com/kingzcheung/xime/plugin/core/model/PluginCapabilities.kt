@@ -44,6 +44,9 @@ data class PluginCapabilities(
     /** 日语（manifest 声明 `japanese: true`）：日语方案、键盘和转换都在宿主里，插件装上并启用才打开日语、
      *  下载日语词库和转换引擎；停用就关掉日语，卸载时删掉下载的词库（学习记录留着）。 */
     val japanese: Boolean = false,
+    /** 录音转文字（manifest 声明 `transcribe: true`）：录音、音视频导入和离线识别都在宿主里，插件装上并启用才放出
+     *  键盘菜单「录音转文字」和可选桌面图标；脚本读不到任何录音或转写文字。 */
+    val transcribe: Boolean = false,
 ) {
     companion object {
         val EMPTY = PluginCapabilities()

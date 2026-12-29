@@ -194,6 +194,26 @@ class DoublePinyinSchemeTest {
         }
     }
 
+    /**
+     * uU 拆字索引（#593）：部件读音 ri'zhong'ju 这样一整串，引擎按 cyime_algebra_by_part 把规则用在每个音节上再拼起来，
+     * 所以规则就是本方案自己的，每个音节换成两键编码（同在本方案里打这几个字）。规则不能写成作用在整串上的：
+     * 5.9 万个整串逐条试，电脑上每个方案也要约 4 秒（12-14）。拼接本身见 jni/cyime_rime/test/algebra_by_part_test.cc。
+     */
+    @Test fun radicalSchemaSpellsEachComponentWithTheSchemeKeys() {
+        for (scheme in DoublePinyinScheme.ALL_BUILTINS + custom) {
+            val id = DoublePinyinScheme.radicalId(scheme.id)
+            assertEquals("cyime_radical_" + scheme.id, id)
+            val text = scheme.radicalSchema()
+            assertTrue(text.startsWith(DoublePinyinScheme.GENERATED_MARK + id + "\n"))
+            assertTrue(text.contains("  dictionary: radical_pinyin\n  prism: $id\n  enable_user_dict: false\n"))
+            assertEquals(scheme.usesSemicolon, text.contains("  alphabet: \"zyxwvutsrqponmlkjihgfedcba;\"\n"))
+            assertTrue(text.contains("\n  cyime_algebra_by_part: \"'\"\n  algebra:\n"))
+            val rules = text.substringAfter("  algebra:\n").lines().takeWhile { it.startsWith("    - ") }
+                .map { it.removePrefix("    - \"").removeSuffix("\"").replace("\\\"", "\"").replace("\\\\", "\\") }
+            assertEquals(scheme.algebra(), rules)
+        }
+    }
+
     /** 生成的双拼方案把依赖和索引名换成自己的那一份；自建布局（合并键）上不开停顿纠错。 */
     @Test fun pauseCorrectionFollowsTheSchemeAndStaysOffMergedKeys() {
         val base = """
@@ -231,15 +251,17 @@ class DoublePinyinSchemeTest {
         assertFalse(text.contains(DoublePinyinScheme.pauseId(DoublePinyinScheme.FLYPY.id)))
         val layout = DoublePinyinScheme.layoutVariantId(custom.id, "custom_pinyin_" + "2".repeat(32))
         val merged = custom.layoutSchema(text, layout, "二十键", listOf("q", "we", "r"))
-        assertFalse(merged.contains(DoublePinyinScheme.PAUSE_PREFIX) || merged.contains("cyime_omission_schema") ||
+        assertFalse(merged.contains(DoublePinyinScheme.PAUSE_PREFIX) ||
             merged.contains("cyime_pause_correction") || merged.contains("max_keys"))
+        // 不补查，停一下照样整理整句：补查方案是空名（12-25）。
+        assertEquals(1, Regex("(?m)^cyime_omission_schema: \"\"$").findAll(merged).count())
         assertTrue(merged.contains("  dependencies:\n    - melt_eng\n"))
     }
 
-    /** 带 derive 的拼写运算：derive（和 abbrev）保留原拼写并加上改写后的拼写；没匹配上的不算新拼写。 */
+    /** 带 derive 的拼写运算：derive（和 abbrev/fuzz）保留原拼写并加上改写后的拼写；没匹配上的不算新拼写。 */
     private fun spellings(rules: List<String>, input: String): Set<String> = rules.fold(setOf(input)) { set, rule ->
         val parts = rule.split('/')
-        if (parts[0] == "derive" || parts[0] == "abbrev")
+        if (parts[0] == "derive" || parts[0] == "abbrev" || parts[0] == "fuzz")
             set + set.filter { Regex(parts[1]).containsMatchIn(it) }.map { Regex(parts[1]).replace(it, parts[2]) }
         else set.map { apply(listOf(rule), it) }.filter { it.isNotEmpty() }.toSet()
     }
@@ -401,6 +423,9 @@ class DoublePinyinSchemeTest {
             assertEquals("melt_eng", letters.get<YamlScalar>("dictionary")!!.content)
             assertEquals("false", letters.get<YamlScalar>("enable_completion")!!.content)
             assertEquals("false", letters.get<YamlScalar>("enable_sentence")!!.content)
+            // 拂动打全的中文字词（1 加词频）在英文前面，英文在现拼的句子（0）前面：dd 是「带」，不是 D&D。
+            val full = 1 + (root.get<YamlMap>("translator")!!.get<YamlScalar>("initial_quality")?.content?.toDouble() ?: 0.0)
+            assertTrue(scheme.id, letters.get<YamlScalar>("initial_quality")!!.content.toDouble().let { it > 0 && it < full })
             val digits = root.get<YamlMap>("t9_english")!!
             assertEquals("cyime_t9_english", digits.get<YamlScalar>("dictionary")!!.content)
             assertEquals("true", digits.get<YamlScalar>("enable_user_dict")!!.content)
@@ -643,6 +668,25 @@ class DoublePinyinSchemeTest {
     private fun text14(scheme: DoublePinyinScheme) = scheme.k14Schema(base14).substringAfter("  algebra:\n").lines()
         .takeWhile { it.startsWith("    - ") }.map { it.removePrefix("    - \"").removeSuffix("\"").replace("\\\"", "\"").replace("\\\\", "\\") }
 
+    /**
+     * #1286：14 键双拼单打英文词，和 14 键全拼同一张英文表、同一段设置；由键位表生成的各家 14 键双拼也带上。
+     * 英文表在中文翻译器前面（Rime 只比相邻翻译器的候选），依赖里有它才会部署。
+     */
+    @Test fun fourteenKeyDoublePinyinTypesEnglishWordsLikeFourteenKeyPinyin() {
+        val pinyin14 = listOf("src/main/assets", "app/src/main/assets").map { java.io.File(it, "rime_chinese/pinyin_14jian.schema.yaml") }
+            .first { it.isFile }.readText()
+        fun section(text: String) = Regex("(?ms)^k14_english:\\n.*?(?=^\\S)").find(text)?.value
+        val expected = section(pinyin14)
+        assertTrue(expected != null && expected.contains("  dictionary: cyime_k14_english\n"))
+        for (text in listOf(base14) + (DoublePinyinScheme.BUILTINS.drop(1) + custom).map { it.k14Schema(base14) }) {
+            assertEquals(expected, section(text))
+            val translators = text.substringAfter("  translators:\n").lines().takeWhile { it.startsWith("    ") }
+                .filter { it.startsWith("    - ") }.map { it.removePrefix("    - ") }
+            assertTrue(translators.toString(), translators.indexOf("t9_english_translator@k14_english") in 0 until translators.indexOf("script_translator"))
+            assertTrue(Regex("(?m)^  dependencies:\\n(?:    - .*\\n)*    - cyime_k14_english\\n").containsMatchIn(text))
+        }
+    }
+
     @Test fun fourteenKeyVersionTypesEachKeyExactlyOrMerged() {
         val groups = mapOf("qw" to 'Q', "er" to 'E', "ty" to 'T', "ui" to 'U', "op" to 'O', "as" to 'A', "df" to 'D',
             "gh" to 'G', "jk" to 'J', "zx" to 'Z', "cv" to 'C', "bn" to 'B')
@@ -657,8 +701,9 @@ class DoublePinyinSchemeTest {
             assertTrue(text.contains("  language: zh\n  input_scheme: double_pinyin\n"))
             assertTrue(text.contains("  prism: $id\n"))
             assertFalse(text.contains("double_pinyin_flypy_14jian"))
-            // 词库、候选规则、符号和编码显示照 14 键小鹤双拼。
-            for (line in listOf("  dictionary: rime_ice\n", "    - cyime_candidate_policy\n", "  alphabet: zyxwvutsrqponmlkjihgfedcbaQETUOADGJZCB\n",
+            // 词库、候选规则、符号和编码显示照 14 键小鹤双拼；使用分号的方案（微软双拼）字母表补上分号（#1259）。
+            val expectedAlphabet = "  alphabet: zyxwvutsrqponmlkjihgfedcbaQETUOADGJZCB" + (if (scheme.usesSemicolon) ";" else "") + "\n"
+            for (line in listOf("  dictionary: rime_ice\n", "    - cyime_candidate_policy\n", expectedAlphabet,
                 "    - xlit/QETUOADGJZCB/qetuoadgjzcb/\n", "  __include: cyime_punctuator:/punctuator\n"))
                 assertTrue(line, text.contains(line))
             val rules = text.substringAfter("  algebra:\n").lines().takeWhile { it.startsWith("    - ") }
@@ -787,5 +832,48 @@ class DoublePinyinSchemeTest {
         }
         assertEquals(InputScheme.DOUBLE_PINYIN, InputProfiles.builtin(DoublePinyinScheme.LXSQ17_ID).scheme)
         assertEquals(InputLayout("qwerty_lxsq17", "乱序17键", LayoutKind.MERGED), InputProfiles.builtin(DoublePinyinScheme.LXSQ17_ID).layout)
+    }
+
+    /** #1237 + #1253：14 键全拼支持 lve→lue（hulue），支持精确 v 打 ju/qu/xu/yu（yvce/Tvce），且不把 v 并入 C 导致 QC 与 JQC 冲突。 */
+    @Test fun fourteenKeyPinyinSupportsLueAndExactUmlautVWithoutCCollision() {
+        val text = java.io.File("src/main/assets/rime_chinese/pinyin_14jian.schema.yaml").readText()
+        val rules = text.substringAfter("  algebra:\n").lines()
+            .takeWhile { it.startsWith("    - ") || it.startsWith("    #") || it.isBlank() }
+            .filter { it.startsWith("    - ") }
+            .map { it.removePrefix("    - ").trim().removeSurrounding("\"") }
+        val lve = spellings(rules, "lve")
+        assertTrue("hulue 需识别 lue: $lve", "lue" in lve && "lUE" in lve && "lve" in lve && "lCE" in lve)
+        val nve = spellings(rules, "nve")
+        assertTrue("nve 需识别 nue: $nve", "nue" in nve && "BUE" in nve)
+        val yu = spellings(rules, "yu")
+        assertTrue("yu 需支持精确 v（yv / Tv）: $yu", "yv" in yu && "Tv" in yu && "yu" in yu && "TU" in yu)
+        assertFalse("yu 绝不能并入 C（TC）导致与合并键 C 冲突: $yu", "TC" in yu || "yC" in yu)
+        val qu = spellings(rules, "qu")
+        assertTrue("qu 需支持精确 v（qv / Qv）: $qu", "qv" in qu && "Qv" in qu)
+        assertFalse("qu 绝不能派生 QC（破坏 JQC=讲清楚）: $qu", "QC" in qu || "qC" in qu)
+        val ju = spellings(rules, "ju")
+        assertTrue("ju 需支持精确 v（jv / Jv）: $ju", "jv" in ju && "Jv" in ju)
+        assertFalse("ju 绝不能派生 JC: $ju", "JC" in ju || "jC" in ju)
+        val xu = spellings(rules, "xu")
+        assertTrue("xu 需支持精确 v（xv / Zv）: $xu", "xv" in xu && "Zv" in xu)
+        assertFalse("xu 绝不能派生 ZC: $xu", "ZC" in xu || "xC" in xu)
+    }
+
+    /** #1259：微软双拼 14 键同时保留分号字母表并映射 ;→l，Bl 与 B; 均能打出 bing（冰）。 */
+    @Test fun microsoftFourteenKeyAcceptsLAndSemicolonForIng() {
+        val text = DoublePinyinScheme.MICROSOFT.k14Schema(base14)
+        assertTrue("alphabet 应含分号", Regex("(?m)^  alphabet: .*;").containsMatchIn(text))
+        // 分号不当起码：没在打字时按分号（外接键盘）仍出「；」，同 26 键。
+        assertTrue(text.contains("  initials: zyxwvutsrqponmlkjihgfedcbaQETUOADGJZCB\n"))
+        assertEquals(1, Regex("(?m)^  initials:").findAll(text).count())
+        // 不用分号的方案不加起码表（有的方案没有 14 键版，k14Schema 会拒绝）。
+        val others = DoublePinyinScheme.BUILTINS.filter { !it.usesSemicolon }.mapNotNull { runCatching { it.k14Schema(base14) }.getOrNull() }
+        assertTrue(others.isNotEmpty() && others.none { it.contains("  initials:") })
+        val rules = text.substringAfter("  algebra:\n").lines().takeWhile { it.startsWith("    - ") }
+            .map { it.removePrefix("    - \"").removeSuffix("\"").replace("\\\"", "\"").replace("\\\\", "\\") }
+        val bing = spellings(rules, "bing")
+        assertTrue("微软 14 键 bing 应含 bl/Bl/b;/B;: $bing", setOf("bl", "Bl", "b;", "B;").all { it in bing })
+        val jing = spellings(rules, "jing")
+        assertTrue("微软 14 键 jing 应含 jl/Jl/j;/J;: $jing", setOf("jl", "Jl", "j;", "J;").all { it in jing })
     }
 }

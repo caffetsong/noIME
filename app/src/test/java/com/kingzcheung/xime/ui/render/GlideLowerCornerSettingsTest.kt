@@ -27,56 +27,52 @@ import com.kingzcheung.xime.ui.settings.InputExperienceSettings
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import com.kingzcheung.xime.ui.keyboard.withLegacyFromSlides
+import com.kingzcheung.xime.ui.keyboard.toggleKeySlide
+import com.kingzcheung.xime.ui.settings.KeyGestureSettingsSections
+import androidx.compose.ui.test.assertTextEquals
+import org.junit.Assert.assertEquals
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * 用户 11-11：滑行锁成「长按输入」后字母键下滑用来滑词。现在长按弹出上下两个角标（withGlideCornerMenu），
- * 设置页写清怎么选：长按卡不画「下滑出下角标」那一行，说明写「往右挪一格松手出下角标」，
- * 角标显示那行不再注「不显示下角标」；存的下角标显示值不动，关掉滑行全部恢复。
- * 12-04 起这些设置在「自定义按键」页（原来在「按键与手势」）。
+ * 用户 11-11：滑行占了字母键的上下滑。12-18 起每个键盘「输入角标」和滑行能同时开：滑行开着时这个键盘临时按「仅长按」出角标，
+ * 存着的方式不改；卡上标「你选的」「现在临时用」，关掉滑行自动回到原来的方式。键上显示角标的设置一直不动。
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w420dp-h1000dp-xhdpi")
 class GlideLowerCornerSettingsTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
-    private val longPressCard = hasAnyAncestor(hasTestTag("corner-input:LONG_PRESS"))
-
-    private fun count(text: String, substring: Boolean = false, inLongPressCard: Boolean = false) =
-        rule.onAllNodes(if (inLongPressCard) longPressCard and hasText(text, substring) else hasText(text, substring), true)
-
-    @Test fun glideLockExplainsTheTwoCellLongPressAndKeepsTheStoredSwitch() {
+    @Test fun glideMakesCornersTemporarilyLongPressOnlyAndKeepsTheStoredChoice() {
         AppFonts.initialize(rule.activity)
         SettingsPreferences.setSwipeUpHintsEnabled(rule.activity, true)
         SettingsPreferences.setSwipeDownHintsEnabled(rule.activity, true)
-        // 他的设置：反转上下滑方向开着，下角标原来是「↓下滑 → 1」。
-        KeyboardInputPreferences(glideTyping = true, reverseSymbolSwipe = true).save(rule.activity)
+        val kb = com.kingzcheung.xime.ui.keyboard.SlideKeyboard.CHINESE_LETTERS
+        val glide = KeyboardInputPreferences(reverseSymbolSwipe = true).let {
+            it.copy(keySlides = it.keySlides.set(kb, setOf(com.kingzcheung.xime.ui.keyboard.KeySlide.CORNER,
+                com.kingzcheung.xime.ui.keyboard.KeySlide.GLIDE))).withLegacyFromSlides() }
+        glide.save(rule.activity)
         rule.setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                Surface(Modifier.requiredSize(400.dp, 1600.dp)) {
-                    // 「自定义按键」页里的这两组（KeyEditorSettingsSections），卡片用默认示例键 a / @ / 1。
-                    Column { InputExperienceSettings(setOf(InputExperiencePart.SYMBOLS), "怎么输入"); CornerHintVisibilitySettings() }
+                Surface(Modifier.requiredSize(400.dp, 2400.dp)) {
+                    Column { KeyGestureSettingsSections(); CornerHintVisibilitySettings() }
                 }
             }
         }
         rule.waitForIdle()
-        count("长按", inLongPressCard = true).assertCountEquals(1)
-        count("@", inLongPressCard = true).assertCountEquals(2)
-        count("↓下滑", inLongPressCard = true).assertCountEquals(0)
-        count("1", inLongPressCard = true).assertCountEquals(0)
-        count("锁定：角标改为长按输入", substring = true).assertCountEquals(1)
-        count("右移一格出下方的", substring = true).assertCountEquals(1)
-        count("不显示下角标", substring = true).assertCountEquals(0)
-        count("下角标不再显示", substring = true).assertCountEquals(0)
+        rule.onNodeWithTag("corner-mode-chinese_letters:SWIPE").assertIsSelected()
+        rule.onNodeWithTag("corner-mode-badge-chinese_letters:SWIPE", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithTag("corner-mode-badge-chinese_letters:LONG_ONLY", useUnmergedTree = true).assertTextEquals("正在用")
+        rule.onNodeWithTag("corner-mode-temporary-note").assertExists()
         rule.onNodeWithTag("corner-hints:both").assertIsSelected()
 
-        rule.runOnIdle { KeyboardInputPreferences.read(rule.activity).copy(glideTyping = false).save(rule.activity) }
+        rule.runOnIdle { KeyboardInputPreferences.read(rule.activity)
+            .toggleKeySlide(kb, com.kingzcheung.xime.ui.keyboard.KeySlide.GLIDE, false).save(rule.activity) }
         rule.waitForIdle()
-        count("↓下滑", inLongPressCard = true).assertCountEquals(1)
-        count("1", inLongPressCard = true).assertCountEquals(2)
-        count("右移一格", substring = true).assertCountEquals(0)
-        count("锁定：角标改为长按输入", substring = true).assertCountEquals(0)
+        rule.onNodeWithTag("corner-mode-badge-chinese_letters:LONG_ONLY", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithTag("corner-mode-temporary-note").assertDoesNotExist()
+        assertEquals(com.kingzcheung.xime.ui.keyboard.CornerMode.SWIPE, KeyboardInputPreferences.read(rule.activity).cornerModes[kb])
         rule.onNodeWithTag("corner-hints:both").assertIsSelected()
         assertTrue("存的开关没被改", SettingsPreferences.isSwipeDownHintsEnabled(rule.activity))
     }

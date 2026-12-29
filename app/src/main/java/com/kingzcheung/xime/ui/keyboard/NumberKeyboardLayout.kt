@@ -77,7 +77,7 @@ fun NumberKeyboardLayout(
     keyBackgroundColor: Color,
     keyTextColor: Color,
     specialKeyBackgroundColor: Color,
-    bubbleBackgroundColor: Color = keyBackgroundColor,
+    bubbleBackgroundColor: Color = specialKeyBackgroundColor,
     keyboardBackgroundColor: Color = Color.Transparent,
     shadowEnabled: Boolean = true,
     shadowElevation: Dp = 1.dp,
@@ -150,7 +150,10 @@ fun NumberKeyboardLayout(
     // 键缝动效的光层（默认关，关着时是 null）。
     val gapLight = rememberKeyGapLight()
 
-    CompositionLocalProvider(LocalKeyCornerRadius provides keyCornerRadius, LocalLongPressMenuKeyboard provides longPressMenuKeyboard,
+    val resolvedCornerRadius = com.kingzcheung.xime.ui.theme.currentThemeLook()
+        ?.resolveCornerRadius(keyCornerRadius, LocalKeyboardKeyVisualMetrics.current.capShortEdge)
+        ?: com.kingzcheung.xime.ui.theme.KeyShapes.current.radius(keyCornerRadius)
+    CompositionLocalProvider(LocalKeyCornerRadius provides resolvedCornerRadius, LocalLongPressMenuKeyboard provides longPressMenuKeyboard,
         LocalKeyGapLight provides gapLight,
         LocalKeyboardPunctuation provides LocalKeyboardPunctuation.current?.copy(numberPanel = true)) {
     Box(
@@ -218,6 +221,7 @@ private fun NumberRows(
     val symFontSize = if (compactMode) 16.sp else KeyboardKeyMetrics.LabelSize
     val keyFontSize = if (compactMode) 16.sp else androidx.compose.ui.unit.TextUnit.Unspecified
     val ctrlFontSize = if (compactMode) 12.sp else androidx.compose.ui.unit.TextUnit.Unspecified
+    val longPressMs = LocalKeyboardInputPreferences.current.symbolLongPressMs
     // 左栏符号可在「按键符号 → 数字侧栏」改（用户 11-09）；没改过仍是 + - * /。四格一屏，多出的上下滑，末尾一格「编辑」。
     val symbols = SideSymbolTarget.NUMBER.resolve(LocalKeyboardInputPreferences.current.symbolsFor(SideSymbolTarget.NUMBER))
     val digitRows = numberPadRows(LocalKeyboardInputPreferences.current.numberPadTop789)
@@ -234,10 +238,19 @@ private fun NumberRows(
             Column(Modifier.weight(NineGridFrame.MAIN).fillMaxHeight()) {
                 digitRows.forEach { row ->
                     Row(Modifier.fillMaxWidth().weight(1f)) {
-                        row.forEach { key ->
-                            KeyButton(text = key, isTypingKey = true, onClick = { onKeyPress(key) },
+                        row.forEachIndexed { colIndex, key ->
+                            val menu = KeyLongPressCatalog.digitMenu(key, colIndex = colIndex + 1, colCount = 5)
+                            SwipeableKeyButton(text = key, isTypingKey = true, onClick = { onKeyPress(key) },
                                 backgroundColor = keyBackgroundColor, textColor = keyTextColor,
                                 onPress = { onKeyPressDown?.invoke(key) }, modifier = Modifier.weight(1f).testTag("number-digit:$key"),
+                                badgeText = menu?.anchor,
+                                longPressItems = menu?.items,
+                                longPressCenterItems = menu?.centerItems.orEmpty(),
+                                longPressFixedOrder = true,
+                                longPressMenuFirst = menu != null,
+                                longPressTimeoutMillis = longPressMs,
+                                onLongPressSelect = onKeyPress,
+                                onSwipeStateChange = onSwipeStateChange,
                                 shadowEnabled = shadowEnabled, shadowElevation = shadowElevation,
                                 shadowShapeRadius = shadowShapeRadius, fontSize = keyFontSize)
                         }
@@ -282,13 +295,23 @@ private fun NumberRows(
                 textColor = specialKeyTextColor, modifier = Modifier.weight(modeWeight),
                 onKeyPressDown = onKeyPressDown, shadowEnabled = shadowEnabled,
                 shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius)
-            KeyButton(text = "0", isTypingKey = true, onClick = { onKeyPress("0") },
+            val zeroMenu = KeyLongPressCatalog.digitMenu("0", colIndex = 2, colCount = 5)
+            SwipeableKeyButton(text = "0", isTypingKey = true, onClick = { onKeyPress("0") },
                 backgroundColor = keyBackgroundColor, textColor = keyTextColor,
                 modifier = Modifier.weight(NineGridFrame.MAIN - modeSlots.size * modeWeight).testTag("number-zero"), onPress = { onKeyPressDown?.invoke("0") },
+                badgeText = zeroMenu?.anchor,
+                longPressItems = zeroMenu?.items,
+                longPressCenterItems = zeroMenu?.centerItems.orEmpty(),
+                longPressFixedOrder = true,
+                longPressMenuFirst = zeroMenu != null,
+                longPressTimeoutMillis = longPressMs,
+                onLongPressSelect = onKeyPress,
+                onSwipeStateChange = onSwipeStateChange,
                 shadowEnabled = shadowEnabled, shadowElevation = shadowElevation,
                 shadowShapeRadius = shadowShapeRadius, fontSize = keyFontSize)
             // 点键上角标「:」（用户 11-09：IP 后面接端口 192.168.1.1:8080）。和空格两侧标点键同一个「底排标点固定上滑」：
             // 开着时上滑或长按输入，不随「反转上下滑方向」变成下滑（键在屏幕底边，往下滑不出去）。
+            // 数字键盘自己没有键上滑动，别的键盘开了滑行也不改这里（他 12-13「键盘之间互不锁」）。
             val bottomSwipeUp = LocalKeyboardInputPreferences.current.bottomPunctuationSwipeUp
             SwipeableKeyButton(text = ".", onClick = { onKeyPress(".") },
                 backgroundColor = keyBackgroundColor, textColor = keyTextColor,
@@ -387,6 +410,7 @@ private fun NumberSymbolKey(
         modifier = modifier.then(gamepadTarget(GamepadTargetKind.RAIL))
             .background(if (isPressed) frostedKeyColor(backgroundColor, textColor, frostedGlass,
                 legacyStateColor = backgroundColor.copy(alpha = 0.7f), pressed = true) else Color.Transparent)
+            .screenReaderKey(text) { currentOnPress?.invoke(); currentOnClick(); currentOnRelease?.invoke() }
             .pointerInput(Unit) {
                 detectTapGestures(onPress = {
                     keyDown = true

@@ -138,6 +138,23 @@ class ClipboardGroupRenderTest {
         assertEquals(listOf("text:11"), removed)
     }
 
+    /** #1230：分组是贴在记录上的标签，在分组里删除会把「全部」里的也删掉，确认框要先说清楚；没分组的记录不多说。 */
+    @Test fun deletingAGroupedRecordSaysItAlsoLeavesAll() {
+        val warning = "「全部」里也会删掉；只移出请点「分组」。"
+        rule.setContent { ClipboardGroupTestBoard(360, text, pins, groups, "ALL") }
+        rule.onNodeWithTag("clipboard-card-more:text:11").performTouchInput { click() }
+        rule.onNodeWithText("删除").performTouchInput { click() }
+        rule.onNodeWithTag("clipboard-confirm-delete").assertIsDisplayed()
+        rule.onNodeWithText(warning).assertDoesNotExist()
+        rule.onNodeWithTag("clipboard-cancel-delete").performTouchInput { click() }
+        rule.waitForIdle()
+        rule.onNodeWithTag("clipboard-filter:group:g1").performClick()
+        rule.onNodeWithTag("clipboard-card-more:text:1").performTouchInput { click() }
+        rule.onNodeWithText("删除").performTouchInput { click() }
+        rule.onNodeWithText(warning).assertIsDisplayed()
+        rule.onNodeWithTag("clipboard-confirm-delete").assertIsDisplayed()
+    }
+
     @Test fun restoredGroupIsVisibleInTheScrollableHeader() {
         rule.setContent { ClipboardGroupTestBoard(360, text, pins, groups, null,
             resume = ClipboardBoardPosition("group:g2", false, null, 0, 0, 0)) }
@@ -299,6 +316,39 @@ class ClipboardGroupRenderTest {
             rule.onNodeWithTag("clipboard-group-menu-dismiss").performClick()
             rule.waitForIdle()
         }
+    }
+
+    @Test fun phrasesButtonWithoutGroupsShowsCreateGroupNotice() {
+        var manageCalls = 0
+        val emptyGroups = mutableStateOf(ClipboardGroupState())
+        val phrasesMissing = mutableStateOf(true)
+        rule.setContent {
+            MaterialTheme {
+                ClipboardBoardView(text, emptyList(), false, false, pins, false, null,
+                    onBack = {}, onQuickSend = {}, onSelectText = {}, onSelectImage = {},
+                    onSplit = { _, _ -> }, onAddQuick = {}, onPinsChange = {}, onRemove = {},
+                    onPhotoAccess = {}, onPick = {}, onSystemPaste = {}, onShare = { _, _ -> },
+                    onPullRemote = null, onAddPinned = {}, onEditText = { _, _, _ -> },
+                    groups = emptyGroups.value, phrasesMissingGroup = phrasesMissing.value,
+                    onManageGroups = { if (it == null) manageCalls++ },
+                    modifier = Modifier.width(360.dp).height(260.dp))
+            }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("clipboard-phrases-no-group").assertIsDisplayed()
+        rule.onNodeWithTag("clipboard-phrases-create-group").performClick()
+        assertEquals(1, manageCalls)
+
+        // 普通剪贴板入口打开（phrasesMissingGroup = false）或已有分组时，不显示该提示。
+        rule.runOnIdle { phrasesMissing.value = false }
+        rule.waitForIdle()
+        rule.onNodeWithTag("clipboard-phrases-no-group").assertDoesNotExist()
+        rule.runOnIdle {
+            phrasesMissing.value = true
+            emptyGroups.value = groups
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("clipboard-phrases-no-group").assertDoesNotExist()
     }
 
     @androidx.compose.runtime.Composable

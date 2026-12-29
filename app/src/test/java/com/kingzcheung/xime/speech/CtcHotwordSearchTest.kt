@@ -24,6 +24,19 @@ class CtcHotwordSearchTest {
         assertArrayEquals(intArrayOf(3, 4), CtcHotwordSearch(listOf(intArrayOf(3, 4) to 3f)).search(yanfei))
     }
 
+    @Test fun gatedSearch_wordWinsOnlyWhereTheSoundIsUnclear() {
+        val plain = CtcHotwordSearch(emptyList())
+        // 「燕飞」比「烟绯」在声音上可能性高 e^1.6：门槛 2 时词表还能改，门槛 1（应用里用的）时留听到的。
+        assertArrayEquals(intArrayOf(3, 4), CtcHotwordSearch(listOf(intArrayOf(3, 4) to 3f)).searchGated(yanfei, plain, 2f))
+        assertArrayEquals(intArrayOf(1, 2), CtcHotwordSearch(listOf(intArrayOf(3, 4) to 3f))
+            .searchGated(yanfei, plain, VoiceWords.SV_ACOUSTIC_GATE))
+        // 词表里的词本来就是听到的那个：照旧。
+        assertArrayEquals(intArrayOf(1, 2), CtcHotwordSearch(listOf(intArrayOf(1, 2) to 1f)).searchGated(yanfei, plain, VoiceWords.SV_ACOUSTIC_GATE))
+        // 两种写法声音上几乎一样（差 0.2）：词表的词赢。
+        val close = listOf(frame(1 to -0.6f, 3 to -0.7f, 0 to -4f), frame(0 to -0.1f), frame(2 to -0.6f, 4 to -0.7f, 0 to -4f), frame(0 to -0.1f))
+        assertArrayEquals(intArrayOf(3, 4), CtcHotwordSearch(listOf(intArrayOf(3, 4) to 1f)).searchGated(close, plain, VoiceWords.SV_ACOUSTIC_GATE))
+    }
+
     @Test fun brokenPartialMatch_givesBonusBack() {
         // 「烟」比「燕」差 0.2，下一字明显是「花」：半路的 +2 要退回，留「燕花」。
         val frames = listOf(frame(1 to -0.6f, 3 to -0.8f, 0 to -4f), frame(5 to -0.1f, 4 to -6f, 0 to -4f), frame(0 to -0.05f, 5 to -4f))

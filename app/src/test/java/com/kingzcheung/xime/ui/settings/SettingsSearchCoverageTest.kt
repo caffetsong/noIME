@@ -25,7 +25,7 @@ class SettingsSearchCoverageTest {
         // 扫描器坏了（一行都认不出）时这一条先失败，免得下面「全都搜得到」是假的。
         assertTrue("只认出 ${rows.size} 行", rows.size > 250)
         val keys = rows.mapNotNull { it.key }.toSet()
-        for (k in listOf("笔画与声调辅助", "点按振动", "工具快捷键", "深色遮罩", "拂动提示")) assertTrue("没认出「$k」", k in keys)
+        for (k in listOf("候选页笔画按钮", "声调筛选", "点按振动", "工具快捷键", "深色遮罩", "拂动提示")) assertTrue("没认出「$k」", k in keys)
     }
 
     @Test fun everySettingRowIsSearchable() {
@@ -55,8 +55,9 @@ class SettingsSearchCoverageTest {
         assertEquals("例外表里这些其实已经能搜到，删掉：", emptyList<String>(), alsoIndexed)
     }
 
-    @Test fun strokeFilterFindsTheStrokeAndToneSwitch() {
-        assertEquals("笔画与声调辅助", searchSettings("笔画筛选").first().title)
-        assertEquals("笔画与声调辅助", searchSettings("声调筛选").first().title)
+    @Test fun strokeAndToneFiltersFindTheirSeparateSwitches() {
+        assertEquals("候选页笔画按钮", searchSettings("候选页笔画按钮").first().title)
+        assertEquals("打拼音时划笔画", searchSettings("打拼音时划笔画").first().title)
+        assertEquals("声调筛选", searchSettings("声调筛选").first().title)
     }
 }

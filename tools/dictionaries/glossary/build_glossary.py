@@ -57,6 +57,9 @@ LE_PAST_MAX_RANK = 20000   # 过去式本身也要在这个名次以内（shallo
 LE_MIN_WEIGHT = 20000   # 多字动词在 rime_ice 里至少这么常用才补“X了”：冷僻词本身的英文就常选错（挨近 → draw）
 COMMON_FIRST_RANK = 5000   # 首义在这个名次以内算常用英文，反查对上的冷僻词不替换它
 COMMON_EN_RANK: dict[str, int] = {}
+ECDICT_VETTED: set[str] = set()    # load_ecdict 填：ECDICT 编过的英文词（考试词表、牛津 3000、柯林斯三星以上），小写
+ECDICT_LEMMA: dict[str, str] = {}    # load_ecdict 填：词形变化 → 原形（said → say），取 ECDICT exchange 的 0:
+ECDICT_SENSES: dict[str, list[str]] = {}    # load_ecdict 填：小写英文 → 按原顺序的中文义项（不含 [计]、[网络] 这类专业释义）
 ORIGINAL_CASE: dict[str, str] = {}    # load_ecdict 填：小写英文 → ECDICT 原写法   # load_ecdict 填：英文词 → 词频名次
 # 开头是这些虚字的低频词组多半是候选里临时拼出来的（在教 = 在 + 教），只认能用英汉词典反查回来的义项。
 RELAXED_MIN_WEIGHT = 3000   # 实词开头的词在 rime_ice 里至少这么常用才不从严（闲心 9129、下半夜 5010）
@@ -102,6 +105,76 @@ def clean_zh(translation: str) -> str:
             if piece and re.search(r"[\u4e00-\u9fff]", piece):
                 return piece[:ZH_GLOSS_MAX] + ("…" if len(piece) > ZH_GLOSS_MAX else "")
     return ""
+
+
+def zh_senses(translation: str) -> list[str]:
+    """ECDICT 中文释义按原顺序拆成义项；[计]、[网络] 这类专业、网络释义不算。"""
+    result = []
+    for line in translation.replace("\\n", "\n").split("\n"):
+        line = line.strip()
+        if not line or line.startswith("["):
+            continue
+        for piece in ZH_SPLIT.split(BRACKET_TAG.sub("", POS_PREFIX.sub("", line))):
+            piece = PARENS.sub("", piece).strip(" .。=…")
+            if piece and re.search(r"[\u4e00-\u9fff]", piece) and piece not in result:
+                result.append(piece)
+    return result
+
+
+# “say的过去式”“be的现在式第三人称单数”这类只说词形的释义。
+FORM_NOTE = re.compile(r"[A-Za-z]的(?:过去|现在|复数|比较级|最高级)")
+
+
+def cedict_english(path: str) -> dict[str, list[str]]:
+    """CC-CEDICT 全部义项：中文词（简繁）→ 英文义项，小写；俚语、古旧这类语域标注的义项不算。"""
+    opener = gzip.open if path.endswith(".gz") else open
+    result: dict[str, list[str]] = {}
+    with opener(path, "rt", encoding="utf-8") as handle:
+        for line in handle:
+            match = CEDICT_LINE.match(line)
+            if not match:
+                continue
+            for sense in match.group(4).split("/"):
+                labels = EN_LABEL.match(sense)
+                if sense and not (labels and EN_REGISTER.search(labels.group(0))):
+                    for word in {match.group(1), match.group(2)}:
+                        result.setdefault(word, []).append(sense.lower())
+    return result
+
+
+def vet_english(entries: dict[str, str], cedict: dict[str, list[str]], curated: dict[str, str]) -> tuple[int, int]:
+    """英文候选的中文释义要么对、要么不显示（pro → 正面地、ultra → 极端主义者 是 ECDICT 没编过的词取了冷僻义）。
+    ECDICT 编过的词照旧；没编过的词，释义要能用 CC-CEDICT 译回这个英文词（极端的 → extreme 不算 ultra），
+    选中的义项对不上就按 ECDICT 原顺序换一个对得上的，都对不上就不显示。词形变化（said、growing）也可以按原形核对；
+    只写着“say的过去式”的释义不算（编过的词也一样）。人工表（英文<TAB>中文，空 = 不显示）最后覆盖。
+    返回 (换了义项的条数, 去掉的条数)。"""
+    def confirms(word: str, chinese: str) -> bool:
+        pattern = re.compile(r"(?<![a-z])" + re.escape(word) + r"(?![a-z])")
+        forms = {chinese, chinese.rstrip("的地"), chinese.rstrip("的地") + "的"}
+        return any(pattern.search(sense) for form in forms for sense in cedict.get(form, ()))
+
+    changed = removed = 0
+    keys = [k for k in entries if k.isascii() and EN_WORD.fullmatch(k) and k in ECDICT_SENSES]
+    for key in keys:
+        lemma = ECDICT_LEMMA.get(key, "")
+        current = entries[key].rstrip("…")
+        if key in curated or key in ECDICT_VETTED and not FORM_NOTE.search(current):
+            continue
+        if not FORM_NOTE.search(current) and (confirms(key, current) or lemma and confirms(lemma, current)):
+            continue
+        other = next((piece for piece in ECDICT_SENSES[key] if confirms(key, piece) or lemma and confirms(lemma, piece)), None)
+        if other:
+            entries[key] = other[:ZH_GLOSS_MAX] + ("…" if len(other) > ZH_GLOSS_MAX else "")
+            changed += 1
+        else:
+            del entries[key]
+            removed += 1
+    for key, gloss in curated.items():
+        if gloss:
+            entries[key] = gloss
+        elif entries.pop(key, None) is not None:
+            removed += 1
+    return changed, removed
 
 
 def en_candidates(senses: list[str]) -> list[str]:
@@ -224,6 +297,13 @@ def load_ecdict(path: str) -> tuple[dict[str, str], dict[str, str]]:
                 COMMON_EN_RANK[word.lower()] = min(COMMON_EN_RANK.get(word.lower(), 10 ** 9), frq or bnc)
             if not EN_WORD.fullmatch(word):
                 continue
+            if row["tag"].strip() or row["oxford"] == "1" or int(row["collins"] or 0) >= 3:
+                ECDICT_VETTED.add(word.lower())
+            if word == word.lower() or word.lower() not in ECDICT_SENSES:
+                ECDICT_SENSES[word.lower()] = zh_senses(row["translation"])
+                lemma = next((x[2:] for x in row["exchange"].split("/") if x.startswith("0:")), "").lower()
+                if lemma and lemma != word.lower():
+                    ECDICT_LEMMA[word.lower()] = lemma
             common = frq > 0 or bnc > 0 or row["tag"] or row["collins"] or row["oxford"]
             if not common:
                 continue
@@ -542,6 +622,7 @@ def main() -> int:
     parser.add_argument("--single-max-rank", type=int, default=3500,
                         help="人工表没看过的单字，只在 rime_ice 单字权重前这么多个里才显示")
     parser.add_argument("--curated-phrases", help="多字词人工表（curated_phrases.tsv），优先于自动释义")
+    parser.add_argument("--curated-english", help="英文候选人工表（curated_english.tsv），英文<TAB>中文，空 = 不显示")
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
 
@@ -583,6 +664,10 @@ def main() -> int:
             else:
                 entries.pop(key, None)
         print(f"curated_phrases={len(curated)}", file=sys.stderr)
+    # 在中文释义都定了之后做：要用它们把英文候选的中文释义译回去核对。
+    vetted = vet_english(entries, cedict_english(args.cedict),
+                         load_curated(args.curated_english) if args.curated_english else {})
+    print(f"english_changed={vetted[0]} english_removed={vetted[1]}", file=sys.stderr)
     # 与旧词典在 App 内使用同一份勘误表，两种翻译方向都优先采用核实过的义项。
     corrections = Path(__file__).resolve().parents[3] / "app/src/main/res/raw/candidate_gloss_corrections.tsv"
     entries.update(load_curated(corrections))

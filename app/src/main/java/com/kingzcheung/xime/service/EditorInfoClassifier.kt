@@ -91,6 +91,20 @@ internal object EditorInfoClassifier {
     }
 
     /**
+     * 远程桌面里转发打字的输入框。RustDesk（源码 flutter/lib/mobile/pages/remote_page.dart）放一个看不见的多行框，
+     * 预先填满 1024 个「1」，按前后文字的长短猜用户打了什么：组合区里的拼音先被当成字发走，选词后文字变短又只发一个退格；
+     * 光标移进占位字里，对面不动，之后打的字还会按长度截错。真的方向键才会转给对面。
+     * 它的聊天框（没关自动改正）、填 ID 和密码的单行框是普通输入框，不算。
+     */
+    fun isRemoteScreenEditor(info: EditorInfo?): Boolean {
+        if (info == null || info.packageName != "com.carriez.flutter_hbb") return false
+        val type = info.inputType
+        return type and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT &&
+            type and InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0 &&
+            type and InputType.TYPE_TEXT_FLAG_AUTO_CORRECT == 0
+    }
+
+    /**
      * 数字类输入框（包含数字密码、电话、日期时间）：适合自动弹出数字键盘。
      */
     fun isNumberEditor(info: EditorInfo?): Boolean {

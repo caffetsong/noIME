@@ -2,6 +2,13 @@ package com.kingzcheung.xime.service
 
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.kingzcheung.xime.keyboard.KeyboardPanelLaunch
+import com.kingzcheung.xime.settings.InputModes
+import com.kingzcheung.xime.settings.InputProfiles
+import com.kingzcheung.xime.viewmodel.KeyboardUiState
 
 /** Field constraints belong to one editor session, never to the user's saved language/profile. */
 internal data class EditorFieldPolicy(
@@ -123,6 +130,10 @@ internal data class EditorFieldPolicy(
 
 internal data class EditorSessionPresentation(val isAsciiMode: Boolean, val currentSchemaId: String)
 
+/** 试没部署的布局：键盘照 [schemaId] 画，输入那边的状态不变（见 [EditorSessionInputPolicy.trialKeys]）。 */
+internal fun KeyboardUiState.showingTrialKeys(schemaId: String?): KeyboardUiState = if (schemaId == null) this
+    else copy(currentSchemaId = schemaId, isAsciiMode = false, schemaName = InputProfiles.current(schemaId).layout.displayName)
+
 internal class EditorSessionInputPolicy {
     @Volatile var field = EditorFieldPolicy(); private set
     @Volatile var asciiOverride: Boolean? = null; private set
@@ -133,12 +144,20 @@ internal class EditorSessionInputPolicy {
     private var original: EditorSessionPresentation? = null
     private var editorIdentity: Triple<String?, Int, Int>? = null
 
-    val scoped: Boolean get() = this.field.scoped
+    /** 设置页「试键盘」指定的布局（他 12-18）：和地址栏一样只在这个框里有效，离开就回原来的语言和方案。 */
+    @Volatile private var trial: KeyboardPanelLaunch.Trial? = null
+    /** 试的布局没部署时只画它的键（引擎照用原来的方案，直接出字母）；在框里另选了布局就不画了。键盘界面读它。 */
+    var trialKeys by mutableStateOf<String?>(null); private set
+    /** 试英文键盘、或只画键：字母直接上屏，不经过方案。 */
+    val trialTypesLetters: Boolean get() = trial != null && asciiOverride == true
+
+    /** 这个框里换的语言、布局只在框里有效，不写进设置。 */
+    val scoped: Boolean get() = this.field.scoped || trial != null
     val locksNativeInput: Boolean get() = this.field.locksNativeInput
     val directInput: Boolean get() = this.field.scoped && this.field.kind != EditorFieldPolicy.Kind.SEARCH_OR_ADDRESS && asciiOverride == true
 
     fun begin(info: EditorInfo?, restarting: Boolean, currentAscii: Boolean, currentSchema: String,
-        addressEnglish: Boolean = true): EditorSessionPresentation {
+        addressEnglish: Boolean = true, trial: KeyboardPanelLaunch.Trial? = null): EditorSessionPresentation {
         val identity = info?.let { Triple(it.packageName, it.fieldId, it.inputType) }
         val next = EditorFieldPolicy.from(info)
         // Browsers can restart a named navigation bar as a new connection and change
@@ -146,25 +165,28 @@ internal class EditorSessionInputPolicy {
         val sameNavigationBar = next.kind == EditorFieldPolicy.Kind.SEARCH_OR_ADDRESS && field == next &&
             identity != null && !identity.first.isNullOrEmpty() && (restarting || identity.second > 0) &&
             editorIdentity?.first == identity.first && editorIdentity?.second == identity.second
-        if ((restarting && identity == editorIdentity && field == next) || sameNavigationBar) {
+        if (trial == this.trial && ((restarting && identity == editorIdentity && field == next) || sameNavigationBar)) {
             editorIdentity = identity
             return EditorSessionPresentation(asciiOverride ?: currentAscii, schemaOverride ?: currentSchema)
         }
-        val wasScoped = field.scoped
+        val wasScoped = scoped
         val previous = original ?: EditorSessionPresentation(currentAscii, currentSchema)
         field = next
+        this.trial = trial
+        trialKeys = trial?.schemaId?.takeIf { trial.keysOnly }
         editorIdentity = identity
-        schemaOverride = null
+        schemaOverride = trial?.schemaId?.takeIf { !trial.keysOnly && it != InputModes.ENGLISH }
         keepsLanguage = next.kind == EditorFieldPolicy.Kind.SEARCH_OR_ADDRESS ||
             next.kind == EditorFieldPolicy.Kind.ADDRESS && !addressEnglish
         asciiOverride = when {
+            trial != null -> schemaOverride == null
             !next.scoped -> null
             keepsLanguage -> previous.isAsciiMode.takeIf { wasScoped }
             else -> true
         }
-        restoreAscii = previous.isAsciiMode.takeIf { wasScoped && !field.scoped }
-        original = previous.takeIf { field.scoped }
-        return EditorSessionPresentation(asciiOverride ?: previous.isAsciiMode, previous.currentSchemaId)
+        restoreAscii = previous.isAsciiMode.takeIf { wasScoped && !scoped }
+        original = previous.takeIf { scoped }
+        return EditorSessionPresentation(asciiOverride ?: previous.isAsciiMode, schemaOverride ?: previous.currentSchemaId)
     }
 
     /** Explicit internationalized email/URL input is allowed, and remains local to this field. */
@@ -173,6 +195,7 @@ internal class EditorSessionInputPolicy {
         if (scoped) {
             asciiOverride = ascii
             if (!schema.isNullOrEmpty()) schemaOverride = schema
+            trialKeys = null
         }
         restoreAscii = null
         return true

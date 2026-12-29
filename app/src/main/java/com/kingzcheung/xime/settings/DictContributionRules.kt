@@ -102,7 +102,7 @@ object DictContributionRules {
                 commits < MIN_COUNT -> tooFew++
                 looksLikeName(text) && !inDictionary(text) -> names++
                 else -> {
-                    val pinyin = cols[0].trim().takeIf { PINYIN.matches(it) }.orEmpty()
+                    val pinyin = DictionaryExport.plainErhua(cols[0].trim()).takeIf { PINYIN.matches(it) }.orEmpty()
                     counts.merge(text to pinyin, commits, Int::plus)
                 }
             }

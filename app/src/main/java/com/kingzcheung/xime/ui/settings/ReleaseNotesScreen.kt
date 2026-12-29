@@ -17,6 +17,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.twotone.NewReleases
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -63,6 +64,7 @@ fun ReleaseNotesContent(onBack: () -> Unit) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val current = BuildConfig.VERSION_NAME
+    var notesPrompt by remember { mutableStateOf(ReleaseNotes.isPromptEnabled(context)) }
     // 先记下打开前看到哪一版，再记成已看过：首页提示随之消失。
     val seenBefore = remember { ReleaseNotes.seenVersion(context) }
     LaunchedEffect(Unit) { ReleaseNotes.markSeen(context, current) }
@@ -92,6 +94,20 @@ fun ReleaseNotesContent(onBack: () -> Unit) {
             modifier = Modifier.fillMaxSize().padding(padding).settingsVerticalScroll().padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            if (com.kingzcheung.xime.update.AppUpdater.supported) {
+                SettingsSection(title = "提示设置") {
+                    SettingsToggleItem(
+                        icon = Icons.TwoTone.NewReleases,
+                        title = "更新后提示更新内容",
+                        subtitle = "更新后在设置首页提示一次",
+                        checked = notesPrompt,
+                        onCheckedChange = { enabled ->
+                            notesPrompt = enabled
+                            ReleaseNotes.setPromptEnabled(context, enabled)
+                        },
+                    )
+                }
+            }
             val list = notes ?: return@Column
             val expandedAtOpen = remember(list) {
                 ReleaseNotes.expandedVersions(list.map { it.version }, current, seenBefore)

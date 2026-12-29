@@ -42,7 +42,7 @@ import kotlin.math.abs
  * 打开「底部留白滑动移动光标」后，在这一条上左右滑动移动光标，按住 Shift 滑是扩选（同长按空格）；
  * 按住不动约 1 秒进选字：这一条变成主题色、振一下，接着左右滑就是选中文字（11-27 他：长按要另一种反馈，
  * 时间稍长，比如 1 秒，加非线性动画和震动）。点一下或竖着滑什么都不做。关着时就是原来的空白（用户 10-31 要求，默认关）。
- * 开着时这一条淡淡地亮一点、中间一道短横，让人知道这里能滑（11-27 他：这个区域最好高亮一下）；
+ * 开着时平时与键盘底色保持一致，中间画一道短横让人知道这里能滑（不画外框底色，12-10）；
  * 滑的时候手指下面跟着一团渐变，开始移光标时振一下，每移一格照旧按「光标每移一字振动一下」。
  * 每一格走的是和空格同一条移光标路径（拖动中只读一次输入框，排着的格子合并执行）。
  */
@@ -91,9 +91,7 @@ internal fun Modifier.bottomLiftCursor(
         val inset = 6.dp.toPx().coerceAtMost(size.width / 4)
         val radius = CornerRadius(minOf(8.dp.toPx(), size.height / 2))
         val hint = bottomLiftHintAlpha(drag, select)
-        // 共用一排时透出键盘原底色。短横只画在空处，没有足够空间就不画。
-        if (!shared) drawRoundRect(ink.copy(alpha = 0.05f * hint), topLeft = Offset(inset, 0f),
-            size = Size(size.width - inset * 2, size.height), cornerRadius = radius)
+        // 不论是否与底部按钮共用，平时一律透出键盘原底色，不画浅色外框；短横只画在空处，没有足够空间就不画。
         val pillW = 28.dp.toPx(); val pillH = minOf(3.dp.toPx(), size.height / 3)
         val centerX = bottomLiftHintCenter(size.width, pillW + 6.dp.toPx(), originX, currentButtons?.invoke().orEmpty())
         if (centerX != null) drawRoundRect(ink.copy(alpha = 0.24f * hint),

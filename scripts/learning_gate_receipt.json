@@ -1,0 +1,260 @@
+{
+  "gateVersion": 3,
+  "fingerprint": "6db26c5ecae2f0dca3f9092391e5dfdb702196c996c64c5222b1d301ef1e599b",
+  "corpusSha256": "4b9f7d5f51a58434df59dfba4edf63fba57caa1ab4bce6eedaada1e66d5096aa",
+  "userDictSha256": "f3c17464f5d5beb7a00cbc8a9903dcd9039270fd9efd29c85549654a89e95413",
+  "seedDictSha256": "ca2d8f0006c0f010eeed2d1d0674ae56621671ae3c2ca9dee39a2f387ac33ccf",
+  "allowedLost": 3,
+  "allowedScore": 0.5,
+  "fewPicks": 3,
+  "layouts": {
+    "26键": {
+      "sentences": 650,
+      "fresh": {
+        "first": 560,
+        "score4": 87.5
+      },
+      "learned": {
+        "first": 560,
+        "score4": 87.62
+      },
+      "lost": [
+        "约"
+      ],
+      "won": [
+        "然后它里边的设施不完全"
+      ],
+      "passed": true,
+      "seed": {
+        "events": 724,
+        "lost": 1,
+        "won": 3,
+        "lostTo": {
+          "先→咸（选过 4 次）": 1
+        },
+        "lostToFewPicks": {},
+        "passed": true
+      },
+      "effect": {
+        "comeback": {
+          "1": {
+            "readings": 10,
+            "flipped": 0,
+            "notBack": 0,
+            "min": 0,
+            "max": 0
+          },
+          "10": {
+            "readings": 10,
+            "flipped": 10,
+            "notBack": 0,
+            "min": 2,
+            "max": 6
+          },
+          "30": {
+            "readings": 10,
+            "flipped": 10,
+            "notBack": 0,
+            "min": 6,
+            "max": 11
+          },
+          "100": {
+            "readings": 10,
+            "flipped": 10,
+            "notBack": 0,
+            "min": 8,
+            "max": 13
+          }
+        },
+        "habit": {
+          "readings": 10,
+          "flipped": 0
+        },
+        "place": {
+          "readings": 10,
+          "back": 10,
+          "againBack": 10,
+          "sameBefore": 0,
+          "sameAfter": 8,
+          "otherBefore": 7,
+          "otherAfter": 5,
+          "otherBroken": 2,
+          "sentenceBefore": 0,
+          "sentenceAfter": 10,
+          "sentenceOtherBroken": 2
+        }
+      },
+      "effectProblems": []
+    },
+    "14键": {
+      "sentences": 650,
+      "fresh": {
+        "first": 441,
+        "score4": 67.94
+      },
+      "learned": {
+        "first": 439,
+        "score4": 67.79
+      },
+      "lost": [
+        "约",
+        "如果你有时间的话就过来吧",
+        "在京东买了这么多次",
+        "比您要求的评分低一些",
+        "不是说女司机的技术不好"
+      ],
+      "won": [
+        "我妈早上也这么跟我说",
+        "我妈让我早点回家",
+        "因此只能打这样的分数"
+      ],
+      "passed": true,
+      "seed": {
+        "events": 724,
+        "lost": 1,
+        "won": 7,
+        "lostTo": {
+          "先→咸（选过 4 次）": 1
+        },
+        "lostToFewPicks": {},
+        "passed": true
+      },
+      "effect": {
+        "comeback": {
+          "1": {
+            "readings": 11,
+            "flipped": 0,
+            "notBack": 0,
+            "min": 0,
+            "max": 0
+          },
+          "10": {
+            "readings": 11,
+            "flipped": 10,
+            "notBack": 0,
+            "min": 2,
+            "max": 6
+          },
+          "30": {
+            "readings": 11,
+            "flipped": 10,
+            "notBack": 0,
+            "min": 6,
+            "max": 11
+          },
+          "100": {
+            "readings": 11,
+            "flipped": 11,
+            "notBack": 0,
+            "min": 1,
+            "max": 14
+          }
+        },
+        "habit": {
+          "readings": 11,
+          "flipped": 0
+        },
+        "place": {
+          "readings": 11,
+          "back": 11,
+          "againBack": 11,
+          "sameBefore": 0,
+          "sameAfter": 10,
+          "otherBefore": 6,
+          "otherAfter": 5,
+          "otherBroken": 1,
+          "sentenceBefore": 0,
+          "sentenceAfter": 11,
+          "sentenceOtherBroken": 1
+        }
+      },
+      "effectProblems": []
+    },
+    "九键": {
+      "sentences": 650,
+      "fresh": {
+        "first": 494,
+        "score4": 80.58
+      },
+      "learned": {
+        "first": 492,
+        "score4": 80.44
+      },
+      "lost": [
+        "这也太难了吧",
+        "门票贵不贵就不知道了",
+        "还剩两个不敢再咬着吃了",
+        "实物质量和图片质量不一样",
+        "也常因气候的变化"
+      ],
+      "won": [
+        "我早习惯了",
+        "请帮我推荐一家高档型酒店",
+        "我是少给钱了还是怎么滴"
+      ],
+      "passed": true,
+      "seed": {
+        "events": 724,
+        "lost": 4,
+        "won": 4,
+        "lostTo": {
+          "别→扯（选过 17 次）": 3,
+          "给→嘿（选过 8 次）": 1
+        },
+        "lostToFewPicks": {},
+        "passed": true
+      },
+      "effect": {
+        "comeback": {
+          "1": {
+            "readings": 12,
+            "flipped": 1,
+            "notBack": 0,
+            "min": 1,
+            "max": 1
+          },
+          "10": {
+            "readings": 12,
+            "flipped": 10,
+            "notBack": 0,
+            "min": 1,
+            "max": 8
+          },
+          "30": {
+            "readings": 12,
+            "flipped": 12,
+            "notBack": 0,
+            "min": 4,
+            "max": 14
+          },
+          "100": {
+            "readings": 12,
+            "flipped": 12,
+            "notBack": 0,
+            "min": 6,
+            "max": 18
+          }
+        },
+        "habit": {
+          "readings": 12,
+          "flipped": 0
+        },
+        "place": {
+          "readings": 12,
+          "back": 12,
+          "againBack": 12,
+          "sameBefore": 2,
+          "sameAfter": 11,
+          "otherBefore": 8,
+          "otherAfter": 7,
+          "otherBroken": 1,
+          "sentenceBefore": 2,
+          "sentenceAfter": 12,
+          "sentenceOtherBroken": 1
+        }
+      },
+      "effectProblems": []
+    }
+  },
+  "passed": true
+}

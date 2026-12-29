@@ -16,6 +16,11 @@ class DictionaryPrefetchTest {
         PrefetchPolicy.FileState("model", 203 * mb, resident),
     )
 
+    @Test fun hidingTheKeyboardIsNoMemoryPressure() {
+        // UI_HIDDEN 20、BACKGROUND 40、RUNNING_MODERATE 5 不算；RUNNING_LOW 10、RUNNING_CRITICAL 15、MODERATE 60、COMPLETE 80 算。
+        assertEquals(listOf(10, 15, 60, 80), listOf(5, 10, 15, 20, 40, 60, 80).filter(DictionaryPrefetch::isPressure))
+    }
+
     @Test fun coldFilesAreReadMostValuableFirstWhenMemoryAllows() {
         val policy = PrefetchPolicy()
         assertTrue(policy.shouldCheck(0, ok))

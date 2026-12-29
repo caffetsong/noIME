@@ -9,8 +9,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.kingzcheung.xime.settings.CornerVariant
@@ -18,6 +19,8 @@ import com.kingzcheung.xime.settings.KeysConfigHelper
 import com.kingzcheung.xime.settings.QwertySwipeSymbols
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.ui.settings.QwertySymbolEditor
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -34,6 +37,8 @@ import java.io.File
 @Config(sdk = [34], application = Application::class, qualifiers = "w420dp-h1400dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SymbolEditorVariantsRenderTest {
+    // 用 v2 的规则：页面里的协程和真机一样，在界面线程上接着跑。旧规则让它在读文件的后台线程上直接接着跑，读得快时
+    // 「读完了」正好写在页面第一次排版的当口，那块界面还没登记，刷新通知就丢了，页面一直灰着（#1190，真机没有这回事）。
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
     private fun shot(name: String) {
@@ -50,10 +55,55 @@ class SymbolEditorVariantsRenderTest {
         crop.recycle(); bitmap.recycle()
     }
 
-    private fun waitForVariant(variant: CornerVariant) = rule.waitUntil(10_000) {
-        rule.onAllNodesWithText(variant.label, substring = true).fetchSemanticsNodes().isNotEmpty() &&
-            rule.onAllNodesWithTag("symbol-row-input").fetchSemanticsNodes().isNotEmpty() &&
-            runCatching { rule.onNodeWithTag("symbol-row-input").assertIsEnabled() }.isSuccess
+    /** 后台线程池每条线程停在哪（不限本应用代码）。 */
+    private fun workers(): String = Thread.getAllStackTraces().filter { (thread, _) ->
+        thread.name.startsWith("DefaultDispatcher") || thread.name.startsWith("kotlinx")
+    }.entries.groupBy({ (thread, stack) -> "${thread.state} " + stack.take(5).joinToString(" < ") {
+        "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" } }, { it.key.name })
+        .entries.take(6).joinToString(" | ") { "${it.value.size} 条 ${it.key}" }.ifEmpty { "没有" }
+
+    /** 负责刷新页面的几个刷新器各是什么状态：停了、出错退出了，还是有活没干。 */
+    private fun recomposers(): String = androidx.compose.runtime.Recomposer.runningRecomposers.value.joinToString("；") {
+        "${kotlinx.coroutines.runBlocking { it.state.first() }} 有活 ${it.hasPendingWork} 刷新过 ${it.changeCount} 次" }.ifEmpty { "没有" } +
+        "，界面所在窗口 ${rule.activity.lifecycle.currentState}"
+
+    /** 页面读取时做的几步，在这里各做一遍：哪一步抛异常、哪一步慢，后台线程池还接不接活。 */
+    private fun probe(app: android.content.Context): String {
+        fun step(name: String, run: () -> Any?): String {
+            val start = System.nanoTime()
+            val end = runCatching(run).fold({ "好" }, { "出错 $it" })
+            return "$name $end ${(System.nanoTime() - start) / 1_000_000} 毫秒"
+        }
+        val ran = java.util.concurrent.CountDownLatch(1)
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { ran.countDown() }
+        return listOf(
+            "线程池" + if (ran.await(3, java.util.concurrent.TimeUnit.SECONDS)) "接活" else "不接活",
+            step("配置") { KeysConfigHelper.loadConfig(app) },
+            step("自建布局") { com.kingzcheung.xime.settings.CustomKeyboardLayouts.load(app) },
+            step("符号") { KeysConfigHelper.qwertySymbolEditorValues(app, false, CornerVariant.BOTH) },
+            step("改动") { QwertySwipeSymbols.load(app, false, CornerVariant.BOTH) },
+            step("全半角") { QwertySwipeSymbols.loadFollows(app, false, CornerVariant.BOTH) },
+            step("版本") { QwertySwipeSymbols.versions(app, false) },
+        ).joinToString("，")
+    }
+
+    /** 等到编辑的是 [variant] 这一套并且读完。等不到时说清楚停在哪（#1190）。 */
+    private fun waitForVariant(variant: CornerVariant) {
+        fun shown() = rule.onAllNodesWithText(variant.label, substring = true).fetchSemanticsNodes().isNotEmpty()
+        fun button() = rule.onAllNodesWithTag("symbol-row-input").fetchSemanticsNodes().firstOrNull()
+        fun enabled() = button()?.config?.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled) == false
+        var rounds = 0
+        try { rule.waitUntil(20_000) {
+            rounds++; androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); shown() && enabled() } }
+        catch (timeout: androidx.compose.ui.test.ComposeTimeoutException) {
+            val now = rule.onAllNodesWithTag("symbol-variant").fetchSemanticsNodes().joinToString {
+                it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text).toString() }
+            val app = rule.activity
+            val text = "页面写着 $now，整排输入按钮 ${if (button() == null) "没有" else if (enabled()) "能点" else "灰着（没读完）"}"
+            throw AssertionError("等不到「${variant.label}」：$text，" +
+                "数字行 ${SettingsPreferences.isNumberRowEnabled(app)}，上角标 ${SettingsPreferences.isSwipeUpHintsEnabled(app)}，" +
+                "下角标 ${SettingsPreferences.isSwipeDownHintsEnabled(app)}。看了 $rounds 次，测试时钟 ${rule.mainClock.currentTime}。页面日志：${org.robolectric.shadows.ShadowLog.getLogsForTag("SymbolEditor").joinToString { it.msg + (it.throwable?.let { e -> " " + e.stackTraceToString().take(600) } ?: "") }.ifEmpty { "没有" }}。刷新器：${recomposers()}。后台线程：${workers()}。逐步重做：${probe(app)}", timeout)
+        }
     }
 
     @Test fun switchesPickTheLayoutAndEditsStayInIt() {

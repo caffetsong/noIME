@@ -1,0 +1,100 @@
+domain: performance
+description: 首帧零尺寸安全、按键先算生效、防词首整键重组、静态高危写法零回归与真机延迟预算（P1）
+
+invariants:
+  - id: PERF-001
+    title: 任意宿主尺寸（含 0dp 与动画微负回弹）下键盘尺寸计算不崩溃不出界
+    description: >-
+      在 0、0.5、1、411、960、2048 dp 与多密度、动画中间帧及弹簧微负回弹输入下，
+      所有视口、悬浮窗、固定键盘、面板网格与缩放计算均不抛异常、不出 NaN/无穷/负尺寸、且不越宿主边界。
+    normative_status: confirmed_requirement
+    source: "1.16.10 P0 事故, scripts/p0_tests.txt, KeyboardSizePropertyTest"
+    priority: P0
+    scope:
+      - com.kingzcheung.xime.ui.keyboard.KeyboardSizePropertyTest
+    preconditions:
+      - 任意宿主宽高与屏幕密度（含 0dp 与微负值）
+    property: >-
+      所有几何计算正常返回有限非负结果，且在宿主 >= 1px 时完全落在宿主矩形边界内。
+    tests:
+      - com.kingzcheung.xime.ui.keyboard.KeyboardSizePropertyTest
+      - com.kingzcheung.xime.ui.render.OneHandedSideRailRenderTest
+    verification_methods:
+      - property_based
+      - unit
+    verification_level: test_verified
+    status: verified
+    ci_tier: fast
+
+  - id: PERF-002
+    title: 按键先算与首字母防整键重组门禁不得静默退化
+    description: >-
+      按下先算（26/14/九键）在抬手前不得被无关分支每键撤销；拼音气泡不得每帧唤醒主线程；
+      每个词首字母不得触发整张字母键盘重组；长文本剪贴板邮箱分类不得出现平方级卡顿。
+    normative_status: confirmed_requirement
+    source: "1.16.11/1.16.12 P0 事故, scripts/p0_tests.txt"
+    priority: P0
+    scope:
+      - com.kingzcheung.xime.rime.KeySpeculation
+      - com.kingzcheung.xime.clipboard.ClipboardCategoryScanTest
+    preconditions:
+      - 常规中英文打字与长无 @ 剪贴板扫描场景
+    property: >-
+      按键先算命中率与重组护栏测试全部通过，剪贴板扫描耗时线性受控。
+    tests:
+      - com.kingzcheung.xime.rime.KeySpeculationTest
+      - com.kingzcheung.xime.service.T9SpeculationGateTest
+      - com.kingzcheung.xime.ui.keyboard.PreeditWindowGuardTest
+      - com.kingzcheung.xime.ui.keyboard.FirstLetterRecomposeGuardTest
+      - com.kingzcheung.xime.clipboard.ClipboardCategoryScanTest
+    verification_methods:
+      - unit
+    verification_level: test_verified
+    status: verified
+    ci_tier: full
+
+  - id: PERF-003
+    title: 高危边界写法静态棘轮只减不增且禁止条件 remember 与未就绪 JNI
+    description: >-
+      p0_lint.py 覆盖的 8 类静态风险（empty-range、var-range、not-null、throwing、remember-cond、
+      remember-elvis、div-size、jni-unready）相对基线只许减少不许增加；remember-cond 与 jni-unready 严格归零。
+    normative_status: confirmed_requirement
+    source: "scripts/p0_lint.py, scripts/p0_lint_baseline.json"
+    priority: P0
+    scope:
+      - app/src/main/java
+      - plugin-core/src/main/java
+      - app/src/main/jni/librime_jni/rime_jni.cc
+    preconditions:
+      - 存在 scripts/p0_lint_baseline.json
+    property: >-
+      python -I scripts/p0_lint.py 返回码 0。
+    tests:
+      - script:scripts/p0_lint.py
+    verification_methods:
+      - static_lint
+    verification_level: test_verified
+    status: verified
+    ci_tier: fast
+
+  - id: PERF-004
+    title: 真机打字延迟预算门禁（median <= +2ms, p90 <= +5ms）
+    description: >-
+      在真实测试设备上按固定按键流录制 26 键、14 键、小鹤、九键延迟，不得超过 scripts/latency_budget.json 预算
+      且相对上一发布基线不得出现显著退化。
+    normative_status: confirmed_requirement
+    source: "scripts/p0_gate.py, scripts/latency_gate.py, scripts/latency_budget.json"
+    priority: P1
+    scope:
+      - scripts/latency_gate.py
+      - scripts/latency_budget.json
+    preconditions:
+      - 连接真机并安装目标 Release APK（dexopt=speed）
+    property: >-
+      scripts/latency_gate.py 返回码 0 且生成有效延迟回执。
+    tests: []
+    verification_methods:
+      - unit
+    verification_level: partially_verified
+    status: partial
+    ci_tier: release_device

@@ -42,6 +42,20 @@ class UnpackTest(unittest.TestCase):
         unpack_feedback.main(["--cloud", str(tmp / "cloud"), "--out", str(out)])
         self.assertEqual((folder / "report.md").read_text(encoding="utf-8"), "我的笔记")
 
+    def test_bad_id_or_date_never_leaves_out_dir(self):
+        tmp = pathlib.Path(tempfile.mkdtemp())
+        d = tmp / "cloud/v1/0123456789abcdef"
+        d.mkdir(parents=True)
+        bad = [("../../../evil", "2026-11-26T09:12:00Z"), ("A/B", "2026-11-26T09:12:00Z"),
+               ("K3F9QX", "../../x/..T00"), ("k3f9qx", "2026-11-26T09:12:00Z")]
+        for i, (code, sent) in enumerate(bad):
+            (d / f"x{i}.json.gz").write_bytes(gzip.compress(json.dumps(report(code, sent), ensure_ascii=False).encode()))
+        out = tmp / "deep/out"
+        unpack_feedback.main(["--cloud", str(tmp / "cloud"), "--out", str(out)])
+        made = sorted(p.name for p in out.iterdir())
+        self.assertEqual(made, ["00000000-K3F9QX", "index.md"])
+        self.assertEqual(sorted(p.name for p in tmp.iterdir()), ["cloud", "deep"])
+
     def test_missing_cloud_is_fine(self):
         self.assertEqual(unpack_feedback.main(["--cloud", "/nonexistent/x", "--out", tempfile.mkdtemp()]), 0)
 
