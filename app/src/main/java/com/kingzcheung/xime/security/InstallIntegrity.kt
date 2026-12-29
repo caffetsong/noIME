@@ -20,14 +20,14 @@ import java.security.MessageDigest
 object InstallIntegrity {
 
     /**
-     * 作者发布用的签名证书 SHA-256。公开版、好友包、老人包、CI 构建都是这一把（2026-09-22 生成，永不更换，
+     * 作者发布用的签名证书 SHA-256（本 fork 的发布密钥，2026-12-30 生成，永不更换，
      * 换了老用户就无法覆盖升级）。以后 F-Droid 等商店若用自己的密钥重签，把它的证书加到这里。
      */
     internal val OFFICIAL_CERTS: Set<String> = setOf(
-        "e0d419cbfc7715e0be5bd98e7e5a26ab7d147a67b15d0961797197e6c76c05e2",
+        "47c0b13c0fbb4bbc75119bf31e94142951be9ffbbc848e447d88650108e70a99",
     )
 
-    const val DOWNLOAD_URL = "https://github.com/Cyletix/CyIME/releases"
+    const val DOWNLOAD_URL = "https://github.com/caffetsong/noIME/releases"
 
     enum class Result {
         /** 作者签名。 */
